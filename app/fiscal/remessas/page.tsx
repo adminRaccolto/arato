@@ -55,7 +55,7 @@ const valorRemetido = (r: NfRemessaLogistica) => {
   return soma > 0 ? soma : Number(r.valor_total ?? 0);
 };
 
-type ItemRem = { key: string; insumo_id: string; descricao: string; ncm: string; unidade: string; quantidade: string; valor_unitario: string; unidade_xml?: string };
+type ItemRem = { key: string; insumo_id: string; descricao: string; descricao_nf?: string; ncm: string; unidade: string; quantidade: string; valor_unitario: string; unidade_xml?: string };
 type NfOrigem = { id: string; numero: string; emitente_nome: string | null; data_emissao: string | null; valor_total: number | null; produtor_id: string | null; fazenda_id: string };
 // Volume da remessa por unidade: remetido, já voltou e falta voltar. O retorno guarda só o valor; a quantidade que
 // voltou é proporcional ao valor (mesma regra do estoque no registro do retorno: quantidade × valor retornado ÷ remetido).
@@ -274,7 +274,7 @@ function RemessasConteudo() {
         setMsg(`⚠ A NF-e ${n.numero ?? ""} tem uma transmissão em andamento na SEFAZ. Consulte a situação no Painel de Notas antes de editar.`); return;
       }
     } catch (e) { setMsg(`⚠ ${e instanceof Error ? e.message : e}`); return; }
-    type ItemReg = { insumo_id: string; descricao?: string; ncm?: string; unidade?: string; quantidade: number; valor_unitario: number };
+    type ItemReg = { insumo_id: string; descricao?: string; descricao_nf?: string; ncm?: string; unidade?: string; quantidade: number; valor_unitario: number };
     const reg = p.registro as { nf_entrada_id?: string | null; cfop?: string; natureza?: string; data?: string; observacao?: string;
       destinatario?: { pessoa_id?: string }; deposito_origem_id?: string; deposito_terceiro_id?: string; itens?: ItemReg[] };
     const corpo = p.corpo as { emit_ie_override?: string; frete?: Transp["frete"]; inf_cpl?: string;
@@ -304,7 +304,7 @@ function RemessasConteudo() {
     abrirNova();
     setEditNota({ id: n.id, numero: n.numero ?? null });
     setNfOrigem(nfo); setIeRefNf(ieRef);
-    setItens((reg.itens ?? []).length ? (reg.itens ?? []).map(i => ({ key: crypto.randomUUID(), insumo_id: i.insumo_id, descricao: i.descricao ?? "",
+    setItens((reg.itens ?? []).length ? (reg.itens ?? []).map(i => ({ key: crypto.randomUUID(), insumo_id: i.insumo_id, descricao: i.descricao ?? "", descricao_nf: i.descricao_nf ?? "",
       ncm: i.ncm ?? "", unidade: i.unidade ?? "", quantidade: paraCampo(i.quantidade), valor_unitario: paraCampo(i.valor_unitario) })) : [novoItem()]);
     setArmazemId(reg.destinatario?.pessoa_id ?? ""); setDepOrigem(reg.deposito_origem_id ?? ""); setDepTerceiro(reg.deposito_terceiro_id ?? "");
     setTipoRem(tela.tipo_rem ?? op?.chave ?? "outro"); setCfopOutro(tela.cfop_outro ?? (tela.tipo_rem || op ? "" : cf));
@@ -421,7 +421,7 @@ function RemessasConteudo() {
         if (mesmos.length === 1) insumoId = mesmos[0].id!;
       }
       const ins = insumoId ? insumoPorId.get(insumoId) : undefined;
-      return { key: crypto.randomUUID(), insumo_id: insumoId, descricao: ins?.nome ?? i.descricao, ncm: i.ncm || ins?.ncm || "",
+      return { key: crypto.randomUUID(), insumo_id: insumoId, descricao: ins?.nome ?? i.descricao, descricao_nf: i.descricao, ncm: i.ncm || ins?.ncm || "",
         unidade: insumoId ? (ins?.unidade ?? i.unidade) : i.unidade, unidade_xml: i.unidade,
         quantidade: paraCampo(i.quantidade), valor_unitario: paraCampo(i.valor_unitario) };
     });
@@ -451,7 +451,7 @@ function RemessasConteudo() {
           mensagem: `${itens.length} item(ns), ${fmtBRL(totalItens)}, para ${armazem.nome}. ${deDepositos}. Não gera CP/CR.` }))) return;
     setSalvando(true); setErro("");
     try {
-      const itensReg = itens.map(i => ({ insumo_id: i.insumo_id, descricao: i.descricao || insumoPorId.get(i.insumo_id)?.nome || "", ncm: i.ncm, unidade: (i.unidade || "UN").toUpperCase(), quantidade: numBR(i.quantidade), valor_unitario: numBR(i.valor_unitario), valor_total: Math.round(numBR(i.quantidade) * numBR(i.valor_unitario) * 100) / 100 }));
+      const itensReg = itens.map(i => ({ insumo_id: i.insumo_id, descricao: i.descricao || insumoPorId.get(i.insumo_id)?.nome || "", ...(modo === "externa" && i.descricao_nf?.trim() ? { descricao_nf: i.descricao_nf.trim() } : {}), ncm: i.ncm, unidade: (i.unidade || "UN").toUpperCase(), quantidade: numBR(i.quantidade), valor_unitario: numBR(i.valor_unitario), valor_total: Math.round(numBR(i.quantidade) * numBR(i.valor_unitario) * 100) / 100 }));
       let nf: { numero: string; serie?: string; chave?: string | null; protocolo?: string | null; xml?: string | null; xml_url?: string | null; emit?: Record<string, string | undefined> };
       let fazEmissao = fazendaRem;
       // Registro da remessa (sem a NF): enviado já com a NF autorizada, aqui ou depois pelo painel
@@ -1097,6 +1097,7 @@ function RemessasConteudo() {
                         <thead>
                           <tr>
                             {[
+                              ...(modo === "externa" ? ["Item da NF"] : []),
                               "Produto do cadastro",
                               "NCM",
                               "Un.",
@@ -1114,22 +1115,27 @@ function RemessasConteudo() {
                         <tbody>
                           {itens.map((i) => (
                             <tr key={i.key}>
+                              {modo === "externa" && (
+                                <td style={{ ...td, minWidth: 200 }}>
+                                  <input
+                                    value={i.descricao_nf ?? ""}
+                                    onChange={(e) => setItem(i.key, { descricao_nf: e.target.value })}
+                                    placeholder="Descrição na NF"
+                                    style={inp}
+                                  />
+                                  {i.unidade_xml && <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>Un. na NF: {i.unidade_xml}</div>}
+                                </td>
+                              )}
                               <td style={{ ...td, minWidth: 260 }}>
                                 <SelectBusca
                                   value={i.insumo_id}
                                   onChange={(v) => escolherInsumo(i.key, v)}
-                                  placeholder="Escolha o produto do cadastro…"
-                                  style={i.insumo_id ? undefined : { border: "1px solid #E24B4A", borderRadius: 8 }}
+                                  placeholder={modo === "externa" ? "Associar ao cadastro…" : "Escolha o produto do cadastro…"}
                                   options={insumos.map((s) => ({
                                     value: s.id,
                                     label: `${s.nome} (${s.unidade})`,
                                   }))}
                                 />
-                                {!i.insumo_id && (
-                                  <div style={{ fontSize: 11, color: "#B91C1C", marginTop: 4 }}>
-                                    Sem vínculo{i.descricao ? <> — na NF: <strong>{i.descricao}</strong></> : null}. Clique no campo e escolha o produto do cadastro.
-                                  </div>
-                                )}
                               </td>
                               <td style={td}>
                                 <input
