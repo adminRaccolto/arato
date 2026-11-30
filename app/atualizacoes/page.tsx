@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-e",
+    data: "30/11/2026",
+    titulo: "Bomba de combustível: combustíveis do Catálogo aparecem para vincular",
+    modulos: ["Cadastros", "Estoque"],
+    itens: [
+      { tipo: "correcao", texto: "O Insumo vinculado da bomba vinha vazio quando o diesel estava cadastrado no Catálogo Combustíveis (sem grupo de insumo). Agora a lista traz os combustíveis do Catálogo e os insumos do grupo Combustíveis, de qualquer fazenda do cliente." },
+    ],
+    onde: "Cadastros → Combustíveis & Bombas → Bombas & Tanques",
+  },
+  {
     versao: "2026.11.30-d",
     data: "30/11/2026",
     titulo: "Certidões (CND): anexe o PDF e o sistema preenche sozinho",

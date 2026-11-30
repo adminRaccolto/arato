@@ -2187,8 +2187,8 @@ function CadastrosInner() {
   });
 
   // ─────────────── BOMBAS ───────────────
-  // Insumo da bomba = cadastro geral do cliente (não por fazenda), pré-filtrado pelo grupo de insumo "Combustíveis…"
-  // (30/11/2026 — o diesel do cliente estava cadastrado em outra fazenda e o seletor vinha vazio)
+  // Insumo da bomba = cadastro geral do cliente (não por fazenda), pré-filtrado pelos combustíveis: categoria
+  // "combustivel" (Catálogo Combustíveis, sem grupo) ou grupo de insumo "Combustíveis…" (30/11/2026)
   const carregarInsumosCombDaFazenda = async (fazId: string, vinculadoId?: string | null) => {
     if (!fazId) { setInsumosComb([]); return; }
     const catalogo = await listarInsumosParaConta(contaId, fazId).catch(() => [] as Insumo[]);
@@ -2198,7 +2198,7 @@ function CadastrosInner() {
       : { data: [] as { id: string }[] };
     const idsGrupo = new Set((grupos ?? []).map(g => g.id as string));
     const lista = catalogo
-      .filter(i => i.id === vinculadoId || (!!i.grupo_id && idsGrupo.has(i.grupo_id) && (i as { ativo?: boolean | null }).ativo !== false))
+      .filter(i => i.id === vinculadoId || ((i.categoria === "combustivel" || (!!i.grupo_id && idsGrupo.has(i.grupo_id))) && (i as { ativo?: boolean | null }).ativo !== false))
       .map(i => ({ id: i.id!, nome: i.nome }))
       .sort((a, b) => a.nome.localeCompare(b.nome));
     setInsumosComb(lista);
@@ -9401,11 +9401,11 @@ function CadastrosInner() {
               <SelectBusca style={inp} value={fBomba.insumo_id} onChange={v => setFBomba(p => ({ ...p, insumo_id: v }))}
                 placeholder="— Sem vínculo —" options={insumosComb.map(i => ({ value: i.id, label: i.nome }))} />
               <div style={{ fontSize: 11, color: "#555", marginTop: 4 }}>
-                Ao abastecer com esta bomba, o sistema debitará automaticamente o estoque do insumo selecionado. A lista mostra o cadastro geral de insumos do cliente que estão no grupo Combustíveis.
+                Ao abastecer com esta bomba, o sistema debitará automaticamente o estoque do insumo selecionado. A lista mostra os combustíveis do cadastro geral do cliente (Catálogo Combustíveis ou grupo Combustíveis).
               </div>
               {insumosComb.length === 0 && (
                 <div role="alert" style={{ fontSize: 12, color: "#92400E", background: "#FBF3E0", border: "0.5px solid #C9921B", borderRadius: 8, padding: "8px 10px", marginTop: 6 }}>
-                  Nenhum combustível aparece para vincular. Uma das causas pode ser o insumo estar sem grupo e subgrupo no cadastro: confira em Cadastros → Insumos se o combustível está no grupo Combustíveis (e no subgrupo correspondente).
+                  Nenhum combustível aparece para vincular. Confira se o combustível está cadastrado em Combustíveis &amp; Bombas → Catálogo Combustíveis, ou, em Cadastros → Insumos, com o grupo Combustíveis.
                 </div>
               )}
             </div>
