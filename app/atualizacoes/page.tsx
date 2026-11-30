@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-d",
+    data: "30/11/2026",
+    titulo: "Certidões (CND): anexe o PDF e o sistema preenche sozinho",
+    modulos: ["Fiscal"],
+    itens: [
+      { tipo: "novo", texto: "Na janela da certidão, anexe o PDF (clicando ou arrastando): o sistema lê e preenche o tipo, o titular pelo CPF/CNPJ, o número, o código de autenticação, a emissão e a validade. Você confere e salva. Avisa se o titular não está cadastrado ou se a certidão é positiva." },
+      { tipo: "novo", texto: "O PDF fica guardado com a certidão: botão \"📄 PDF\" na lista." },
+      { tipo: "melhoria", texto: "Ao salvar a certidão nova (Renovar), a anterior do mesmo titular e tipo é apagada junto com o PDF — não fica mais histórico de certidão sem valor." },
+    ],
+    onde: "Fiscal → Controle → Certidões (CND)",
+  },
+  {
     versao: "2026.11.30-c",
     data: "30/11/2026",
     titulo: "Remessa: vínculo do produto mais claro e automático pelo nome",

@@ -18,6 +18,7 @@ import {
   TIPOS_CERTIDAO, ROTULO_SITUACAO, certidoesVigentes, textoCndNfe, titularDe, diasAteData, ehSubstituida, rotuloTipoCertidao, semCndFederal, situacaoVenc, textoDias,
   type Certidao, type CertificadoA1, type SituacaoVenc, type TipoCertidao,
 } from "../../../lib/fiscal/certidoes";
+import type { CertidaoExtraida } from "../../../lib/extrair-certidao";
 
 const COR: Record<SituacaoVenc, { fg: string; bg: string }> = {
   vencida:  { fg: "#991B1B", bg: "#FEE2E2" },
@@ -32,9 +33,13 @@ const card: React.CSSProperties = { background: "var(--bg-card)", border: "0.5px
 
 // titular = "pr:<produtor>" ou "pe:<pessoa>" (comprador/fornecedor — CND do destinatário na NF-e)
 type Form = { id?: string; titular: string; tipo: TipoCertidao; orgao: string; numero: string; codigo_autenticacao: string;
-  data_emissao: string; data_validade: string; positiva_efeito_negativa: boolean; observacao: string };
+  data_emissao: string; data_validade: string; positiva_efeito_negativa: boolean; observacao: string;
+  arquivo_path: string; arquivo_nome: string; arquivo?: File | null };
 const formVazio = (titular = "", tipo: TipoCertidao = "federal"): Form => ({ titular, tipo, orgao: TIPOS_CERTIDAO.find(t => t.id === tipo)?.orgao ?? "",
-  numero: "", codigo_autenticacao: "", data_emissao: hojeLocal(), data_validade: "", positiva_efeito_negativa: false, observacao: "" });
+  numero: "", codigo_autenticacao: "", data_emissao: hojeLocal(), data_validade: "", positiva_efeito_negativa: false, observacao: "",
+  arquivo_path: "", arquivo_nome: "", arquivo: null });
+const soDig = (s?: string | null) => (s ?? "").replace(/\D/g, "");
+type Leitura = { estado: "lendo" | "ok" | "erro"; msg: string };
 
 export default function CertidoesPage() {
   const { contaId, fazendaIds } = useAuth();
@@ -49,9 +54,9 @@ export default function CertidoesPage() {
   const [fProdutor, setFProdutor] = useState("");
   const [fSituacao, setFSituacao] = useState<"" | SituacaoVenc>("");
   const [fTipo, setFTipo] = useState("");
-  const [historico, setHistorico] = useState(false);
   const [modal, setModal] = useState<{ form: Form; somenteLeitura: boolean } | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [leitura, setLeitura] = useState<Leitura | null>(null);
 
   async function carregar() {
     if (!contaId) return;
@@ -92,7 +97,7 @@ export default function CertidoesPage() {
     return c;
   }, [vigentes, hoje]);
 
-  const linhas = (historico ? certidoes : vigentes)
+  const linhas = vigentes
     .filter(c => !fProdutor || titularDe(c) === fProdutor)
     .filter(c => !fTitular || titularDe(c).startsWith(fTitular))
     .filter(c => !fTipo || c.tipo === fTipo)
@@ -104,9 +109,51 @@ export default function CertidoesPage() {
   function abrir(c: Certidao) {
     setModal({ somenteLeitura: true, form: { id: c.id, titular: titularDe(c), tipo: c.tipo, orgao: c.orgao ?? "", numero: c.numero ?? "",
       codigo_autenticacao: c.codigo_autenticacao ?? "", data_emissao: c.data_emissao ?? "", data_validade: c.data_validade,
-      positiva_efeito_negativa: !!c.positiva_efeito_negativa, observacao: c.observacao ?? "" } });
+      positiva_efeito_negativa: !!c.positiva_efeito_negativa, observacao: c.observacao ?? "",
+      arquivo_path: c.arquivo_path ?? "", arquivo_nome: c.arquivo_nome ?? "", arquivo: null } });
+    setLeitura(null);
   }
-  function nova(titular = fProdutor, tipo: TipoCertidao = "federal") { setModal({ somenteLeitura: false, form: formVazio(titular, tipo) }); }
+  function nova(titular = fProdutor, tipo: TipoCertidao = "federal") { setModal({ somenteLeitura: false, form: formVazio(titular, tipo) }); setLeitura(null); }
+
+  async function verPdf(path: string) {
+    const { data, error } = await supabase.storage.from("arquivos").createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) { alert("Não foi possível abrir o PDF: " + (error?.message ?? "arquivo não encontrado")); return; }
+    window.open(data.signedUrl, "_blank", "noopener");
+  }
+
+  // Anexou o PDF: a IA lê a certidão e preenche tipo, titular (pelo CPF/CNPJ), número, emissão e validade.
+  async function anexarPdf(file: File) {
+    if (file.type !== "application/pdf") { setLeitura({ estado: "erro", msg: "Envie o PDF da certidão." }); return; }
+    setModal(m => m && ({ ...m, form: { ...m.form, arquivo: file, arquivo_nome: file.name } }));
+    setLeitura({ estado: "lendo", msg: "Lendo a certidão…" });
+    try {
+      const fd = new FormData(); fd.append("file", file);
+      const res = await fetch("/api/ai/extrair-certidao", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? "Não foi possível ler o PDF.");
+      const x = j as CertidaoExtraida;
+      const d = soDig(x.titular_cpf_cnpj);
+      const prod = d ? produtores.find(p => soDig(p.cpf_cnpj) === d) : undefined;
+      const pes = d && !prod ? pessoas.find(p => soDig(p.cpf_cnpj) === d) : undefined;
+      const titular = prod ? "pr:" + prod.id : pes ? "pe:" + pes.id : "";
+      setModal(m => {
+        if (!m) return m;
+        const f = m.form; const tipo = x.tipo ?? f.tipo;
+        return { ...m, form: { ...f, tipo, titular: titular || f.titular,
+          orgao: x.orgao ?? (tipo !== f.tipo ? TIPOS_CERTIDAO.find(t => t.id === tipo)?.orgao ?? "" : f.orgao),
+          numero: x.numero ?? f.numero, codigo_autenticacao: x.codigo_autenticacao ?? f.codigo_autenticacao,
+          data_emissao: x.data_emissao ?? f.data_emissao, data_validade: x.data_validade ?? f.data_validade,
+          positiva_efeito_negativa: x.positiva_efeito_negativa ?? f.positiva_efeito_negativa } };
+      });
+      const avisos: string[] = [];
+      if (x.positiva) avisos.push("ATENÇÃO: o documento é uma certidão POSITIVA (consta débito) — não vale como CND.");
+      if (!titular) avisos.push(d ? `O ${d.length > 11 ? "CNPJ" : "CPF"} ${x.titular_cpf_cnpj} (${x.titular_nome ?? "titular"}) não está nos cadastros — escolha o titular.` : "Titular não identificado — escolha o titular.");
+      if (!x.data_validade) avisos.push("Validade não encontrada no PDF — informe.");
+      setLeitura({ estado: avisos.length ? "erro" : "ok", msg: avisos.length ? avisos.join(" ") : "Certidão lida — confira os dados e salve." });
+    } catch (e) {
+      setLeitura({ estado: "erro", msg: (e as Error).message + " O PDF continua anexado; preencha os campos à mão." });
+    }
+  }
 
   async function salvar() {
     if (!modal || !contaId) return;
@@ -114,21 +161,43 @@ export default function CertidoesPage() {
     if (!f.titular) { alert("Escolha o produtor ou o comprador/fornecedor."); return; }
     if (!f.data_validade) { alert("Informe a data de validade da certidão."); return; }
     if (f.data_emissao && f.data_emissao > f.data_validade) { alert("A emissão não pode ser depois da validade."); return; }
+    if (f.arquivo == null && !f.arquivo_path && !f.id && !(await confirmarAcao({ titulo: "Salvar sem o PDF?", mensagem: "Nenhum PDF anexado. Salvar a certidão mesmo assim?" }))) return;
     setSalvando(true);
+    let arquivo_path = f.arquivo_path || null; let arquivo_nome = f.arquivo_nome || null;
+    if (f.arquivo) {
+      const path = `certidoes/${contaId}/${crypto.randomUUID()}.pdf`;
+      const up = await supabase.storage.from("arquivos").upload(path, f.arquivo, { contentType: "application/pdf" });
+      if (up.error) { setSalvando(false); alert("Não foi possível enviar o PDF: " + up.error.message); return; }
+      arquivo_path = path; arquivo_nome = f.arquivo.name;
+    }
     const payload = { conta_id: contaId, produtor_id: f.titular.startsWith("pr:") ? f.titular.slice(3) : null, pessoa_id: f.titular.startsWith("pe:") ? f.titular.slice(3) : null, tipo: f.tipo, orgao: f.orgao.trim() || null, numero: f.numero.trim() || null,
       codigo_autenticacao: f.codigo_autenticacao.trim() || null, data_emissao: f.data_emissao || null, data_validade: f.data_validade,
-      positiva_efeito_negativa: f.positiva_efeito_negativa, observacao: f.observacao.trim() || null, updated_at: new Date().toISOString() };
-    const r = f.id ? await supabase.from("produtor_certidoes").update(payload).eq("id", f.id) : await supabase.from("produtor_certidoes").insert(payload);
+      positiva_efeito_negativa: f.positiva_efeito_negativa, observacao: f.observacao.trim() || null, arquivo_path, arquivo_nome, updated_at: new Date().toISOString() };
+    const r = f.id ? await supabase.from("produtor_certidoes").update(payload).eq("id", f.id).select("id").single() : await supabase.from("produtor_certidoes").insert(payload).select("id").single();
+    if (r.error) {
+      setSalvando(false);
+      if (arquivo_path && arquivo_path !== f.arquivo_path) await supabase.storage.from("arquivos").remove([arquivo_path]);
+      alert("Não foi possível salvar: " + (r.error.message.includes("arquivo_") ? "rode a Seção 466 no Supabase (campo do PDF da certidão)." : r.error.message)); return;
+    }
+    // PDF trocado: o anterior sai do arquivo
+    if (f.arquivo_path && arquivo_path !== f.arquivo_path) await supabase.storage.from("arquivos").remove([f.arquivo_path]);
+    // Certidão nova substitui a anterior do mesmo titular e tipo: a antiga, sem valor, é apagada com o PDF.
+    const antigas = certidoes.filter(c => c.id !== r.data.id && titularDe(c) === f.titular && c.tipo === f.tipo && c.data_validade <= f.data_validade);
+    if (antigas.length) {
+      const del = await supabase.from("produtor_certidoes").delete().in("id", antigas.map(c => c.id));
+      const pdfs = antigas.map(c => c.arquivo_path).filter((p): p is string => !!p);
+      if (!del.error && pdfs.length) await supabase.storage.from("arquivos").remove(pdfs);
+    }
     setSalvando(false);
-    if (r.error) { alert("Não foi possível salvar: " + r.error.message); return; }
     setModal(null); void carregar();
   }
 
   async function excluir() {
     if (!modal?.form.id) return;
-    if (!(await confirmarAcao({ titulo: "Excluir certidão", mensagem: "A certidão será apagada do controle. Para registrar uma certidão nova, use Renovar — a antiga fica no histórico.", perigo: true }))) return;
+    if (!(await confirmarAcao({ titulo: "Excluir certidão", mensagem: "A certidão e o PDF anexado serão apagados. Para registrar a certidão nova, use Renovar — a antiga sai sozinha ao salvar a nova.", perigo: true }))) return;
     const r = await supabase.from("produtor_certidoes").delete().eq("id", modal.form.id);
     if (r.error) { alert("Não foi possível excluir: " + r.error.message); return; }
+    if (modal.form.arquivo_path) await supabase.storage.from("arquivos").remove([modal.form.arquivo_path]);
     setModal(null); void carregar();
   }
 
@@ -202,9 +271,6 @@ export default function CertidoesPage() {
               {(Object.keys(ROTULO_SITUACAO) as SituacaoVenc[]).map(s => <option key={s} value={s}>{ROTULO_SITUACAO[s]}</option>)}
             </SelectField>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-2)", paddingBottom: 8 }}>
-            <input type="checkbox" checked={historico} onChange={e => setHistorico(e.target.checked)} /> Mostrar certidões antigas (histórico)
-          </label>
         </OperationalFilters>
 
         <div style={{ ...card, padding: 0, overflowX: "auto", marginBottom: 20 }}>
@@ -232,6 +298,7 @@ export default function CertidoesPage() {
                       </td>
                       <td style={{ padding: "9px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
                         {!antiga && s !== "em_dia" && <OperationalButton data-arato-button="secondary" onClick={() => nova(titularDe(c), c.tipo)} style={{ padding: "4px 10px", marginRight: 6, background: "#FBF3E0", color: "#8A6212", border: "0.5px solid #E9D29A", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Renovar</OperationalButton>}
+                        {c.arquivo_path && <OperationalButton data-arato-button="secondary" title={c.arquivo_nome ?? "PDF da certidão"} onClick={() => verPdf(c.arquivo_path!)} style={{ padding: "4px 10px", marginRight: 6, background: "#D5E8F5", color: "#0B2D50", border: "0.5px solid #1A4870", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>📄 PDF</OperationalButton>}
                         <OperationalButton data-arato-button="secondary" onClick={() => abrir(c)} style={{ padding: "4px 10px", background: "var(--bg-card)", color: "var(--text-1)", border: "0.5px solid var(--border)", borderRadius: 6, fontSize: 11, cursor: "pointer" }}>Abrir</OperationalButton>
                       </td>
                     </tr>
@@ -282,6 +349,36 @@ export default function CertidoesPage() {
             </div>
             <div data-arato-fields="true" style={{ padding: "20px 24px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
               <div style={{ gridColumn: "1/-1" }}>
+                {!ro ? (
+                  <label
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files?.[0]; if (file) void anexarPdf(file); }}
+                    style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", border: "1px dashed #1A4870", borderRadius: 10, background: "#F4F8FC", cursor: leitura?.estado === "lendo" ? "wait" : "pointer" }}>
+                    <input type="file" accept="application/pdf" style={{ display: "none" }} disabled={leitura?.estado === "lendo"}
+                      onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void anexarPdf(file); }} />
+                    <span style={{ fontSize: 22 }}>📎</span>
+                    <span style={{ flex: 1 }}>
+                      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "#0B2D50" }}>
+                        {modal.form.arquivo_nome ? (modal.form.arquivo ? "PDF anexado: " : "PDF arquivado: ") + modal.form.arquivo_nome : "Anexar o PDF da certidão"}
+                      </span>
+                      <span style={{ display: "block", fontSize: 11, color: "var(--text-3)" }}>
+                        {modal.form.arquivo_nome ? "Clique para trocar o PDF." : "Clique ou arraste o arquivo aqui — o sistema lê o PDF e preenche os campos sozinho."}
+                      </span>
+                    </span>
+                    {modal.form.arquivo_path && !modal.form.arquivo && <OperationalButton data-arato-button="secondary" onClick={e => { e.preventDefault(); void verPdf(modal.form.arquivo_path); }} style={{ padding: "5px 10px", background: "var(--bg-card)", border: "0.5px solid var(--border)", borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Ver PDF</OperationalButton>}
+                  </label>
+                ) : modal.form.arquivo_path ? (
+                  <OperationalButton data-arato-button="secondary" onClick={() => verPdf(modal.form.arquivo_path)} style={{ padding: "8px 14px", background: "#D5E8F5", color: "#0B2D50", border: "0.5px solid #1A4870", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>📄 Ver PDF da certidão</OperationalButton>
+                ) : <span style={{ fontSize: 12, color: "var(--text-3)" }}>Sem PDF anexado — use ✏ Editar para anexar.</span>}
+                {leitura && !ro && (
+                  <div role="status" style={{ marginTop: 8, fontSize: 12, padding: "8px 10px", borderRadius: 8,
+                    background: leitura.estado === "ok" ? "#DCFCE7" : leitura.estado === "lendo" ? "#D5E8F5" : "#FEF3C7",
+                    color: leitura.estado === "ok" ? "#166534" : leitura.estado === "lendo" ? "#0B2D50" : "#92400E" }}>
+                    {leitura.msg}
+                  </div>
+                )}
+              </div>
+              <div style={{ gridColumn: "1/-1" }}>
                 <span style={lbl}>Titular (produtor ou comprador/fornecedor) *</span>
                 <SelectBusca value={modal.form.titular} onChange={v => set("titular", v)} disabled={ro} options={opcoesTitular} />
               </div>
@@ -319,7 +416,7 @@ export default function CertidoesPage() {
                 {ro && <OperationalButton data-arato-button="secondary" onClick={() => nova(modal.form.titular, modal.form.tipo)} style={{ padding: "8px 14px", background: "#FBF3E0", color: "#8A6212", border: "0.5px solid #E9D29A", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>Renovar</OperationalButton>}
                 {ro && <OperationalButton data-arato-button="secondary" onClick={() => setModal(m => m && ({ ...m, somenteLeitura: false }))} style={{ padding: "8px 14px", background: "var(--bg-card)", border: "0.5px solid var(--border)", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>✏ Editar</OperationalButton>}
                 <OperationalButton data-arato-button="secondary" onClick={() => setModal(null)} style={{ padding: "8px 14px", background: "var(--bg-card)", border: "0.5px solid var(--border)", borderRadius: 8, fontSize: 13, cursor: "pointer" }}>{ro ? "Fechar" : "Cancelar"}</OperationalButton>
-                {!ro && <OperationalButton data-arato-button="primary" onClick={salvar} disabled={salvando} style={{ padding: "8px 18px", background: "#1A4870", color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{salvando ? "Salvando…" : "Salvar"}</OperationalButton>}
+                {!ro && <OperationalButton data-arato-button="primary" onClick={salvar} disabled={salvando || leitura?.estado === "lendo"} style={{ padding: "8px 18px", background: "#1A4870", color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{salvando ? "Salvando…" : "Salvar"}</OperationalButton>}
               </div>
             </div>
           </div>

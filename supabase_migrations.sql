@@ -23743,3 +23743,14 @@ ALTER TABLE funcionario_ferias ADD COLUMN IF NOT EXISTS dias_direito integer NOT
 ALTER TABLE funcionario_ferias ADD COLUMN IF NOT EXISTS data_solicitacao_abono date;
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 466 — PDF da certidão (CND) anexado ao registro (30/11/2026)
+-- O PDF fica no bucket "arquivos" em certidoes/<conta_id>/... Ao cadastrar a certidão nova, a antiga do mesmo
+-- titular e tipo (já substituída) é apagada junto com o PDF — não há histórico de certidão sem valor.
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+ALTER TABLE produtor_certidoes ADD COLUMN IF NOT EXISTS arquivo_path text;
+ALTER TABLE produtor_certidoes ADD COLUMN IF NOT EXISTS arquivo_nome text;
+COMMIT;
+NOTIFY pgrst, 'reload schema';

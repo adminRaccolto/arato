@@ -18,6 +18,7 @@ export type Certidao = {
   id: string; conta_id: string; produtor_id: string | null; pessoa_id?: string | null; tipo: TipoCertidao; orgao?: string | null; numero?: string | null;
   codigo_autenticacao?: string | null; data_emissao?: string | null; data_validade: string;
   positiva_efeito_negativa?: boolean | null; observacao?: string | null;
+  arquivo_path?: string | null; arquivo_nome?: string | null;
 };
 
 /** Titular da certidão: produtor do cliente ou pessoa (comprador/fornecedor). */

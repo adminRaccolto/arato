@@ -52,3 +52,16 @@ test("NF-e: CND válida na data, texto no formato da nota antiga e retirada do d
     "Funrural retido na fonte pelo adquirente conforme art. 25 da Lei 8.212/1991.");
   assert.equal(removerTextoDiferido("Venda de resíduo.\nICMS diferido nos termos do Decreto MT n. 4.540/2004."), "Venda de resíduo.");
 });
+
+test("leitura do PDF da CND: tipo desconhecido vira 'outra' e data fora do formato é descartada (30/11/2026)", async () => {
+  const { normalizarCertidaoExtraida } = await import("../extrair-certidao.ts");
+  const x = normalizarCertidaoExtraida({ tipo: "estadual", numero: " 0066021508 ", data_emissao: "2026-11-26", data_validade: "24/01/2027", positiva_efeito_negativa: true });
+  assert.equal(x.tipo, "estadual");
+  assert.equal(x.numero, "0066021508");
+  assert.equal(x.data_emissao, "2026-11-26");
+  assert.equal(x.data_validade, null);
+  assert.equal(x.positiva_efeito_negativa, true);
+  assert.equal(x.positiva, false);
+  assert.equal(normalizarCertidaoExtraida({ tipo: "cartorio" }).tipo, "outra");
+  assert.equal(normalizarCertidaoExtraida({}).tipo, null);
+});
