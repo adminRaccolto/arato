@@ -414,6 +414,12 @@ function RemessasConteudo() {
         const cand = porDescricao.get(norm(i.descricao));
         if (cand?.size === 1) insumoId = [...cand][0];
       }
+      // Sem NF de origem nem histórico: nome do XML igual ao de um único produto do cadastro do cliente (30/11/2026 —
+      // remessa externa do Habio com "PLATINUM NEO (4X5)L" ficava sem vínculo, embora o cadastro tenha o mesmo nome)
+      if (!insumoId) {
+        const mesmos = insumos.filter(s => norm(s.nome) === norm(i.descricao));
+        if (mesmos.length === 1) insumoId = mesmos[0].id!;
+      }
       const ins = insumoId ? insumoPorId.get(insumoId) : undefined;
       return { key: crypto.randomUUID(), insumo_id: insumoId, descricao: ins?.nome ?? i.descricao, ncm: i.ncm || ins?.ncm || "",
         unidade: insumoId ? (ins?.unidade ?? i.unidade) : i.unidade, unidade_xml: i.unidade,
@@ -1112,12 +1118,18 @@ function RemessasConteudo() {
                                 <SelectBusca
                                   value={i.insumo_id}
                                   onChange={(v) => escolherInsumo(i.key, v)}
-                                  placeholder={i.descricao || "Produto…"}
+                                  placeholder="Escolha o produto do cadastro…"
+                                  style={i.insumo_id ? undefined : { border: "1px solid #E24B4A", borderRadius: 8 }}
                                   options={insumos.map((s) => ({
                                     value: s.id,
                                     label: `${s.nome} (${s.unidade})`,
                                   }))}
                                 />
+                                {!i.insumo_id && (
+                                  <div style={{ fontSize: 11, color: "#B91C1C", marginTop: 4 }}>
+                                    Sem vínculo{i.descricao ? <> — na NF: <strong>{i.descricao}</strong></> : null}. Clique no campo e escolha o produto do cadastro.
+                                  </div>
+                                )}
                               </td>
                               <td style={td}>
                                 <input

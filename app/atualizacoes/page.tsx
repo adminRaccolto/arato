@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-c",
+    data: "30/11/2026",
+    titulo: "Remessa: vínculo do produto mais claro e automático pelo nome",
+    modulos: ["Fiscal", "Estoque"],
+    itens: [
+      { tipo: "correcao", texto: "Na NF-e de remessa (inclusive a registrada de outro sistema), item sem produto do cadastro mostrava a descrição da NF no próprio campo, como se já estivesse vinculado. Agora o campo fica com borda vermelha, diz \"Escolha o produto do cadastro…\" e mostra embaixo a descrição da NF. Quando o nome na NF é igual ao de um único produto do cadastro do cliente, o vínculo é feito sozinho." },
+    ],
+    onde: "Fiscal → Remessas · Itens e tributos",
+  },
+  {
     versao: "2026.11.30-b",
     data: "30/11/2026",
     titulo: "Previsão já consumida leva à Decisão do Gestor",
