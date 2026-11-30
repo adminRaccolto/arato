@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-b",
+    data: "30/11/2026",
+    titulo: "Previsão já consumida leva à Decisão do Gestor",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "melhoria", texto: "Ao excluir no Contas a Pagar a sobra de uma previsão já consumida em parte (ex.: FGTS da folha com título real menor), em vez do erro \"Previsão já consumida não pode ser cancelada\" a tela explica o motivo e tem o botão Abrir Decisão do Gestor, que abre a Previsão de Gastos direto nessa aba. Lá se efetiva a sobra como desvio ou se mantém o saldo." },
+    ],
+    onde: "Financeiro → Contas a Pagar · Previsão de Gastos",
+  },
+  {
     versao: "2026.11.30-a",
     data: "30/11/2026",
     titulo: "Bomba de combustível: insumo do cadastro geral do cliente",

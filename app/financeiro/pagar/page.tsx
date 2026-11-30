@@ -888,20 +888,23 @@ export default function ContasAPagarPage() {
   const ehPrevisaoDaFolha = (l: RelLancamento) => ehPrevisao(l) && l.origem_lancamento === "folha" && l.status_normalizado !== "baixado" && l.status_normalizado !== "cancelado";
 
   // Excluir previsão da Previsão de Gastos: só esta ou esta e as próximas da mesma recorrência
-  const [excluirPrev, setExcluirPrev] = useState<{ l: RelLancamento; previsaoId: string; proximas: number } | null>(null);
+  const [excluirPrev, setExcluirPrev] = useState<{ l: RelLancamento; previsaoId: string; proximas: number; consumida: boolean } | null>(null);
   const [excluindoPrev, setExcluindoPrev] = useState(false);
-  async function previsaoDoTitulo(id: string): Promise<{ previsaoId: string; proximas: number } | null> {
+  async function previsaoDoTitulo(id: string): Promise<{ previsaoId: string; proximas: number; consumida: boolean } | null> {
     const { data: t } = await supabase.from("lancamentos").select("previsao_gasto_id").eq("id", id).maybeSingle();
     if (!t?.previsao_gasto_id) return null;
-    const { data: p } = await supabase.from("previsoes_gasto").select("id, recorrencia_grupo, data_vencimento").eq("id", t.previsao_gasto_id).maybeSingle();
+    const { data: p } = await supabase.from("previsoes_gasto").select("id, recorrencia_grupo, data_vencimento, status").eq("id", t.previsao_gasto_id).maybeSingle();
     if (!p) return null;
+    // Já consumida (ex.: sobra de FGTS pendente de decisão): não se exclui pelo CP — vai para Decisão do Gestor
+    const { count: nConsumos } = await supabase.from("previsoes_gasto_consumos").select("id", { count: "exact", head: true }).eq("previsao_id", p.id);
+    const consumida = p.status !== "aberta" || (nConsumos ?? 0) > 0;
     let proximas = 0;
     if (p.recorrencia_grupo) {
       const { count } = await supabase.from("previsoes_gasto").select("id", { count: "exact", head: true })
         .eq("recorrencia_grupo", p.recorrencia_grupo).eq("status", "aberta").gt("data_vencimento", p.data_vencimento);
       proximas = count ?? 0;
     }
-    return { previsaoId: p.id as string, proximas };
+    return { previsaoId: p.id as string, proximas, consumida };
   }
   async function confirmarExcluirPrevisao(serie: boolean) {
     if (!excluirPrev) return;
@@ -930,6 +933,7 @@ export default function ContasAPagarPage() {
           // Previsão de Gastos: cancela a previsão (no lote, só esta — não a série)
           const pv = await previsaoDoTitulo(l.id);
           if (!pv) throw new Error("previsão não encontrada");
+          if (pv.consumida) throw new Error("previsão já consumida — decida a sobra em Financeiro → Previsão de Gastos → Decisão do Gestor");
           await apiPrevisoes({ operacao: "cancelar", id: pv.previsaoId });
         } else if (l.origem_tabela === "lancamentos") await excluirLancamento(l.id); else await excluirEmpresaLancamento(l.id);
         ok++;
@@ -3081,7 +3085,17 @@ export default function ContasAPagarPage() {
       {excluirPrev && (
         <div data-arato-overlay="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 2100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div role="dialog" aria-modal="true" aria-label="Excluir previsão" style={{ background: "var(--bg-card)", borderRadius: 12, width: "min(96vw, 480px)", padding: 20, fontSize: 13 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text-1)", marginBottom: 8 }}>Excluir previsão</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text-1)", marginBottom: 8 }}>{excluirPrev.consumida ? "Previsão já consumida" : "Excluir previsão"}</div>
+            {excluirPrev.consumida ? (<>
+            <div style={{ color: "var(--text-2)", lineHeight: 1.5, marginBottom: 14 }}>
+              <strong>{excluirPrev.l.descricao}</strong> — {fmtBRL(saldoBase(excluirPrev.l))}, vencimento {fmtData(excluirPrev.l.data_vencimento)}.<br />
+              Esta previsão já foi consumida em parte por um gasto real (NF, lançamento no CP ou folha), e este valor é a sobra. Ela não se exclui pelo Contas a Pagar: a sobra é decidida na <strong>Previsão de Gastos → Decisão do Gestor</strong>, onde aparecem o previsto, o realizado e a diferença. Lá, <strong>Efetivar (desvio)</strong> tira a sobra do Contas a Pagar e do fluxo de caixa; <strong>Manter saldo</strong> a deixa prevista.
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+              <OperationalButton data-arato-button="secondary" onClick={() => setExcluirPrev(null)} style={{ padding: "7px 14px", borderRadius: 8, border: "0.5px solid var(--border)", background: "var(--bg-card)", cursor: "pointer" }}>Fechar</OperationalButton>
+              <OperationalButton data-arato-button="primary" onClick={() => { window.location.href = "/financeiro/previsoes?aba=decisao"; }} style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#1A4870", color: "#fff", fontWeight: 600, cursor: "pointer" }}>Abrir Decisão do Gestor</OperationalButton>
+            </div>
+            </>) : (<>
             <div style={{ color: "var(--text-2)", lineHeight: 1.5, marginBottom: 14 }}>
               <strong>{excluirPrev.l.descricao}</strong> — {fmtBRL(saldoBase(excluirPrev.l))}, vencimento {fmtData(excluirPrev.l.data_vencimento)}.<br />
               É uma previsão da <strong>Previsão de Gastos</strong>: ela sai do Contas a Pagar e do fluxo de caixa e fica cancelada no histórico da Previsão de Gastos.
@@ -3094,6 +3108,7 @@ export default function ContasAPagarPage() {
                 <OperationalButton data-arato-button="danger" disabled={excluindoPrev} onClick={() => confirmarExcluirPrevisao(true)} style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#B91C1C", color: "#fff", fontWeight: 600, cursor: "pointer" }}>Esta e as próximas ({excluirPrev.proximas + 1})</OperationalButton>
               )}
             </div>
+            </>)}
           </div>
         </div>
       )}

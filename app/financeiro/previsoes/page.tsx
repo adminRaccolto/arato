@@ -66,7 +66,9 @@ export default function PrevisaoGastosPage() {
   const [aba, setAba] = useState<Aba>("previsoes");
   // O aviso do Fluxo de Caixa abre direto nas vencidas
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("aba") === "vencidas") setAba("vencidas");
+    const abaUrl = new URLSearchParams(window.location.search).get("aba");
+    // Contas a Pagar leva à Decisão do Gestor quando a previsão já foi consumida
+    if (abaUrl === "vencidas" || abaUrl === "decisao") setAba(abaUrl);
   }, []);
   const [previsoes, setPrevisoes] = useState<Previsao[]>([]);
   const [carregando, setCarregando] = useState(false);

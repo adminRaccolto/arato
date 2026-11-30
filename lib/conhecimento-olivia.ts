@@ -653,7 +653,7 @@ A previsão fica Cumprida, sai do CP e do fluxo, e o título real entra no lugar
 - Efetivar: vira desvio e sai do caixa;
 - Manter saldo: a sobra segue prevista para consumo posterior.
 
-Sem decisão, a sobra continua como previsão no caixa.
+Sem decisão, a sobra continua como previsão no caixa. Essa sobra não se exclui pelo Contas a Pagar: ao tentar excluir, a tela explica que a previsão já foi consumida e o botão Abrir Decisão do Gestor leva direto à aba onde se decide.
 
 **Tolerância:** diferenças pequenas são efetivadas automaticamente pela tolerância (% do previsto ou R$, vale o maior), configurada na aba Decisão do Gestor. Padrão: zero.
 
