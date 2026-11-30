@@ -4261,7 +4261,7 @@ export default function ModalNf({
                           style={{ width: 15, height: 15, accentColor: "#C9921B" }}
                         />
                         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)" }}>É Combustível</span>
-                        <span style={{ fontSize: 11, color: "var(--text-3)" }}>credita saldo na bomba / tanque</span>
+                        <span style={{ fontSize: 11, color: "var(--text-3)" }}>entra no estoque do combustível na fazenda da bomba / tanque</span>
                       </label>
 
                       {/* Seletor Bomba — visível quando É Combustível */}

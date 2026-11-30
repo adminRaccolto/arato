@@ -23754,3 +23754,55 @@ ALTER TABLE produtor_certidoes ADD COLUMN IF NOT EXISTS arquivo_path text;
 ALTER TABLE produtor_certidoes ADD COLUMN IF NOT EXISTS arquivo_nome text;
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 467 — Combustível com um saldo só: o saldo da bomba vem do estoque do combustível vinculado (30/11/2026)
+-- Antes, bombas_combustivel.estoque_atual_l era um número solto, sem movimentações, mexido em paralelo ao estoque
+-- do item (NF creditava a bomba com ARLA e peças; App Campo baixava só a bomba; não havia ajuste). Auditoria 30/11:
+-- bombas com 5 milhões de litros, nenhuma bomba batia com o estoque do item.
+-- A partir daqui:
+--   • saldo da bomba = Σ movimentações do combustível vinculado (insumo_id) na fazenda da bomba;
+--   • gravação direta de estoque_atual_l é ignorada (o valor é sempre recalculado) — rotinas antigas viram inofensivas;
+--   • bomba sem combustível vinculado ou de posto externo (consume_estoque = false) fica com saldo 0;
+--   • duas bombas com o mesmo combustível na mesma fazenda mostram o mesmo saldo (o tanque é o estoque da fazenda).
+-- Nenhuma movimentação de estoque é alterada: só o número da bomba passa a ser derivado do estoque.
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+
+CREATE OR REPLACE FUNCTION fn_bomba_saldo_calculado(p_insumo uuid, p_fazenda uuid) RETURNS numeric AS $$
+  SELECT coalesce(sum(CASE WHEN m.tipo = 'saida' THEN -m.quantidade ELSE m.quantidade END), 0)
+    FROM movimentacoes_estoque m WHERE m.insumo_id = p_insumo AND m.fazenda_id = p_fazenda;
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION fn_bomba_saldo_protegido() RETURNS trigger AS $$
+BEGIN
+  IF NOT coalesce(NEW.consume_estoque, true) OR NEW.insumo_id IS NULL OR NEW.fazenda_id IS NULL THEN
+    NEW.estoque_atual_l := 0;
+  ELSE
+    NEW.estoque_atual_l := fn_bomba_saldo_calculado(NEW.insumo_id, NEW.fazenda_id);
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+DROP TRIGGER IF EXISTS trg_bomba_saldo_protegido ON bombas_combustivel;
+CREATE TRIGGER trg_bomba_saldo_protegido BEFORE INSERT OR UPDATE ON bombas_combustivel
+  FOR EACH ROW EXECUTE FUNCTION fn_bomba_saldo_protegido();
+
+CREATE OR REPLACE FUNCTION fn_mov_bomba_recalcula() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP IN ('INSERT', 'UPDATE') AND NEW.insumo_id IS NOT NULL THEN
+    UPDATE bombas_combustivel SET estoque_atual_l = 0 WHERE insumo_id = NEW.insumo_id AND fazenda_id = NEW.fazenda_id;
+  END IF;
+  IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND (OLD.insumo_id IS DISTINCT FROM NEW.insumo_id OR OLD.fazenda_id IS DISTINCT FROM NEW.fazenda_id)) THEN
+    UPDATE bombas_combustivel SET estoque_atual_l = 0 WHERE insumo_id = OLD.insumo_id AND fazenda_id = OLD.fazenda_id;
+  END IF;
+  RETURN NULL;  -- o valor gravado vem do trg_bomba_saldo_protegido
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+DROP TRIGGER IF EXISTS trg_mov_bomba_recalcula ON movimentacoes_estoque;
+CREATE TRIGGER trg_mov_bomba_recalcula AFTER INSERT OR UPDATE OF insumo_id, fazenda_id, quantidade, tipo OR DELETE ON movimentacoes_estoque
+  FOR EACH ROW EXECUTE FUNCTION fn_mov_bomba_recalcula();
+
+-- Recalcula todas as bombas agora (o trigger troca o número solto pelo saldo do estoque).
+UPDATE bombas_combustivel SET estoque_atual_l = 0;
+
+COMMIT;
+NOTIFY pgrst, 'reload schema';

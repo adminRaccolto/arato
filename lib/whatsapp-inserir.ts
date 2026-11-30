@@ -934,7 +934,7 @@ async function inserirAbastecimento(dados: Record<string, unknown>, fazendaId: s
 
   // 2. Buscar bomba no banco — multi-tentativa para nomes parciais
   // combustivel = campo "combustivel" (novo) com fallback para "tipo" (antigo)
-  type BombaRow = { id: string; consume_estoque: boolean; estoque_atual_l: number | null; combustivel: string; tipo: string; nome: string };
+  type BombaRow = { id: string; consume_estoque: boolean; estoque_atual_l: number | null; combustivel: string; tipo: string; nome: string; insumo_id: string | null };
   let bomba: BombaRow | null = null;
 
   const normalBomba = (raw: Record<string, unknown>): BombaRow => ({
@@ -944,11 +944,12 @@ async function inserirAbastecimento(dados: Record<string, unknown>, fazendaId: s
     combustivel:      String(raw.combustivel ?? "diesel_s10"),
     consume_estoque:  raw.consume_estoque !== false,
     estoque_atual_l:  Number(raw.estoque_atual_l ?? 0),
+    insumo_id:        raw.insumo_id ? String(raw.insumo_id) : null,
   });
 
   // 2a. Match completo da string
   { const { data } = await sb().from("bombas_combustivel")
-      .select("id, consume_estoque, estoque_atual_l, combustivel, nome")
+      .select("id, consume_estoque, estoque_atual_l, combustivel, nome, insumo_id")
       .eq("fazenda_id", fazendaId)
       .ilike("nome", `%${bombaStr}%`)
       .limit(1).maybeSingle();
@@ -960,7 +961,7 @@ async function inserirAbastecimento(dados: Record<string, unknown>, fazendaId: s
     const palavras = bombaStr.split(/\s+/).filter(w => w.length > 2);
     for (const palavra of palavras) {
       const { data } = await sb().from("bombas_combustivel")
-        .select("id, consume_estoque, estoque_atual_l, combustivel, nome")
+        .select("id, consume_estoque, estoque_atual_l, combustivel, nome, insumo_id")
         .eq("fazenda_id", fazendaId)
         .ilike("nome", `%${palavra}%`)
         .limit(1).maybeSingle();
@@ -988,8 +989,11 @@ async function inserirAbastecimento(dados: Record<string, unknown>, fazendaId: s
 
   // 3. BOMBA INTERNA (consume_estoque = true ou não definido)
   if (bomba && bomba.consume_estoque !== false) {
-    // Buscar insumo correspondente pelo tipo de combustível
-    const insumo = await buscarInsumo(fazendaId, bomba.combustivel.replace(/_/g, " "));
+    // Combustível = o vinculado à bomba (não adivinhar pelo nome): o saldo da bomba é o estoque dele (Seção 467)
+    if (!bomba.insumo_id) {
+      return { ok: false, mensagem: `❌ A bomba *${bomba.nome}* não tem o combustível vinculado. Vincule em Cadastros → Combustíveis & Bombas e mande de novo.` };
+    }
+    const { data: insumo } = await sb().from("insumos").select("id, custo_medio, valor_unitario").eq("id", bomba.insumo_id).maybeSingle();
     const custoMedio = Number(insumo?.custo_medio ?? insumo?.valor_unitario ?? 0);
 
     // Quantidade obrigatória
@@ -1027,28 +1031,21 @@ async function inserirAbastecimento(dados: Record<string, unknown>, fazendaId: s
       return { ok: false, mensagem: `❌ Erro ao registrar abastecimento [${abastErr?.code ?? "?"}]: ${abastErr?.message ?? "falha desconhecida"}` };
     }
 
-    // Deduzir estoque da bomba
-    const estoqueAtualBomba = Number(bomba.estoque_atual_l ?? 0);
-    const { error: bombaErr } = await sb().from("bombas_combustivel")
-      .update({ estoque_atual_l: estoqueAtualBomba - qtdUsuario })
-      .eq("id", bomba.id);
-    if (bombaErr) console.error("[abastecimento] erro ao atualizar estoque bomba:", bombaErr.message);
-
-    // Deduzir insumo de estoque + movimentação
-    if (insumo) {
-      const novoEstoque = Number(insumo.estoque ?? 0) - qtdUsuario;
-      await sb().from("insumos").update({ estoque: novoEstoque }).eq("id", insumo.id);
-      await sb().from("movimentacoes_estoque").insert({
-        fazenda_id:     fazendaId,
-        insumo_id:      insumo.id,
-        tipo:           "saida",
-        motivo:         "abastecimento",
-        quantidade:     qtdUsuario,
-        valor_unitario: custoMedio,
-        data:           hoje,
-        auto:           false,
+    // Saída do combustível vinculado à bomba — o saldo da bomba é recalculado do estoque (Seção 467)
+    {
+      const { error: movErr } = await sb().from("movimentacoes_estoque").insert({
+        fazenda_id:       fazendaId,
+        insumo_id:        bomba.insumo_id,
+        tipo:             "saida",
+        motivo:           "abastecimento",
+        quantidade:       qtdUsuario,
+        valor_unitario:   custoMedio,
+        data:             hoje,
+        auto:             false,
+        abastecimento_id: abastRec.id,
         observacao:     `Abastecimento via WhatsApp — ${String(dados.veiculo ?? bomba.nome)}`,
       });
+      if (movErr) console.error("[abastecimento] erro na saída de estoque:", movErr.message);
     }
 
     const custoLabel = custoMedio > 0

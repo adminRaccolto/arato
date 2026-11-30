@@ -9382,14 +9382,11 @@ function CadastrosInner() {
             <div><label data-arato-label="true" style={lbl}>Capacidade do tanque (L)</label><InputNumerico style={inp} decimais={0} value={fBomba.capacidade_l} onChange={v => setFBomba(p => ({ ...p, capacidade_l: v }))} /></div>
             <div>
               <label data-arato-label="true" style={lbl}>Estoque atual (L)</label>
-              {editBomba ? (
-                <div style={{ padding: "8px 10px", background: "var(--bg-card)", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, color: "var(--text-3)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span>{fBomba.estoque_atual_l} L</span>
-                  <span style={{ fontSize: 11, color: "#C9921B" }}>Altere via Ajuste de Estoque</span>
-                </div>
-              ) : (
-                <InputNumerico style={inp} value={fBomba.estoque_atual_l} onChange={v => setFBomba(p => ({ ...p, estoque_atual_l: v }))} />
-              )}
+              {/* Saldo da bomba = estoque do combustível vinculado na fazenda da bomba (Seção 467) — não se digita aqui */}
+              <div title="Saldo do combustível vinculado nesta fazenda. Entra pela NF de combustível, sai pelos abastecimentos; corrige-se pelo Ajuste de Estoque do combustível." style={{ padding: "8px 10px", background: "var(--bg-card)", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, color: "var(--text-3)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <span>{editBomba && fBomba.insumo_id ? `${Number(fBomba.estoque_atual_l || 0).toLocaleString("pt-BR")} L` : "—"}</span>
+                <span style={{ fontSize: 11, color: "#C9921B" }}>{fBomba.consume_estoque && !fBomba.insumo_id ? "Vem do combustível vinculado" : "Estoque do combustível · Ajuste de Estoque"}</span>
+              </div>
             </div>
             <div data-arato-panel="true" style={{ gridColumn: "1/-1", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "var(--bg-page)", borderRadius: 8, border: "0.5px solid var(--border)" }}>
               <input type="checkbox" id="consume_estoque" checked={fBomba.consume_estoque} onChange={e => setFBomba(p => ({ ...p, consume_estoque: e.target.checked }))} style={{ width: 16, height: 16, cursor: "pointer" }} />

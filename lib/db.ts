@@ -3105,8 +3105,21 @@ async function lancarItensDaNf(
     for (const d of (deps ?? []) as { id: string; fazenda_id: string | null }[]) if (d.fazenda_id) fazendaDoDeposito.set(d.id, d.fazenda_id);
   }
 
+  // Combustível com bomba: a entrada vai para o estoque do combustível NA FAZENDA DA BOMBA — o saldo da bomba é esse
+  // estoque (Seção 467). Item com bomba precisa estar ligado ao produto do cadastro: antes, a NF creditava a bomba com
+  // qualquer linha (ARLA, tampa, balde) e o diesel sem produto ficava fora do estoque (auditoria 30/11/2026).
+  const bombaIds = Array.from(new Set(itens.map(i => i.bomba_id).filter((x): x is string => !!x)));
+  const fazendaDaBomba = new Map<string, string>();
+  if (bombaIds.length) {
+    const { data: bs } = await supabase.from("bombas_combustivel").select("id, fazenda_id").in("id", bombaIds);
+    for (const b of (bs ?? []) as { id: string; fazenda_id: string | null }[]) if (b.fazenda_id) fazendaDaBomba.set(b.id, b.fazenda_id);
+    const semProduto = itens.find(i => i.bomba_id && !i.insumo_id && !i.principio_ativo_id);
+    if (semProduto) throw new Error(`Item "${semProduto.descricao_produto}" vai para a bomba sem estar ligado a um produto do cadastro. Ligue o diesel ao combustível do cadastro (e ARLA ou peças aos produtos deles) antes de processar.`);
+  }
+
   for (const item of itens) {
-    const fazendaFisica = (item.deposito_id && fazendaDoDeposito.get(item.deposito_id)) || fazenda_id;
+    const fazendaFisica = (item.bomba_id && fazendaDaBomba.get(item.bomba_id))
+      || (item.deposito_id && fazendaDoDeposito.get(item.deposito_id)) || fazenda_id;
     if (!item.id) {
       throw new Error(`Item "${item.descricao_produto}" sem id — não é seguro gravar movimentação de estoque sem vínculo com a NF. Recarregue a NF e tente novamente.`);
     }
@@ -3350,20 +3363,8 @@ async function lancarItensDaNf(
       await creditarInsumo(item.insumo_id, item.quantidade, item.valor_unitario, fazendaFisica, item.deposito_id ?? null);
     }
 
-    // ── Compra de Combustível → credita bomba/tanque ─────────────
-    if (item.bomba_id) {
-      const { data: bomba } = await supabase
-        .from("bombas_combustivel")
-        .select("estoque_atual_l")
-        .eq("id", item.bomba_id)
-        .maybeSingle();
-      if (bomba) {
-        const novoEstoque = (bomba.estoque_atual_l ?? 0) + item.quantidade;
-        await supabase.from("bombas_combustivel")
-          .update({ estoque_atual_l: novoEstoque })
-          .eq("id", item.bomba_id);
-      }
-    }
+    // Compra de combustível com bomba: não há crédito à parte — a entrada no estoque acima (na fazenda da bomba)
+    // já é o saldo da bomba (Seção 467).
   }
 }
 

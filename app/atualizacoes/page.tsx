@@ -7,6 +7,19 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-f",
+    data: "30/11/2026",
+    titulo: "Combustível com um saldo só: a bomba mostra o estoque do combustível",
+    modulos: ["Estoque", "Cadastros", "Fiscal"],
+    itens: [
+      { tipo: "correcao", texto: "O saldo da bomba deixou de ser um número à parte: passa a ser o estoque do combustível vinculado na fazenda da bomba. Bomba e estoque não divergem mais." },
+      { tipo: "correcao", texto: "NF de combustível: a entrada vai para o estoque na fazenda da bomba escolhida e cada item precisa estar ligado ao produto do cadastro. Antes, ARLA e peças entravam como litros na bomba." },
+      { tipo: "correcao", texto: "Abastecimento aprovado no App Campo e lançado pelo WhatsApp agora dá saída do estoque do combustível vinculado à bomba. Bomba sem combustível vinculado recusa o lançamento." },
+      { tipo: "melhoria", texto: "Para corrigir o saldo de uma bomba, use o Ajuste de Estoque do combustível na fazenda dela." },
+    ],
+    onde: "Estoque → Abastecimento · Cadastros → Combustíveis & Bombas · Fiscal → NF de combustível",
+  },
+  {
     versao: "2026.11.30-e",
     data: "30/11/2026",
     titulo: "Bomba de combustível: combustíveis do Catálogo aparecem para vincular",

@@ -301,20 +301,13 @@ async function consumirEstoque(
     return { ok: true };
   }
 
-  // abastecimentos — baixa SÓ da bomba (bombas_combustivel.estoque_atual_l),
-  // e só quando ela controla estoque próprio (consume_estoque !== false).
-  // Espelha exatamente o comportamento real do desktop
-  // (app/estoque/abastecimento/page.tsx): sem bomba, ou bomba "posto
-  // externo" (consume_estoque=false), o desktop não baixa nada — abastecer
-  // fora não consome o diesel que a fazenda tem guardado. Corrigido
-  // 15/set/2026: esta rota antes caía num fallback que baixava
-  // `insumos.estoque` direto nesse caso, o que o desktop nunca fez — ficava
-  // inconsistente com `excluir()` do desktop, que só sabe devolver estoque
-  // de bomba, nunca de insumo direto. `insumo_id` no abastecimento continua
-  // gravado (é só informativo, pra saber qual combustível foi usado).
+  // abastecimentos — saída do combustível vinculado à bomba, no estoque da fazenda da bomba (Seção 467: o saldo da
+  // bomba é esse estoque). Antes baixava só o número da bomba e o estoque do item ficava sobrando (auditoria
+  // 30/11/2026). Bomba de posto externo (consume_estoque=false) não baixa nada; bomba interna sem combustível
+  // vinculado recusa a aprovação. Idempotente pelo abastecimento_id (índice único da Seção 436).
   const { data: abastecimento, error: erroAbastecimento } = await adm
     .from("abastecimentos")
-    .select("bomba_id, quantidade_l")
+    .select("id, bomba_id, quantidade_l, valor_unitario, data, destino_livre")
     .eq("id", id)
     .single();
   if (erroAbastecimento || !abastecimento) {
@@ -324,15 +317,30 @@ async function consumirEstoque(
   if (abastecimento.bomba_id) {
     const { data: bomba } = await adm
       .from("bombas_combustivel")
-      .select("estoque_atual_l, consume_estoque")
+      .select("fazenda_id, insumo_id, consume_estoque, nome")
       .eq("id", abastecimento.bomba_id)
       .single();
 
     if (bomba && bomba.consume_estoque !== false) {
-      await adm
-        .from("bombas_combustivel")
-        .update({ estoque_atual_l: Math.max(0, (bomba.estoque_atual_l ?? 0) - abastecimento.quantidade_l) })
-        .eq("id", abastecimento.bomba_id);
+      if (!bomba.insumo_id) {
+        return { ok: false, erro: `Vincule o combustível da bomba "${bomba.nome}" em Cadastros → Combustíveis & Bombas antes de aprovar.` };
+      }
+      const { data: jaTem } = await adm.from("movimentacoes_estoque").select("id").eq("abastecimento_id", abastecimento.id).maybeSingle();
+      if (!jaTem) {
+        const { error: eMov } = await adm.from("movimentacoes_estoque").insert({
+          fazenda_id:       bomba.fazenda_id,
+          insumo_id:        bomba.insumo_id,
+          tipo:             "saida",
+          motivo:           "abastecimento",
+          quantidade:       abastecimento.quantidade_l,
+          valor_unitario:   abastecimento.valor_unitario ?? 0,
+          data:             abastecimento.data,
+          auto:             false,
+          observacao:       `Abastecimento (App Campo) — ${abastecimento.destino_livre ?? bomba.nome}`,
+          abastecimento_id: abastecimento.id,
+        });
+        if (eMov) return { ok: false, erro: eMov.message };
+      }
     }
   }
   return { ok: true };
