@@ -2187,16 +2187,27 @@ function CadastrosInner() {
   });
 
   // ─────────────── BOMBAS ───────────────
-  const carregarInsumosCombDaFazenda = async (fazId: string) => {
+  // Insumo da bomba = cadastro geral do cliente (não por fazenda), pré-filtrado pelo grupo de insumo "Combustíveis…"
+  // (30/11/2026 — o diesel do cliente estava cadastrado em outra fazenda e o seletor vinha vazio)
+  const carregarInsumosCombDaFazenda = async (fazId: string, vinculadoId?: string | null) => {
     if (!fazId) { setInsumosComb([]); return; }
-    const { data } = await supabase.from("insumos").select("id, nome").eq("fazenda_id", fazId).eq("categoria", "combustivel").or("ativo.is.null,ativo.eq.true").order("nome");
-    setInsumosComb((data ?? []) as { id: string; nome: string }[]);
+    const catalogo = await listarInsumosParaConta(contaId, fazId).catch(() => [] as Insumo[]);
+    const fazConta = [...new Set(catalogo.map(i => i.fazenda_id).filter(Boolean))] as string[];
+    const { data: grupos } = fazConta.length
+      ? await supabase.from("grupos_insumos").select("id").in("fazenda_id", fazConta).ilike("nome", "%combust%")
+      : { data: [] as { id: string }[] };
+    const idsGrupo = new Set((grupos ?? []).map(g => g.id as string));
+    const lista = catalogo
+      .filter(i => i.id === vinculadoId || (!!i.grupo_id && idsGrupo.has(i.grupo_id) && (i as { ativo?: boolean | null }).ativo !== false))
+      .map(i => ({ id: i.id!, nome: i.nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+    setInsumosComb(lista);
   };
   const abrirModalBomba = async (b?: BombaCombustivel, fazendaPadrao?: string) => {
     setEditBomba(b ?? null);
     const fazId = b?.fazenda_id ?? fazendaPadrao ?? fazIdEff ?? "";
     setFBomba(b ? { fazenda_id: fazId, nome: b.nome, combustivel: b.combustivel, capacidade_l: String(b.capacidade_l ?? ""), estoque_atual_l: String(b.estoque_atual_l), consume_estoque: b.consume_estoque !== false, insumo_id: b.insumo_id ?? "" } : { fazenda_id: fazId, nome: "", combustivel: "diesel_s10", capacidade_l: "", estoque_atual_l: "0", consume_estoque: true, insumo_id: "" });
-    await carregarInsumosCombDaFazenda(fazId);
+    await carregarInsumosCombDaFazenda(fazId, b?.insumo_id);
     setModalBomba(true);
   };
   const salvarBomba = async () => salvar(async () => {
@@ -9390,8 +9401,13 @@ function CadastrosInner() {
               <SelectBusca style={inp} value={fBomba.insumo_id} onChange={v => setFBomba(p => ({ ...p, insumo_id: v }))}
                 placeholder="— Sem vínculo —" options={insumosComb.map(i => ({ value: i.id, label: i.nome }))} />
               <div style={{ fontSize: 11, color: "#555", marginTop: 4 }}>
-                Ao abastecer com esta bomba, o sistema debitará automaticamente o estoque do insumo selecionado. Cadastre o combustível em Insumos → categoria Combustível antes de vincular.
+                Ao abastecer com esta bomba, o sistema debitará automaticamente o estoque do insumo selecionado. A lista mostra o cadastro geral de insumos do cliente que estão no grupo Combustíveis.
               </div>
+              {insumosComb.length === 0 && (
+                <div role="alert" style={{ fontSize: 12, color: "#92400E", background: "#FBF3E0", border: "0.5px solid #C9921B", borderRadius: 8, padding: "8px 10px", marginTop: 6 }}>
+                  Nenhum combustível aparece para vincular. Uma das causas pode ser o insumo estar sem grupo e subgrupo no cadastro: confira em Cadastros → Insumos se o combustível está no grupo Combustíveis (e no subgrupo correspondente).
+                </div>
+              )}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 20 }}>

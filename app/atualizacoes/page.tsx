@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.11.30-a",
+    data: "30/11/2026",
+    titulo: "Bomba de combustível: insumo do cadastro geral do cliente",
+    modulos: ["Cadastros", "Estoque"],
+    itens: [
+      { tipo: "correcao", texto: "O campo Insumo vinculado (almoxarifado) da bomba passa a listar o cadastro geral de insumos do cliente, e não só os da fazenda da bomba, filtrado pelos insumos do grupo Combustíveis. Se nada aparecer, a tela avisa para conferir se o combustível tem grupo e subgrupo no cadastro do insumo." },
+    ],
+    onde: "Cadastros → Combustíveis (Bombas)",
+  },
+  {
     versao: "2026.11.27-a",
     data: "27/11/2026",
     titulo: "Folha em rascunho: complemento salarial e empregador vindos do cadastro",
