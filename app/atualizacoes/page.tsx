@@ -7,6 +7,19 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.02-c",
+    data: "02/12/2026",
+    titulo: "Novo relatório Movimentos de Tesouraria, com conferência dos dois lados de cada transferência",
+    modulos: ["Financeiro", "Relatórios"],
+    itens: [
+      { tipo: "novo", texto: "Financeiro → Relatórios Financeiros → Tesouraria → Movimentos de Tesouraria: transferências, aplicações, resgates, ajustes de saldo, taxas, IOF/IR, seguros, consórcios e mútuos em uma linha por operação, mostrando de qual conta saiu, em qual entrou e se cada lado está baixado e conciliado. Filtros por período, conta, tipo, produtor e situação; PDF e Excel." },
+      { tipo: "novo", texto: "Bloco de Pendências (todo o histórico): transferência com um lado só, lado em aberto ou sem conta, valores ou datas diferentes e lado não conciliado quando o extrato da conta já foi importado. Resumo por conta e por tipo." },
+      { tipo: "novo", texto: "O painel inicial avisa quando existe movimento entre contas com lado faltando ou em aberto, porque isso deixa saldo e fluxo de caixa errados." },
+      { tipo: "correcao", texto: "Fluxo de Caixa: aporte e resgate feitos pela tela Aplicações Financeiras também ficam fora. A transferência com um lado só volta a aparecer no fluxo sem filtro de conta, porque o dinheiro de fato entrou ou saiu das contas cadastradas, e passa a ser apontada no relatório novo." },
+      { tipo: "correcao", texto: "Aplicações Financeiras: aporte e resgate passam a gravar a data e o valor da baixa." },
+    ],
+  },
+  {
     versao: "2026.12.02-b",
     data: "02/12/2026",
     titulo: "Fluxo de Caixa: transferências entre contas não contam mais como entrada e saída",

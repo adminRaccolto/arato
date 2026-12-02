@@ -11,6 +11,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../components/AuthProvider";
 import type { PrecosData } from "./api/precos/route";
 import { titulosAbertosAte } from "../lib/financeiro/titulos-abertos";
+import { carregarPernasTesouraria, montarOperacoes, PENDENCIA_GRAVE } from "../lib/financeiro/tesouraria-relatorio";
 
 // ─── Helpers ─────────────────────────────────────────────────
 const fmtMoeda = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -100,7 +101,7 @@ type ResultadoBusca = {
 
 type Alerta = {
   id: string;
-  tipo: "cp" | "cr" | "arrendamento" | "cert_a1" | "contrato" | "estoque" | "seguro" | "fiscal";
+  tipo: "cp" | "cr" | "arrendamento" | "cert_a1" | "contrato" | "estoque" | "seguro" | "fiscal" | "tesouraria";
   desc: string;
   valor?: number;
   dias?: number;
@@ -327,11 +328,17 @@ export default function Dashboard() {
         .in("status", ["aberto", "parcial"])
         .gt("quantidade_sc", 0),
 
+      // Movimentos de tesouraria com ponta faltando, em aberto, sem conta ou com valores diferentes: distorcem saldo e
+      // fluxo de caixa (a transferência de R$ 1 mi de 13/11/2026 ficou com a saída em aberto e ninguém viu)
+      carregarPernasTesouraria(supabase, fazendaIds)
+        .then(ps => montarOperacoes(ps).filter(o => o.pendencias.some(p => PENDENCIA_GRAVE.has(p.codigo))))
+        .catch(() => []),
+
     ]).then(([
       cpRes, crRes, arrRes, certRes,
       ciclosRes, segurosRes,
       pendFiscalRes, insNegRes, transfSolRes,
-      contratosEntregaRes, contratosSaldoRes,
+      contratosEntregaRes, contratosSaldoRes, tesourariaPend,
     ]) => {
       const novosAlertas: Alerta[] = [];
 
@@ -551,6 +558,20 @@ export default function Dashboard() {
         }
       }
 
+      // ── Movimentos de tesouraria quebrados ──
+      if (tesourariaPend.length > 0) {
+        const total = tesourariaPend.reduce((s, o) => s + o.valor, 0);
+        novosAlertas.push({
+          id: "tesouraria-pendencias",
+          tipo: "tesouraria",
+          desc: `${tesourariaPend.length} movimento${tesourariaPend.length > 1 ? "s" : ""} entre contas com ponta faltando ou em aberto · ${fmtMoeda(total)} — saldo e fluxo de caixa ficam errados até corrigir`,
+          valor: total,
+          urgencia: "alto",
+          link: "/financeiro/relatorios/tesouraria",
+          linkLabel: "Ver pendências",
+        });
+      }
+
       // Ordenar: crítico → alto → médio
       const ordem: Record<Urgencia, number> = { critico: 0, alto: 1, medio: 2, info: 3 };
       novosAlertas.sort((a, b) => ordem[a.urgencia] - ordem[b.urgencia]);
@@ -598,7 +619,7 @@ export default function Dashboard() {
 
   const TIPO_LABEL: Record<string, string> = {
     cp: "A Pagar", cr: "A Receber", arrendamento: "Arrendamento",
-    cert_a1: "Certificado", contrato: "Contrato", estoque: "Estoque", fiscal: "Fiscal",
+    cert_a1: "Certificado", contrato: "Contrato", estoque: "Estoque", fiscal: "Fiscal", tesouraria: "Tesouraria",
   };
 
 

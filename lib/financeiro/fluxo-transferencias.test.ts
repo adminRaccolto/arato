@@ -35,5 +35,15 @@ test("pernas de operações diferentes não se misturam; perna sem par fica na c
   const outra = "2026-11-10T15:00:00.000+00:00";
   const l = [perna("s1", "A"), perna("e1", "B"), perna("s2", "B", outra), perna("e2", "C", outra), perna("velha", "A", null)];
   assert.deepEqual(ids(fluxoSemTransferencias(l, ["A", "B"])), ["s2", "velha"]);
+  assert.deepEqual(ids(fluxoSemTransferencias(l, [])), ["velha"]);   // sem par: o dinheiro entrou/saiu de verdade
+});
+
+test("perna com data editada continua casada pelo created_at", () => {
+  const l = [perna("s", "A"), { ...perna("e", "B"), data_vencimento: "2026-11-12" }];
+  assert.deepEqual(ids(fluxoSemTransferencias(l, [])), []);
+});
+
+test("aporte e resgate da tela Aplicações (origem aplicacao_financeira) também são movimento entre contas", () => {
+  const l = [{ ...perna("s", "A", T, "Aporte em Aplicação Financeira"), origem_lancamento: "aplicacao_financeira" }, { ...perna("e", "B", T, "Aporte em Aplicação Financeira"), origem_lancamento: "aplicacao_financeira" }];
   assert.deepEqual(ids(fluxoSemTransferencias(l, [])), []);
 });

@@ -24,25 +24,26 @@ export function ehTransferenciaEntreContas(l: { origem_lancamento?: string | nul
 }
 
 /**
- * As duas pernas de uma transferência nascem no mesmo INSERT: mesmo created_at e mesma data. Sem created_at (registro
- * antigo ou vindo de outra tabela), a perna fica sozinha no grupo.
+ * As duas pernas de uma transferência nascem no mesmo INSERT: mesmo created_at (a data pode ter sido editada depois numa
+ * perna só). Sem created_at (registro antigo ou vindo de outra tabela), a perna fica sozinha no grupo.
  */
 function chaveDaOperacao(l: PernaTransferencia): string {
-  const data = l.data_vencimento ?? l.data_lancamento ?? "";
-  return l.created_at ? `${l.created_at}|${data}` : `sozinha|${l.id}`;
+  return l.created_at ? `c|${l.created_at}` : `sozinha|${l.id}`;
 }
 
 /**
  * Tira do fluxo as pernas de transferência entre contas.
- *  - Sem conta selecionada (todas as contas): sai tudo — para o cliente como um todo a transferência não é entrada nem saída.
+ *  - Sem conta selecionada (todas as contas do cliente): sai a transferência com as duas pontas lançadas — para o cliente
+ *    como um todo ela não é entrada nem saída. A perna sem par fica: o dinheiro de fato entrou ou saiu das contas
+ *    cadastradas (ex.: PIX de uma conta que não está no sistema) e o extrato do banco mostra esse valor. O relatório
+ *    Movimentos de Tesouraria acusa essas pernas como pendência.
  *  - Com contas selecionadas: fica só a perna de uma conta selecionada cuja outra ponta está numa conta fora da seleção
- *    (o dinheiro entrou ou saiu do conjunto escolhido). Transferência entre duas contas selecionadas sai.
+ *    (o dinheiro entrou ou saiu do conjunto escolhido), ou que não tem par. Transferência entre duas selecionadas sai.
  */
 export function fluxoSemTransferencias<T extends PernaTransferencia>(lancamentos: T[], contasSelecionadas?: Iterable<string> | null): T[] {
   const sel = new Set(contasSelecionadas ?? []);
   const pernas = lancamentos.filter(ehTransferenciaEntreContas);
   if (!pernas.length) return lancamentos;
-  if (!sel.size) return lancamentos.filter(l => !ehTransferenciaEntreContas(l));
   const grupos = new Map<string, T[]>();
   for (const p of pernas) {
     const k = chaveDaOperacao(p);
@@ -51,8 +52,9 @@ export function fluxoSemTransferencias<T extends PernaTransferencia>(lancamentos
   const manter = new Set<string>();
   for (const g of grupos.values()) {
     for (const p of g) {
-      if (!p.conta_bancaria || !sel.has(p.conta_bancaria)) continue;
       const outras = g.filter(x => x.id !== p.id);
+      if (!sel.size) { if (!outras.length) manter.add(p.id); continue; }
+      if (!p.conta_bancaria || !sel.has(p.conta_bancaria)) continue;
       // Perna sem par conhecido: a conta selecionada mexeu e não dá para saber a outra ponta — fica.
       if (!outras.length || outras.some(x => !x.conta_bancaria || !sel.has(x.conta_bancaria))) manter.add(p.id);
     }

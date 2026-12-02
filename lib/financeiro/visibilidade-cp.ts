@@ -13,8 +13,10 @@ export const CATEGORIAS_MOVIMENTO_ENTRE_CONTAS = new Set([
   "Transferência entre Contas", "Aplicação Financeira", "Aporte em Aplicação Financeira",
   "Resgate de Aplicação Financeira", "Resgate de Aplicação", "Ajuste de Saldo",
 ]);
+/** Origens das telas de tesouraria: Tesouraria, Conciliação e regras (tesouraria) e tela Aplicações (aplicacao_financeira). */
+const ORIGENS_MOVIMENTO_ENTRE_CONTAS = new Set(["tesouraria", "aplicacao_financeira"]);
 export function movimentoEntreContas(t: { origem_lancamento?: string | null; categoria?: string | null }): boolean {
-  return t.origem_lancamento === "tesouraria" && CATEGORIAS_MOVIMENTO_ENTRE_CONTAS.has(String(t.categoria ?? "").trim());
+  return ORIGENS_MOVIMENTO_ENTRE_CONTAS.has(String(t.origem_lancamento ?? "")) && CATEGORIAS_MOVIMENTO_ENTRE_CONTAS.has(String(t.categoria ?? "").trim());
 }
 export function exibirNoCP(t: OrigemTituloCP): boolean {
   if (t.adiantamento_aplicado) return false;
