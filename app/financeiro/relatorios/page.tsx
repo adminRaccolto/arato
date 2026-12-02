@@ -11,7 +11,9 @@ import { OperationalButton, OperationalFilters, OperationalGrid, OperationalHead
 import SelectField from "../../../components/SelectField";
 import InputData from "../../../components/InputData";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
-import React, { useState, useEffect, useRef, Suspense } from "react";
+import React, { useState, useEffect, useRef, useMemo, Suspense } from "react";
+import { fluxoSemTransferencias } from "../../../lib/financeiro/fluxo-transferencias";
+import { movimentoEntreContas } from "../../../lib/financeiro/visibilidade-cp";
 import { useSearchParams } from "next/navigation";
 import TopNav from "../../../components/TopNav";
 import { abrirPreviewImpressao, nomeRelatorio } from "../../../lib/print";
@@ -483,11 +485,19 @@ function FinanceiroRelatoriosInner() {
       .catch(() => setSimEntries([]));
   }, [contaId]);
 
+  // Transferência entre contas do próprio cliente (Tesouraria/Conciliação) não é entrada nem saída de caixa: fica fora do
+  // Fluxo de Caixa (diário, mensal, anual) e do DFC. Com contas escolhidas no filtro, só a perna que cruza a seleção fica.
+  // A Posição por Conta (extrato da conta) continua com as duas pernas. Antes de 02/12/2026 as duas pernas somavam no
+  // fluxo e inflavam entradas e saídas.
+  const lancamentosFluxo = useMemo(() => fluxoSemTransferencias(lancamentos, filtro.contasSel), [lancamentos, filtro.contasSel]);
+  // CP/CR: movimento entre contas não é título (mesma regra do grid do Contas a Pagar e a Receber)
+  const lancamentosTitulos = useMemo(() => lancamentos.filter(l => !movimentoEntreContas(l)), [lancamentos]);
+
   // ─── DFC — derivados baseados nas Operações Gerenciais ────────────────────
   const MESES_DFC = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
 
   // Lancamentos baixados no exercício selecionado
-  const lanBaixados = lancamentos.filter(l => {
+  const lanBaixados = lancamentosFluxo.filter(l => {
     const dt = l.data_baixa ?? l.data_vencimento ?? "";
     return l.status === "baixado" && dt.startsWith(dfcAno);
   });
@@ -944,7 +954,7 @@ function FinanceiroRelatoriosInner() {
                 // Saldo inicial: soma dos saldos das contas efetivas
                 const saldoContas = contasEfetivas.reduce((s, c) => s + (c.saldo_inicial ?? 0), 0);
 
-                const lansFiltrados = lancamentos.filter(l => {
+                const lansFiltrados = lancamentosFluxo.filter(l => {
                   const dt = l.data_vencimento ?? l.data_lancamento ?? "";
                   if (filtro.inicio && dt < filtro.inicio) return false;
                   if (filtro.fim   && dt > filtro.fim)   return false;
@@ -969,7 +979,7 @@ function FinanceiroRelatoriosInner() {
                   : lansFiltrados.filter(l => l.moeda !== "barter"); // barter excluído por padrão
 
                 // Compromissos vencidos e não baixados ANTES do período (respeitam os mesmos filtros de produtor, conta, apoio e moeda)
-                const atrasados = lancamentos.filter(l => {
+                const atrasados = lancamentosFluxo.filter(l => {
                   if ((l.data_vencimento ?? "") >= (filtro.inicio || "")) return false;
                   if (!filtro.inicio || l.status === "baixado" || l.natureza === "previsao") return false;
                   if (filtro.produtoresSel.length > 0 && l.produtor_id && !filtro.produtoresSel.includes(l.produtor_id)) return false;
@@ -1000,7 +1010,7 @@ function FinanceiroRelatoriosInner() {
 
                 // Previsões em aberto vencidas antes do período: a regra é o gestor dar nova data ou efetivar, então não somam
                 // no saldo sozinhas, mas a tela avisa. Mesmos filtros de produtor, conta e moeda do relatório.
-                const previsoesVencidas = !filtro.inicio ? [] : lancamentos.filter(l => {
+                const previsoesVencidas = !filtro.inicio ? [] : lancamentosFluxo.filter(l => {
                   if (l.natureza !== "previsao" || l.status === "baixado" || l.status === "cancelado") return false;
                   if ((l.data_vencimento ?? "") >= filtro.inicio) return false;
                   if (filtro.produtoresSel.length > 0 && l.produtor_id && !filtro.produtoresSel.includes(l.produtor_id)) return false;
@@ -1647,7 +1657,7 @@ function FinanceiroRelatoriosInner() {
                         : contasFiltProdM;
                       const contasEfetivasIdsM = new Set(contasEfetivasM.map(c => c.id));
                       // Filtro base — intervalo + todos os filtros do painel
-                      const lanAno = lancamentos.filter(l => {
+                      const lanAno = lancamentosFluxo.filter(l => {
                         const dt = l.data_vencimento ?? l.data_lancamento ?? "";
                         const ym = dt.slice(0, 7);
                         if (ym < ymStart || ym > ymEnd) return false;
@@ -1834,7 +1844,7 @@ function FinanceiroRelatoriosInner() {
                         : contasFiltProdA;
                       const contasEfetivasIdsA = new Set(contasEfetivasA.map(c => c.id));
 
-                      const lanBase = lancamentos.filter(l => {
+                      const lanBase = lancamentosFluxo.filter(l => {
                         if (filtro.produtoresSel.length > 0 && l.produtor_id && !filtro.produtoresSel.includes(l.produtor_id)) return false;
                         if (filtro.contasSel.length > 0 && l.conta_bancaria && !contasEfetivasIdsA.has(l.conta_bancaria)) return false;
                         return true;
@@ -2126,13 +2136,13 @@ function FinanceiroRelatoriosInner() {
 
                 // ── filtrar ───────────────────────────────────────────
                 const titulosCPCR = filtrarTitulos(
-                  datasBorderosRelatorio(lancamentos, borderosRelatorio),
+                  datasBorderosRelatorio(lancamentosTitulos, borderosRelatorio),
                   { inicio: inicioCPCR, fim: fimCPCR, periodoPor: periodoPorCPCR, tipo: tipoCPCR, status: statusCPCR, categorias: catCPCR, produtores: prodCPCR, fornecedor: fornCPCR },
                   l => ((l.pessoa_id ? pessoaMap[l.pessoa_id] : null) ?? (l.descricao ? extrairFornecedor(l.descricao) : "") ?? ""),
                 ).filter(l => (pessoasCPCR.size === 0 || pessoasCPCR.has(l.pessoa_id ?? "")) && (contasCPCR.size === 0 || contasCPCR.has(l.conta_bancaria ?? "")));
                 const lancsCPCR = agruparBorderosRelatorio(titulosCPCR,lancamentos,borderosRelatorio,cotacaoUSD);
 
-                const categorias = [...new Set(lancamentos.filter(l => l.moeda !== "barter").map(l => l.categoria).filter(Boolean))].sort() as string[];
+                const categorias = [...new Set(lancamentosTitulos.filter(l => l.moeda !== "barter").map(l => l.categoria).filter(Boolean))].sort() as string[];
                 const produtoresPresentes = produtores.filter(p => lancamentos.some(l => l.produtor_id === p.id));
 
                 const totalCR    = lancsCPCR.filter(l => l.tipo === "receber").reduce((s, l) => s + paraBRLRel(l, cotacaoUSD), 0);
@@ -2972,7 +2982,7 @@ function FinanceiroRelatoriosInner() {
                 const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
 
                 // Lançamentos do exercício selecionado (excluir barter)
-                const lanAno = lancamentos.filter(l => {
+                const lanAno = lancamentosFluxo.filter(l => {
                   const dt = l.data_vencimento ?? l.data_lancamento ?? "";
                   return dt.startsWith(dfcAno) && l.moeda !== "barter";
                 });

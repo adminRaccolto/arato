@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.02-b",
+    data: "02/12/2026",
+    titulo: "Fluxo de Caixa: transferências entre contas não contam mais como entrada e saída",
+    modulos: ["Financeiro", "Relatórios"],
+    itens: [
+      { tipo: "correcao", texto: "Transferência entre contas do próprio cliente, aporte em aplicação e resgate apareciam no Fluxo de Caixa, no DFC e no relatório CP / CR como entrada e saída. Agora ficam de fora: dinheiro que só muda de conta não é recebimento nem pagamento." },
+      { tipo: "correcao", texto: "Com contas escolhidas no filtro, entra só o lado da transferência que sai ou chega de uma conta fora da seleção. A Posição por Conta continua mostrando o extrato completo de cada conta." },
+      { tipo: "correcao", texto: "A transferência que tinha um lado baixado e o outro em aberto deixou de distorcer o saldo do fluxo." },
+    ],
+    onde: "Financeiro → Relatórios Financeiros → Fluxo de Caixa e DFC · Financeiro → Fluxo de Caixa",
+  },
+  {
     versao: "2026.12.02-a",
     data: "02/12/2026",
     titulo: "Adiantamento do 13º salário",

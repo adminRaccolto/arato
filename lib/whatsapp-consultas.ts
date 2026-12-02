@@ -1,4 +1,5 @@
 // Todas as 23 consultas disponíveis via WhatsApp
+import { movimentoEntreContas } from "./financeiro/visibilidade-cp";
 import { hojeLocal } from "./data-local";
 import { createClient } from "./supabase-servidor";
 
@@ -113,21 +114,22 @@ export async function consultaGastoCategoria(fazendaId: string, categoria: strin
 export async function consultaFluxoCaixaIntervalo(fazendaId: string, dataInicio: string, dataFim: string) {
   const [cpData, crData] = await Promise.all([
     sb().from("lancamentos")
-      .select("descricao, valor, moeda, data_vencimento, categoria, status, fornecedor")
+      .select("descricao, valor, moeda, data_vencimento, categoria, status, fornecedor, origem_lancamento")
       .eq("fazenda_id", fazendaId).eq("tipo", "pagar")
       .in("status", ["em_aberto", "vencido", "vencendo"])
       .gte("data_vencimento", dataInicio).lte("data_vencimento", dataFim)
       .order("data_vencimento"),
     sb().from("lancamentos")
-      .select("descricao, valor, moeda, data_vencimento, categoria, status, fornecedor")
+      .select("descricao, valor, moeda, data_vencimento, categoria, status, fornecedor, origem_lancamento")
       .eq("fazenda_id", fazendaId).eq("tipo", "receber")
       .in("status", ["em_aberto", "vencido", "vencendo"])
       .gte("data_vencimento", dataInicio).lte("data_vencimento", dataFim)
       .order("data_vencimento"),
   ]);
 
-  const cp = cpData.data ?? [];
-  const cr = crData.data ?? [];
+  // Transferência entre contas do próprio cliente não é conta a pagar nem a receber (02/12/2026)
+  const cp = (cpData.data ?? []).filter(l => !movimentoEntreContas(l));
+  const cr = (crData.data ?? []).filter(l => !movimentoEntreContas(l));
   const totalCp = cp.reduce((s, r) => s + Number(r.valor), 0);
   const totalCr = cr.reduce((s, r) => s + Number(r.valor), 0);
   const saldo = totalCr - totalCp;

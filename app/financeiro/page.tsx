@@ -1,5 +1,6 @@
 "use client";
 import { geraMovimentoBancario } from "../../lib/financeiro/adiantamentos-fornecedor";
+import { fluxoSemTransferencias } from "../../lib/financeiro/fluxo-transferencias";
 import { aplicarPadraoRelatorio } from "../../lib/relatorios/layout";
 import { hojeLocal } from "../../lib/data-local";
 import { OperationalButton, OperationalGrid, OperationalHeading } from "../../components/OperationalUI";
@@ -288,7 +289,8 @@ export default function Financeiro() {
         listarLancamentosContaPeriodo(contaId, periodoInicio, periodoFim, undefined, fazendaId),
         calcularSaldoAnterior(fazendaId!, periodoInicio).then(setSaldoAnterior).catch(() => setSaldoAnterior(0)),
       ]);
-      setLancamentos(lans.filter(geraMovimentoBancario));
+      // Transferência entre contas do próprio cliente não é entrada nem saída de caixa (02/12/2026)
+      setLancamentos(fluxoSemTransferencias(lans.filter(geraMovimentoBancario)));
       listarSimulacoes(contaId!).then(setSimulacoes).catch(() => setSimulacoes([]));
       if (fazendaId) listarPagamentoLotes(fazendaIds.length ? fazendaIds : fazendaId, "pagar").then(lotes => setBorderosPagos(lotes.filter(l => l.status === "pago"))).catch(() => {});
       if (contaId) listarProdutoresDaConta(contaId, fazendaId ?? undefined).then(ps => setProdutoresConta(ps.map(p => ({ id: p.id, nome: p.nome })))).catch(() => {});
