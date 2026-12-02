@@ -1,5 +1,5 @@
 // Todas as 23 consultas disponíveis via WhatsApp
-import { movimentoEntreContas } from "./financeiro/visibilidade-cp";
+import { ehTransferenciaEntreContas } from "./financeiro/fluxo-transferencias";
 import { hojeLocal } from "./data-local";
 import { createClient } from "./supabase-servidor";
 
@@ -128,8 +128,8 @@ export async function consultaFluxoCaixaIntervalo(fazendaId: string, dataInicio:
   ]);
 
   // Transferência entre contas do próprio cliente não é conta a pagar nem a receber (02/12/2026)
-  const cp = (cpData.data ?? []).filter(l => !movimentoEntreContas(l));
-  const cr = (crData.data ?? []).filter(l => !movimentoEntreContas(l));
+  const cp = (cpData.data ?? []).filter(l => !ehTransferenciaEntreContas(l));
+  const cr = (crData.data ?? []).filter(l => !ehTransferenciaEntreContas(l));
   const totalCp = cp.reduce((s, r) => s + Number(r.valor), 0);
   const totalCr = cr.reduce((s, r) => s + Number(r.valor), 0);
   const saldo = totalCr - totalCp;

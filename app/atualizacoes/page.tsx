@@ -13,9 +13,10 @@ const RELEASES = [
     modulos: ["Financeiro", "Relatórios"],
     itens: [
       { tipo: "novo", texto: "Financeiro → Relatórios Financeiros → Tesouraria → Movimentos de Tesouraria: transferências, aplicações, resgates, ajustes de saldo, taxas, IOF/IR, seguros, consórcios e mútuos em uma linha por operação, mostrando de qual conta saiu, em qual entrou e se cada lado está baixado e conciliado. Filtros por período, conta, tipo, produtor e situação; PDF e Excel." },
-      { tipo: "novo", texto: "Bloco de Pendências (todo o histórico): transferência com um lado só, lado em aberto ou sem conta, valores ou datas diferentes e lado não conciliado quando o extrato da conta já foi importado. Resumo por conta e por tipo." },
+      { tipo: "novo", texto: "Bloco de Pendências (todo o histórico): falta o lado da outra conta do cliente, lado em aberto ou sem conta, valores ou datas diferentes, lado não conciliado quando o extrato da conta já foi importado, e transferência cuja outra conta não está cadastrada (para conferir se é do grupo ou reclassificar). Resumo por conta e por tipo." },
       { tipo: "novo", texto: "O painel inicial avisa quando existe movimento entre contas com lado faltando ou em aberto, porque isso deixa saldo e fluxo de caixa errados." },
-      { tipo: "correcao", texto: "Fluxo de Caixa: aporte e resgate feitos pela tela Aplicações Financeiras também ficam fora. A transferência com um lado só volta a aparecer no fluxo sem filtro de conta, porque o dinheiro de fato entrou ou saiu das contas cadastradas, e passa a ser apontada no relatório novo." },
+      { tipo: "correcao", texto: "Fluxo de Caixa: aporte e resgate feitos pela tela Aplicações Financeiras e transferências antigas da conciliação também ficam fora. PIX e TED entre contas do grupo em bancos diferentes, conciliados como Transferência entre Contas, saem do fluxo mesmo quando só um lado está lançado." },
+      { tipo: "melhoria", texto: "Os dois lados de uma transferência lançados separadamente (cada extrato conciliado por conta) são reconhecidos pelo mesmo valor com datas até 3 dias de distância, no fluxo filtrado por conta e no relatório novo." },
       { tipo: "correcao", texto: "Aplicações Financeiras: aporte e resgate passam a gravar a data e o valor da baixa." },
     ],
   },

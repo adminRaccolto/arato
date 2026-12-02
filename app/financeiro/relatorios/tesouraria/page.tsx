@@ -40,7 +40,7 @@ export default function RelatorioMovimentosTesouraria() {
   const [pernas, setPernas] = useState<PernaTesouraria[]>([]);
   const [contas, setContas] = useState<ContaBanc[]>([]);
   const [ultimoExtrato, setUltimoExtrato] = useState<Map<string, string>>(new Map());
-  const [produtores, setProdutores] = useState<{ id: string; nome: string }[]>([]);
+  const [produtores, setProdutores] = useState<{ id: string; nome: string; cpf_cnpj?: string | null }[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [carregado, setCarregado] = useState(false);
   const [erro, setErro] = useState("");
@@ -61,7 +61,7 @@ export default function RelatorioMovimentosTesouraria() {
       const [ps, cbRes, prodRes] = await Promise.all([
         carregarPernasTesouraria(supabase, fazendaIds),
         supabase.from("contas_bancarias").select("id, nome, banco, agencia, conta, tipo_conta").in("fazenda_id", fazendaIds),
-        contaId ? supabase.from("produtores").select("id, nome").eq("conta_id", contaId).order("nome") : Promise.resolve({ data: [] }),
+        contaId ? supabase.from("produtores").select("id, nome, cpf_cnpj").eq("conta_id", contaId).order("nome") : Promise.resolve({ data: [] }),
       ]);
       const cbs = (cbRes.data ?? []) as ContaBanc[];
       // Última data de extrato importado por conta: ponta baixada até ali e não conciliada é pendência de conferência
@@ -74,7 +74,7 @@ export default function RelatorioMovimentosTesouraria() {
       setPernas(ps);
       setContas(cbs.sort((a, b) => rotuloConta(a).localeCompare(rotuloConta(b), "pt-BR")));
       setUltimoExtrato(ult);
-      setProdutores((prodRes.data ?? []) as { id: string; nome: string }[]);
+      setProdutores((prodRes.data ?? []) as { id: string; nome: string; cpf_cnpj?: string | null }[]);
       setCarregado(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar");
@@ -90,7 +90,8 @@ export default function RelatorioMovimentosTesouraria() {
     ultimoExtratoPorConta: ultimoExtrato,
     contasSemConciliacao: new Set(contas.filter(c => c.tipo_conta === "caixa" || c.tipo_conta === "transitoria").map(c => c.id)),
     nomeConta: id => { if (!id) return "sem conta"; const c = contas.find(x => x.id === id); return c ? rotuloConta(c) : id; },
-  }), [pernas, ultimoExtrato, contas]);
+    documentosDoGrupo: new Set(produtores.map(p => String(p.cpf_cnpj ?? "").replace(/\D/g, "")).filter(Boolean)),
+  }), [pernas, ultimoExtrato, contas, produtores]);
 
   const filtroBase = { contas: fConta ? [fConta] : [], tipos: fTipo ? [fTipo] : [], produtores: fProdutor ? [fProdutor] : [] };
   const noPeriodo = filtrarOperacoes(operacoes, { ...filtroBase, de, ate, situacao: fSituacao });

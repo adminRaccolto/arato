@@ -330,9 +330,13 @@ export default function Dashboard() {
 
       // Movimentos de tesouraria com ponta faltando, em aberto, sem conta ou com valores diferentes: distorcem saldo e
       // fluxo de caixa (a transferência de R$ 1 mi de 13/11/2026 ficou com a saída em aberto e ninguém viu)
-      carregarPernasTesouraria(supabase, fazendaIds)
-        .then(ps => montarOperacoes(ps).filter(o => o.pendencias.some(p => PENDENCIA_GRAVE.has(p.codigo))))
-        .catch(() => []),
+      Promise.all([
+        carregarPernasTesouraria(supabase, fazendaIds),
+        contaId ? supabase.from("produtores").select("cpf_cnpj").eq("conta_id", contaId).then(r => r.data ?? []) : Promise.resolve([] as { cpf_cnpj?: string | null }[]),
+      ]).then(([ps, prods]) => {
+        const documentosDoGrupo = new Set((prods as { cpf_cnpj?: string | null }[]).map(p => String(p.cpf_cnpj ?? "").replace(/\D/g, "")).filter(Boolean));
+        return montarOperacoes(ps, { documentosDoGrupo }).filter(o => o.pendencias.some(p => PENDENCIA_GRAVE.has(p.codigo)));
+      }).catch(() => []),
 
     ]).then(([
       cpRes, crRes, arrRes, certRes,
@@ -564,7 +568,7 @@ export default function Dashboard() {
         novosAlertas.push({
           id: "tesouraria-pendencias",
           tipo: "tesouraria",
-          desc: `${tesourariaPend.length} movimento${tesourariaPend.length > 1 ? "s" : ""} entre contas com ponta faltando ou em aberto · ${fmtMoeda(total)} — saldo e fluxo de caixa ficam errados até corrigir`,
+          desc: `${tesourariaPend.length} movimento${tesourariaPend.length > 1 ? "s" : ""} entre contas com um lado faltando ou em aberto · ${fmtMoeda(total)} — o saldo dessas contas fica errado até corrigir`,
           valor: total,
           urgencia: "alto",
           link: "/financeiro/relatorios/tesouraria",

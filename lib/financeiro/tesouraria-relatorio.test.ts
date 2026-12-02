@@ -38,10 +38,30 @@ test("caso de 13/11: saída em aberto e sem conta é acusada", () => {
   assert.deepEqual(codigos(ops[0]), ["ponta_aberta", "sem_conta"]);
 });
 
-test("ponta sozinha (sem par) é acusada; pernas de outro INSERT não se misturam", () => {
-  const ops = montarOperacoes([perna("s1", "pagar", "BB", 500), perna("e2", "receber", "ITAU", 500, { created_at: T2 }), perna("velha", "receber", "CRESOL", 312, { created_at: null })]);
-  assert.equal(ops.length, 3);
-  for (const o of ops) assert.deepEqual(codigos(o), ["sem_par"]);
+test("lado sozinho: outra conta do cliente (descrição do sistema ou CPF de produtor) × conta fora do Arato", () => {
+  const ops = montarOperacoes([
+    perna("tes", "receber", "ITAU", 312, { created_at: null, descricao: "Transferência ← CRESOL - EDINEIA" }),
+    perna("ted", "receber", "SICOOB", 50000, { created_at: null, descricao: "TED RECEBIDA 104.7475.PEDRO G R PEDRO GOMES RODRIGUES 300.917.721-68" }),
+    perna("pix", "receber", "SICOOB", 20000, { created_at: null, descricao: "ENTRADA PIX TRANSF SANDRA 495.674.621-00" }),
+    perna("apl", "pagar", "BB", 150000, { created_at: null, categoria: "Aplicação Financeira", descricao: "APLICAÇÃO PARA CONTA INVESTIMENTO" }),
+  ], { documentosDoGrupo: new Set(["30091772168"]) });
+  const por = new Map(ops.map(o => [o.id, codigos(o)]));
+  assert.deepEqual(por.get("tes"), ["sem_par"]);
+  assert.deepEqual(por.get("ted"), ["sem_par"]);
+  assert.deepEqual(por.get("pix"), ["conta_externa"]);
+  assert.deepEqual(por.get("apl"), ["conta_externa"]);
+});
+
+test("lados gravados em lançamentos separados se casam por valor e data próxima (TED/PIX entre bancos)", () => {
+  const ops = montarOperacoes([
+    perna("s", "pagar", "SICREDI-FLAVIO", 20000, { created_at: T1, descricao: "Transferência → SICREDI JÚNIOR" }),
+    perna("e", "receber", "SICREDI-JR", 20000, { created_at: T2, data_baixa: "2026-11-14", descricao: "Transferência ← SICREDI SR. FLÁVIO" }),
+    perna("x", "receber", "ITAU", 20000, { created_at: null, data_baixa: "2026-11-25" }),   // longe demais
+  ]);
+  const par = ops.find(o => o.saida?.id === "s")!;
+  assert.equal(par.entrada?.id, "e");
+  assert.deepEqual(codigos(par), ["data_diferente"]);
+  assert.deepEqual(codigos(ops.find(o => o.id === "x")!), ["conta_externa"]);
 });
 
 test("resgate: entrada líquida = bruto − IOF − IR não é divergência; diferença real é", () => {
@@ -83,7 +103,7 @@ test("filtros, resumo por conta e por tipo", () => {
   const ops = montarOperacoes([
     perna("s", "pagar", "BB", 1000), perna("e", "receber", "ITAU", 1000),
     perna("t", "pagar", "BB", 12, { categoria: "Taxa Bancária", created_at: T2, data_baixa: "2026-11-14" }),
-    perna("x", "receber", "ITAU", 40, { created_at: null, data_baixa: "2026-10-01" }),
+    perna("x", "receber", "ITAU", 40, { created_at: null, data_baixa: "2026-10-01", descricao: "Transferência ← BB" }),
   ]);
   assert.equal(filtrarOperacoes(ops, { contas: ["BB"] }).length, 2);
   assert.equal(filtrarOperacoes(ops, { de: "2026-11-01" }).length, 2);

@@ -46,6 +46,8 @@ export function tipoDaCategoria(categoria?: string | null): TipoMovTesouraria {
   return "outros";
 }
 const ehMovimento = (t: TipoMovTesouraria) => t === "transferencia" || t === "aplicacao" || t === "resgate";
+/** Transferência, aplicação ou resgate: dinheiro mudando de conta dentro do grupo (vale para qualquer origem). */
+export const ehMovimentoEntreContas = (categoria?: string | null) => ehMovimento(tipoDaCategoria(categoria));
 
 export type PernaTesouraria = {
   id: string;
@@ -65,7 +67,7 @@ export type PernaTesouraria = {
   fazenda_id?: string | null;
 };
 
-export type CodigoPendencia = "sem_par" | "ponta_aberta" | "sem_conta" | "valor_diferente" | "data_diferente" | "mesma_conta" | "nao_conciliada";
+export type CodigoPendencia = "sem_par" | "conta_externa" | "ponta_aberta" | "sem_conta" | "valor_diferente" | "data_diferente" | "mesma_conta" | "nao_conciliada";
 export type PendenciaTesouraria = { codigo: CodigoPendencia; texto: string; pernaId?: string };
 
 export type OperacaoTesouraria = {
@@ -87,12 +89,60 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const fmtValor = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtD = (iso: string) => iso ? iso.split("-").reverse().join("/") : "—";
 
+/** Campos mínimos para casar as duas pontas de um movimento. */
+export type PernaPareavel = {
+  id: string; tipo?: string | null; valor?: number | string | null; categoria?: string | null; conta_bancaria?: string | null;
+  created_at?: string | null; data_baixa?: string | null; data_vencimento?: string | null; data_lancamento?: string | null;
+};
+const dataPareavel = (p: PernaPareavel) => (p.data_baixa ?? p.data_vencimento ?? p.data_lancamento ?? "").slice(0, 10);
+const diasEntre = (a: string, b: string) => Math.abs((Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 86_400_000);
+/** Folga de datas para casar pontas lançadas separadamente (TED/PIX entre bancos diferentes pode cair no dia seguinte). */
+export const DIAS_PAREAMENTO = 3;
+
+/**
+ * Casa saída com entrada de cada movimento entre contas. 1º) mesmo INSERT (mesmo created_at): Tesouraria, Conciliação e
+ * regras gravam os dois lados juntos. 2º) lados gravados separadamente — cada extrato conciliado por conta, a transferência
+ * para outro banco chega como PIX/TED: mesmo tipo de movimento, mesmo valor, contas diferentes, datas até
+ * DIAS_PAREAMENTO dias de distância (a mais próxima). Devolve o par de cada perna; sem par = undefined.
+ */
+export function parearMovimentos<T extends PernaPareavel>(pernas: T[]): Map<string, T | undefined> {
+  const movs = pernas.filter(p => ehMovimentoEntreContas(p.categoria));
+  const par = new Map<string, T | undefined>(movs.map(p => [p.id, undefined]));
+  const grupos = new Map<string, T[]>();
+  for (const p of movs) if (p.created_at) grupos.set(p.created_at, [...(grupos.get(p.created_at) ?? []), p]);
+  for (const g of grupos.values()) {
+    for (const t of ["transferencia", "aplicacao", "resgate"] as const) {
+      const doTipo = g.filter(p => tipoDaCategoria(p.categoria) === t);
+      const sai = doTipo.filter(p => p.tipo === "pagar"), ent = doTipo.filter(p => p.tipo === "receber");
+      for (let i = 0; i < Math.min(sai.length, ent.length); i++) { par.set(sai[i].id, ent[i]); par.set(ent[i].id, sai[i]); }
+    }
+  }
+  const soltas = movs.filter(p => !par.get(p.id));
+  const entradasSoltas = soltas.filter(p => p.tipo === "receber");
+  const saidasSoltas = soltas.filter(p => p.tipo === "pagar").sort((a, b) => dataPareavel(a).localeCompare(dataPareavel(b)) || a.id.localeCompare(b.id));
+  for (const s of saidasSoltas) {
+    const ds = dataPareavel(s), t = tipoDaCategoria(s.categoria), v = r2(Number(s.valor) || 0);
+    let melhor: T | undefined, dist = Infinity;
+    for (const e of entradasSoltas) {
+      if (par.get(e.id) || tipoDaCategoria(e.categoria) !== t || Math.abs(r2(Number(e.valor) || 0) - v) > 0.01) continue;
+      if (s.conta_bancaria && e.conta_bancaria && s.conta_bancaria === e.conta_bancaria) continue;
+      const de = dataPareavel(e);
+      const d = ds && de ? diasEntre(ds, de) : Infinity;
+      if (d <= DIAS_PAREAMENTO && d < dist) { melhor = e; dist = d; }
+    }
+    if (melhor) { par.set(s.id, melhor); par.set(melhor.id, s); }
+  }
+  return par;
+}
+
 export type OpcoesOperacoes = {
   /** Última data de extrato importado por conta: ponta baixada até essa data e não conciliada vira pendência. */
   ultimoExtratoPorConta?: Map<string, string>;
   /** Contas que não se conciliam (caixa, transitória): nunca acusam "não conciliada". */
   contasSemConciliacao?: Set<string>;
   nomeConta?: (id?: string | null) => string;
+  /** CPF/CNPJ (só dígitos) dos produtores do cliente: PIX/TED de um deles é transferência do grupo cuja outra conta deveria estar lançada. */
+  documentosDoGrupo?: Set<string>;
 };
 
 /**
@@ -102,43 +152,49 @@ export type OpcoesOperacoes = {
  */
 export function montarOperacoes(pernas: PernaTesouraria[], opts: OpcoesOperacoes = {}): OperacaoTesouraria[] {
   const nome = opts.nomeConta ?? ((id?: string | null) => id ?? "—");
-  const grupos = new Map<string, PernaTesouraria[]>();
-  for (const p of pernas) {
-    const k = p.created_at ? `c|${p.created_at}` : `s|${p.id}`;
-    grupos.set(k, [...(grupos.get(k) ?? []), p]);
-  }
+  const par = parearMovimentos(pernas);
+  // IOF/IR do resgate: gravados no mesmo INSERT da saída da aplicação
+  const encargosPorInsert = new Map<string, PernaTesouraria[]>();
+  for (const p of pernas) if (p.created_at && tipoDaCategoria(p.categoria) === "iof_ir") encargosPorInsert.set(p.created_at, [...(encargosPorInsert.get(p.created_at) ?? []), p]);
+  const usados = new Set<string>();
   const ops: OperacaoTesouraria[] = [];
-  for (const grupo of grupos.values()) {
-    const movs = grupo.filter(p => ehMovimento(tipoDaCategoria(p.categoria)));
-    const encargosLivres = grupo.filter(p => tipoDaCategoria(p.categoria) === "iof_ir");
-    const usados = new Set<string>();
-    for (const tipoMov of ["transferencia", "aplicacao", "resgate"] as const) {
-      const doTipo = movs.filter(p => tipoDaCategoria(p.categoria) === tipoMov);
-      const saidas = doTipo.filter(p => p.tipo === "pagar");
-      const entradas = doTipo.filter(p => p.tipo === "receber");
-      const n = Math.max(saidas.length, entradas.length);
-      for (let i = 0; i < n; i++) {
-        const saida = saidas[i], entrada = entradas[i];
-        const encargos = tipoMov === "resgate" && saida && entrada && i === 0 ? encargosLivres : [];
-        for (const e of encargos) usados.add(e.id);
-        const ps = [saida, entrada, ...encargos].filter((x): x is PernaTesouraria => !!x);
-        ops.push({
-          id: (saida ?? entrada)!.id, tipo: tipoMov, data: dataDaPerna((saida ?? entrada)!),
-          valor: r2((saida ?? entrada)!.valor), saida, entrada, encargos, pernas: ps,
-          pendencias: pendenciasDoMovimento(saida, entrada, encargos, opts, nome),
-        });
-      }
-    }
-    for (const p of grupo) {
-      if (ehMovimento(tipoDaCategoria(p.categoria)) || usados.has(p.id)) continue;
+  for (const p of pernas) {
+    if (usados.has(p.id)) continue;
+    const t = tipoDaCategoria(p.categoria);
+    if (ehMovimento(t)) {
+      const outra = par.get(p.id);
+      const saida = p.tipo === "pagar" ? p : outra, entrada = p.tipo === "receber" ? p : outra;
+      const base = (saida ?? entrada)!;
+      const encargos = t === "resgate" && saida && entrada && saida.created_at
+        ? (encargosPorInsert.get(saida.created_at) ?? []).filter(e => !usados.has(e.id)) : [];
+      for (const x of [saida, entrada, ...encargos]) if (x) usados.add(x.id);
       ops.push({
-        id: p.id, tipo: tipoDaCategoria(p.categoria), data: dataDaPerna(p), valor: r2(p.valor),
-        saida: p.tipo === "pagar" ? p : undefined, entrada: p.tipo === "receber" ? p : undefined,
-        encargos: [], pernas: [p], pendencias: [],
+        id: base.id, tipo: t, data: dataDaPerna(base), valor: r2(base.valor), saida, entrada, encargos,
+        pernas: [saida, entrada, ...encargos].filter((x): x is PernaTesouraria => !!x),
+        pendencias: pendenciasDoMovimento(saida, entrada, encargos, opts, nome),
       });
     }
   }
+  for (const p of pernas) {
+    if (usados.has(p.id)) continue;
+    ops.push({
+      id: p.id, tipo: tipoDaCategoria(p.categoria), data: dataDaPerna(p), valor: r2(p.valor),
+      saida: p.tipo === "pagar" ? p : undefined, entrada: p.tipo === "receber" ? p : undefined,
+      encargos: [], pernas: [p], pendencias: [],
+    });
+  }
   return ops.sort((a, b) => b.data.localeCompare(a.data) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Lado sozinho: a outra conta é do cliente? Sim quando a descrição foi gerada pelo sistema com o nome de uma conta
+ * cadastrada ("Transferência → X") ou quando o PIX/TED traz o CPF/CNPJ de um produtor do cliente.
+ */
+function outraContaDoCliente(p: PernaTesouraria, opts: OpcoesOperacoes): boolean {
+  const d = String(p.descricao ?? "");
+  if (/[→←]/.test(d)) return true;
+  const docs = d.match(/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\b\d{11}\b|\b\d{14}\b/g) ?? [];
+  return docs.some(x => opts.documentosDoGrupo?.has(x.replace(/\D/g, "")));
 }
 
 function pendenciasDoMovimento(
@@ -148,12 +204,10 @@ function pendenciasDoMovimento(
   const out: PendenciaTesouraria[] = [];
   if (!saida || !entrada) {
     const p = (saida ?? entrada)!;
-    out.push({
-      codigo: "sem_par", pernaId: p.id,
-      texto: saida
-        ? `Só a saída de ${nome(saida.conta_bancaria)} está lançada; falta a entrada na outra conta`
-        : `Só a entrada em ${nome(entrada!.conta_bancaria)} está lançada; falta a saída da outra conta`,
-    });
+    const lado = saida ? `a saída de ${nome(saida.conta_bancaria)}` : `a entrada em ${nome(entrada!.conta_bancaria)}`;
+    out.push(outraContaDoCliente(p, opts)
+      ? { codigo: "sem_par", pernaId: p.id, texto: `Só ${lado} está lançada; a outra conta é do cliente e o lado dela não foi lançado (o saldo dela fica errado)` }
+      : { codigo: "conta_externa", pernaId: p.id, texto: `Só ${lado} está lançada e a outra conta não está cadastrada no Arato. Se é conta do grupo, está certo (cadastre a conta para conferir o saldo dela); se é de terceiro, reclassifique como receita ou despesa` });
   }
   for (const p of [saida, entrada]) {
     if (!p) continue;
@@ -184,7 +238,8 @@ function pendenciasDoMovimento(
 }
 
 export const ROTULO_PENDENCIA: Record<CodigoPendencia, string> = {
-  sem_par: "Uma ponta só",
+  sem_par: "Falta o outro lado",
+  conta_externa: "Outra conta fora do Arato",
   ponta_aberta: "Ponta em aberto",
   sem_conta: "Sem conta bancária",
   valor_diferente: "Valores diferentes",
