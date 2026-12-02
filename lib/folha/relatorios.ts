@@ -112,8 +112,9 @@ export function movimentosDo13(d: R, situacao1: string, situacao2: string, p: Pe
   const out: (Movimento | null)[] = [];
   const v1 = String(d.parcela1_vencimento ?? "").slice(0, 10), v2 = String(d.parcela2_vencimento ?? "").slice(0, 10);
   const ref = `${d.ano ?? ""} · ${num(d.avos)}/12 avos`;
-  if (d.parcela1_lancamento_id && v1) out.push(mov(p, { competencia: v1.slice(0, 7), data: v1, origem: "decimo", situacao: situacao1 }, "decimo", num(d.parcela1_valor), `1ª parcela ${ref}`));
-  if (d.parcela2_lancamento_id && v2) {
+  // Parcela coberta inteira pelo adiantamento do 13º (Seção 468) não tem título, mas foi paga
+  if ((d.parcela1_lancamento_id || num(d.parcela1_adiantado) > 0) && v1) out.push(mov(p, { competencia: v1.slice(0, 7), data: v1, origem: "decimo", situacao: situacao1 }, "decimo", num(d.parcela1_valor), `1ª parcela ${ref}`));
+  if ((d.parcela2_lancamento_id || num(d.parcela2_adiantado) > 0) && v2) {
     const b = { competencia: v2.slice(0, 7), data: v2, origem: "decimo" as const, situacao: situacao2 };
     out.push(mov(p, b, "decimo", num(d.parcela2_valor) + num(d.inss) + num(d.irrf), `2ª parcela ${ref}`));
     out.push(mov(p, b, "inss", num(d.inss), "Sobre o 13º"));

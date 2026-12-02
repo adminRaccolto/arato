@@ -29,10 +29,16 @@ export function valorComplemento(verbasDoComplemento: Verba[]) {
   return r2(verbasDoComplemento.filter(v => v.tipo === "provento").reduce((s, v) => s + v.valor, 0));
 }
 
-/** 13º já lançado no ano do desligamento (1ª e, se houver, 2ª parcela): sai da rescisão. */
-export function decimoJaPago(reg: { parcela1_valor?: number | null; parcela1_lancamento_id?: string | null; parcela2_valor?: number | null; parcela2_lancamento_id?: string | null } | null | undefined) {
+/**
+ * 13º já lançado no ano do desligamento (1ª e, se houver, 2ª parcela): sai da rescisão. Parcela coberta inteira pelo
+ * adiantamento do 13º (Seção 468) não tem título, mas foi paga: conta pelo valor abatido.
+ */
+export function decimoJaPago(reg: { parcela1_valor?: number | null; parcela1_lancamento_id?: string | null; parcela2_valor?: number | null; parcela2_lancamento_id?: string | null;
+  parcela1_adiantado?: number | null; parcela2_adiantado?: number | null } | null | undefined) {
   if (!reg) return 0;
-  return r2((reg.parcela1_lancamento_id ? Number(reg.parcela1_valor ?? 0) : 0) + (reg.parcela2_lancamento_id ? Number(reg.parcela2_valor ?? 0) : 0));
+  const lancada = (id?: string | null, adiantado?: number | null) => !!id || Number(adiantado ?? 0) > 0;
+  return r2((lancada(reg.parcela1_lancamento_id, reg.parcela1_adiantado) ? Number(reg.parcela1_valor ?? 0) : 0)
+    + (lancada(reg.parcela2_lancamento_id, reg.parcela2_adiantado) ? Number(reg.parcela2_valor ?? 0) : 0));
 }
 
 /** Linhas de desconto e de complemento que entram depois das verbas do salário base. */

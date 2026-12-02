@@ -104,7 +104,7 @@ export default function RescisaoFuncionario({ func, fazendaId, ferias, onChanged
   // 13º já lançado no ano do desligamento
   const anoDeslig = Number(desligamento.slice(0, 4)) || new Date().getFullYear();
   useEffect(() => {
-    supabase.from("decimo_terceiro").select("parcela1_valor, parcela1_lancamento_id, parcela2_valor, parcela2_lancamento_id").eq("funcionario_id", func.id).eq("ano", anoDeslig).maybeSingle()
+    supabase.from("decimo_terceiro").select("*").eq("funcionario_id", func.id).eq("ano", anoDeslig).maybeSingle()
       .then(({ data }) => setDecimoPago(decimoJaPago(data)));
   }, [func.id, anoDeslig]);
 

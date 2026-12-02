@@ -10,6 +10,7 @@ import { prepararConferenciaEmLote } from "../../../../lib/folha/por-empregador"
 import { unificarPremiacoes } from "../../../../lib/folha/premiacoes-origem";
 import { titulosParaReprocessamento } from "../../../../lib/folha/reprocessamento-titulos";
 import { descontoNoSalario } from "../../../../lib/folha/gratificacoes";
+import { anoDaCompetencia13 } from "../../../../lib/folha/decimo-terceiro";
 import { soDigitos } from "../../../../lib/folha/empregador";
 import { falharSeErro } from "../../../../lib/db-util";
 import { buscarPaginado } from "../../../../lib/buscar-paginado";
@@ -1105,8 +1106,12 @@ export async function POST(req: Request) {
     // ─── salvar_adiantamento ──────────────────────────────────────────────────
     if (operacao === "salvar_adiantamento") {
       const { funcionario_id, data, valor, competencia_ref, descricao, conta_bancaria, requisicao_id } = payload;
+      // 13º salário (Seção 468): competência AAAA-13, que nenhuma folha mensal desconta
+      const tipoNovo = payload.tipo === "gratificacao" || payload.tipo === "decimo_terceiro" ? payload.tipo : "salario";
+      const formatoComp = tipoNovo === "decimo_terceiro" ? /^\d{4}-13$/ : /^\d{4}-(0[1-9]|1[0-2])$/;
       if (typeof funcionario_id !== "string" || typeof data !== "string" || !Number.isFinite(Number(valor)) || Number(valor) <= 0
-        || (competencia_ref != null && competencia_ref !== "" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competencia_ref)))
+        || (tipoNovo === "decimo_terceiro" && !competencia_ref)
+        || (competencia_ref != null && competencia_ref !== "" && !formatoComp.test(String(competencia_ref)))
         || (requisicao_id != null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(requisicao_id)))) {
         return NextResponse.json({ error: "Informe funcionário, data, valor positivo e competência válida." }, { status: 422 });
       }
@@ -1117,7 +1122,7 @@ export async function POST(req: Request) {
         fazenda_id: funcionario.fazenda_id, funcionario_id, data, valor: Number(valor),
         competencia_ref: competencia_ref ? String(competencia_ref) : null,
         descricao: typeof descricao === "string" ? descricao : null,
-        tipo: payload.tipo === "gratificacao" ? "gratificacao" : "salario",
+        tipo: tipoNovo,
         conta_bancaria: typeof conta_bancaria === "string" && conta_bancaria ? conta_bancaria : null,
       }, typeof requisicao_id === "string" ? requisicao_id : randomUUID(), user.id);
       return NextResponse.json(resultado);
@@ -1132,8 +1137,13 @@ export async function POST(req: Request) {
         if (erroGrat) return NextResponse.json({ error: erroGrat }, { status: 422 });
       }
       const { data: anterior, error: erroAnterior } = await sb.from("adiantamentos_salario")
-        .select("funcionario_id,competencia_ref,valor,valor_aplicado_cp,lancamento_id").eq("id", id).single();
+        .select("funcionario_id,competencia_ref,valor,valor_aplicado_cp,lancamento_id,tipo,status").eq("id", id).single();
       if (erroAnterior) throw erroAnterior;
+      const ano13 = anoDaCompetencia13(anterior.competencia_ref);
+      if (anterior.tipo === "decimo_terceiro") {
+        if (anterior.status !== "pendente") return NextResponse.json({ error: "Este adiantamento já foi abatido numa parcela do 13º. Estorne a parcela em Folha → 13º Salário antes de alterar." }, { status: 422 });
+        if (competencia_ref !== anterior.competencia_ref) return NextResponse.json({ error: "O ano do adiantamento do 13º não pode ser trocado pela edição. Cancele e lance de novo." }, { status: 422 });
+      }
       const mudaDinheiro = Number(valor) !== Number(anterior.valor) || funcionario_id !== anterior.funcionario_id;
       if (mudaDinheiro && Number(anterior.valor_aplicado_cp ?? 0) > 0) {
         return NextResponse.json({ error: "Este adiantamento já foi usado como pagamento de outra conta do CP. Desfaça o uso (botão Usar como pagamento) antes de mudar valor ou funcionário." }, { status: 422 });
@@ -1156,7 +1166,7 @@ export async function POST(req: Request) {
       if (adi?.lancamento_id) {
         await sb.from("lancamentos").update({
           valor,
-          descricao: `Adiantamento — ${funcionario_nome}${descricao ? ` — ${descricao}` : ""}`,
+          descricao: `Adiantamento${anterior.tipo === "decimo_terceiro" && ano13 ? ` do 13º ${ano13}` : ""} — ${funcionario_nome}${descricao ? ` — ${descricao}` : ""}`,
           data_vencimento: data,
           data_lancamento: data,
         }).eq("id", adi.lancamento_id);
@@ -1189,6 +1199,9 @@ export async function POST(req: Request) {
       }
       const { data: adi } = await sb.from("adiantamentos_salario").select("*").eq("id", id).maybeSingle();
       if (!adi) return NextResponse.json({ error: "Adiantamento não encontrado." }, { status: 404 });
+      if (adi.tipo === "decimo_terceiro") {
+        return NextResponse.json({ error: "Adiantamento do 13º é abatido na parcela do 13º. Para corrigir, estorne a parcela em Folha → 13º Salário, ajuste o adiantamento e lance de novo." }, { status: 422 });
+      }
       if (adi.status !== "descontado" || adi.tipo === "devolucao") {
         return NextResponse.json({ error: "Só adiantamento descontado em folha pode ser corrigido por aqui." }, { status: 422 });
       }
@@ -1324,9 +1337,12 @@ export async function POST(req: Request) {
       // Busca lancamento_id vinculado antes de cancelar
       const { data: adi } = await sb
         .from("adiantamentos_salario")
-        .select("lancamento_id, funcionario_id, tipo, competencia_ref")
+        .select("lancamento_id, funcionario_id, tipo, competencia_ref, status")
         .eq("id", id)
         .single();
+      if (adi?.tipo === "decimo_terceiro" && adi.status === "descontado") {
+        return NextResponse.json({ error: "Este adiantamento já foi abatido numa parcela do 13º. Estorne a parcela em Folha → 13º Salário antes de cancelar." }, { status: 422 });
+      }
       // Usado como pagamento de outra conta: desfazer antes (senão a conta ficaria como adiantamento de um cancelado)
       const { data: usoAtivo, error: eUso } = await sb.from("adiantamentos_aplicacoes").select("id").eq("adiantamento_salario_id", id).not("modo", "is", null).is("desfeito_em", null).limit(1);
       if (!eUso && (usoAtivo ?? []).length > 0) {

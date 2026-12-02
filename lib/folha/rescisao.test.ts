@@ -34,6 +34,8 @@ test("complemento entra só como valor pago, sem impostos; descontos automático
 test("13º já pago soma só as parcelas lançadas; multa sobre saldo do FGTS + FGTS do mês", () => {
   assert.equal(decimoJaPago({ parcela1_valor: 1000, parcela1_lancamento_id: "x", parcela2_valor: 800, parcela2_lancamento_id: null }), 1000);
   assert.equal(decimoJaPago(null), 0);
+  // 1ª coberta inteira pelo adiantamento do 13º: sem título, mas paga
+  assert.equal(decimoJaPago({ parcela1_valor: 1000, parcela1_lancamento_id: null, parcela1_adiantado: 1000, parcela2_valor: null, parcela2_lancamento_id: null }), 1000);
   assert.equal(multaFgts(10000, 600, 0.4), 4240);
   assert.equal(multaFgts(10000, 600, 0), 0);
 });

@@ -7,7 +7,7 @@ export type DadosAdiantamento = {
   valor: number;
   competencia_ref?: string | null;
   descricao?: string | null;
-  tipo?: "salario" | "gratificacao";
+  tipo?: "salario" | "gratificacao" | "decimo_terceiro";
   conta_bancaria?: string | null;
 };
 export type RequisicaoAdiantamento = { assinatura: string; id: string };
@@ -34,7 +34,11 @@ export async function criarAdiantamentoFuncionario(
   });
   if (error) {
     if (["PGRST202", "42883", "42703", "PGRST204"].includes(error.code)) {
-      throw new Error("Execute a Seção 432 do supabase_migrations.sql para ativar o lançamento rápido e a baixa segura dos adiantamentos.");
+      throw new Error(dados.tipo === "decimo_terceiro" ? "Execute a Seção 468 do supabase_migrations.sql para lançar adiantamento do 13º." : "Execute a Seção 432 do supabase_migrations.sql para ativar o lançamento rápido e a baixa segura dos adiantamentos.");
+    }
+    // A rota já validou a competência AAAA-13; recusa por competência ou por tipo aqui = banco sem a Seção 468
+    if (dados.tipo === "decimo_terceiro" && (/competência válida/.test(error.message) || error.code === "23514")) {
+      throw new Error("Execute a Seção 468 do supabase_migrations.sql para lançar adiantamento do 13º.");
     }
     throw new Error(error.message);
   }

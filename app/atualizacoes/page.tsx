@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.02-a",
+    data: "02/12/2026",
+    titulo: "Adiantamento do 13º salário",
+    modulos: ["Folha de Pagamento"],
+    itens: [
+      { tipo: "novo", texto: "Adiantamentos ganha o tipo 13º salário: informe o ano do 13º. O valor não é descontado no salário do mês. Ele abate a 1ª parcela do 13º desse ano, e o que passar fica para a 2ª." },
+      { tipo: "novo", texto: "A aba 13º Salário mostra quanto cada funcionário já recebeu adiantado e, antes de lançar, quanto vai para o Contas a Pagar. Parcela coberta inteira pelo adiantamento não gera título." },
+      { tipo: "melhoria", texto: "Estornar uma parcela do 13º devolve os adiantamentos abatidos para pendentes. Na rescisão, a parcela coberta pelo adiantamento conta como 13º já pago." },
+    ],
+    onde: "Financeiro → Folha de Pagamento → Adiantamentos e 13º Salário",
+  },
+  {
     versao: "2026.11.30-f",
     data: "30/11/2026",
     titulo: "Combustível com um saldo só: a bomba mostra o estoque do combustível",

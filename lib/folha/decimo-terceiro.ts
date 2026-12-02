@@ -76,3 +76,38 @@ export function aplicarAjustesDecimo(c: CalculoDecimo, a: AjustesDecimo, pct1 = 
   const p2 = r2(a.p2 ?? Math.max(0, bruto - inss - irrf - p1));
   return { bruto, inss, irrf, p1, p2, pct1: bruto > 0 ? r2(p1 / bruto * 100) : pct1, limitada: a.p1 === undefined && auto1.limitada };
 }
+
+// ─── Adiantamento do 13º (Seção 468) ─────────────────────────────────────────────────────────────────────────────────
+// Adiantamento lançado em Folha → Adiantamentos com o tipo "13º salário" fica na competência `AAAA-13` (convenção do
+// eSocial/SEFIP para o 13º). Nenhuma folha mensal o desconta: ele abate a 1ª parcela do ano e o que passar dela fica
+// para a 2ª. A 2ª não aceita adiantamento acima do seu valor (o excedente teria de ser descontado em salário ou rescisão).
+
+/** Competência do 13º de um ano, no formato gravado em `adiantamentos_salario.competencia_ref`. */
+export const competencia13 = (ano: number) => `${ano}-13`;
+/** Ano de uma competência `AAAA-13`, ou null quando não é competência de 13º. */
+export function anoDaCompetencia13(comp?: string | null): number | null {
+  const m = /^(\d{4})-13$/.exec(String(comp ?? ""));
+  return m ? Number(m[1]) : null;
+}
+
+export type AbatimentoParcela = {
+  /** Valor do título no CP: parcela − abatido. Zero quando o adiantamento cobre a parcela inteira. */
+  liquido: number;
+  /** Quanto dos adiantamentos foi abatido nesta parcela. */
+  abatido: number;
+  /** Adiantamento que sobrou e passa para a 2ª parcela (só na 1ª). */
+  sobra: number;
+  /** Na 2ª: adiantamento acima do valor da parcela, que não tem de onde descontar. */
+  excedente: number;
+};
+
+/**
+ * 1ª parcela: abate tudo o que foi adiantado no ano; o que passar da parcela fica de sobra para a 2ª.
+ * 2ª parcela: abate a sobra da 1ª mais os adiantamentos lançados depois; acima do valor da parcela vira excedente.
+ */
+export function abaterAdiantamento13(parcela: 1 | 2, valorParcela: number, adiantado: number): AbatimentoParcela {
+  const valor = Math.max(0, r2(valorParcela)), adi = Math.max(0, r2(adiantado));
+  const abatido = Math.min(valor, adi);
+  const resto = r2(adi - abatido);
+  return { liquido: r2(valor - abatido), abatido: r2(abatido), sobra: parcela === 1 ? resto : 0, excedente: parcela === 2 ? resto : 0 };
+}

@@ -136,7 +136,8 @@ export default function RelatoriosFolha() {
         pessoa(i.funcionario_id, { nome: i.nome_funcionario, cargo: i.cargo, empresa_id: i.empresa_id ?? fl.empresa_id, produtor_id: i.produtor_id ?? fl.produtor_id, fazenda_id: fl.fazenda_id })));
     }
     for (const g of d.premiacoes) if (g.lancamento_id) out.push(...movimentosDaGratificacao(g, sit(g.lancamento_id), pessoa(g.funcionario_id, { fazenda_id: g.fazenda_id })));
-    for (const x of d.decimos) out.push(...movimentosDo13(x, sit(x.parcela1_lancamento_id), sit(x.parcela2_lancamento_id), pessoa(x.funcionario_id, { fazenda_id: x.fazenda_id })));
+    const sit13 = (lid: unknown, adiantado: unknown) => !lid && Number(adiantado ?? 0) > 0 ? "Coberta pelo adiantamento" : sit(lid);
+    for (const x of d.decimos) out.push(...movimentosDo13(x, sit13(x.parcela1_lancamento_id, x.parcela1_adiantado), sit13(x.parcela2_lancamento_id, x.parcela2_adiantado), pessoa(x.funcionario_id, { fazenda_id: x.fazenda_id })));
     for (const r of d.rescisoes) out.push(...movimentosDaRescisao(r, pessoa(r.funcionario_id, { fazenda_id: r.fazenda_id })));
     for (const a of d.adiantamentos) if (a.status !== "cancelado") out.push(...movimentosDoAdiantamento(a, ADI_STATUS[String(a.status)] ?? String(a.status), pessoa(a.funcionario_id, { fazenda_id: a.fazenda_id })));
     return out;

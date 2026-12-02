@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aplicarAjustesDecimo, avosDecimo, calcularDecimo, valorPrimeira } from "./decimo-terceiro.ts";
+import { abaterAdiantamento13, anoDaCompetencia13, aplicarAjustesDecimo, avosDecimo, calcularDecimo, competencia13, valorPrimeira } from "./decimo-terceiro.ts";
 
 test("avos: ano inteiro, admissão no meio do ano e a regra dos 15 dias", () => {
   assert.equal(avosDecimo("2020-03-10", null, 2026), 12);
@@ -70,4 +70,23 @@ test("valores da contabilidade por cima do cálculo do 13º", () => {
   // 1ª e 2ª informadas valem como estão
   const d = aplicarAjustesDecimo(c, { p1: 1000, p2: 1777.77 });
   assert.equal(d.p1, 1000); assert.equal(d.p2, 1777.77); assert.equal(d.limitada, false);
+});
+
+test("adiantamento do 13º: competência AAAA-13", () => {
+  assert.equal(competencia13(2026), "2026-13");
+  assert.equal(anoDaCompetencia13("2026-13"), 2026);
+  assert.equal(anoDaCompetencia13("2026-12"), null);
+  assert.equal(anoDaCompetencia13(null), null);
+});
+
+test("adiantamento do 13º abate a 1ª e a sobra vai para a 2ª", () => {
+  assert.deepEqual(abaterAdiantamento13(1, 1500, 500), { liquido: 1000, abatido: 500, sobra: 0, excedente: 0 });
+  assert.deepEqual(abaterAdiantamento13(1, 1500, 1500), { liquido: 0, abatido: 1500, sobra: 0, excedente: 0 });
+  assert.deepEqual(abaterAdiantamento13(1, 1500, 2000), { liquido: 0, abatido: 1500, sobra: 500, excedente: 0 });
+  assert.deepEqual(abaterAdiantamento13(1, 1500, 0), { liquido: 1500, abatido: 0, sobra: 0, excedente: 0 });
+});
+
+test("adiantamento do 13º acima da 2ª parcela vira excedente", () => {
+  assert.deepEqual(abaterAdiantamento13(2, 1200.5, 500), { liquido: 700.5, abatido: 500, sobra: 0, excedente: 0 });
+  assert.deepEqual(abaterAdiantamento13(2, 1200, 1500.25), { liquido: 0, abatido: 1200, sobra: 0, excedente: 300.25 });
 });

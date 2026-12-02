@@ -23806,3 +23806,100 @@ UPDATE bombas_combustivel SET estoque_atual_l = 0;
 
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 468 — Adiantamento do 13º salário (02/12/2026)
+--   Folha → Adiantamentos ganha o tipo "13º salário". Ele fica na competência AAAA-13 (convenção do eSocial/SEFIP),
+--   que nenhuma folha mensal desconta. A tela do 13º abate esses adiantamentos da 1ª parcela; o que sobrar vai para a 2ª.
+--   decimo_terceiro guarda quanto cada parcela abateu e quais adiantamentos usou (para o estorno devolvê-los).
+--   Requer 386 e 432. Não altera adiantamentos já lançados.
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+ALTER TABLE adiantamentos_salario DROP CONSTRAINT IF EXISTS adiantamentos_salario_tipo_check;
+ALTER TABLE adiantamentos_salario ADD CONSTRAINT adiantamentos_salario_tipo_check
+  CHECK (tipo IN ('salario','gratificacao','devolucao','decimo_terceiro'));
+ALTER TABLE adiantamentos_salario DROP CONSTRAINT IF EXISTS adiantamentos_salario_comp13_check;
+ALTER TABLE adiantamentos_salario ADD CONSTRAINT adiantamentos_salario_comp13_check
+  CHECK ((tipo = 'decimo_terceiro') = (coalesce(competencia_ref, '') ~ '^[0-9]{4}-13$'));
+ALTER TABLE decimo_terceiro ADD COLUMN IF NOT EXISTS parcela1_adiantado numeric(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE decimo_terceiro ADD COLUMN IF NOT EXISTS parcela1_adiantamentos uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE decimo_terceiro ADD COLUMN IF NOT EXISTS parcela2_adiantado numeric(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE decimo_terceiro ADD COLUMN IF NOT EXISTS parcela2_adiantamentos uuid[] NOT NULL DEFAULT '{}';
+
+CREATE OR REPLACE FUNCTION public.folha_criar_adiantamento(p_dados jsonb,p_requisicao uuid,p_usuario uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE
+ f funcionarios%ROWTYPE; a adiantamentos_salario%ROWTYPE;
+ v_fazenda uuid:=(p_dados->>'fazenda_id')::uuid; v_func uuid:=(p_dados->>'funcionario_id')::uuid;
+ v_conta uuid:=nullif(p_dados->>'conta_bancaria','')::uuid; v_titulo uuid;
+ v_valor numeric:=round((p_dados->>'valor')::numeric,2); v_data date:=(p_dados->>'data')::date;
+ v_comp text:=nullif(p_dados->>'competencia_ref',''); v_tipo text:=coalesce(p_dados->>'tipo','salario');
+ v_desc text:=nullif(trim(p_dados->>'descricao'),''); v_pedido jsonb; v_sync jsonb;
+ v_grat numeric; v_adi numeric;
+BEGIN
+ IF p_requisicao IS NULL OR p_usuario IS NULL OR v_data IS NULL OR v_valor IS NULL OR v_valor<=0
+   OR v_valor::text IN ('NaN','Infinity','-Infinity') OR v_tipo NOT IN ('salario','gratificacao','decimo_terceiro')
+   OR (v_tipo<>'decimo_terceiro' AND v_comp IS NOT NULL AND v_comp!~'^[0-9]{4}-(0[1-9]|1[0-2])$')
+   OR (v_tipo='decimo_terceiro' AND coalesce(v_comp,'')!~'^[0-9]{4}-13$') THEN
+   RAISE EXCEPTION 'Informe funcionário, data, valor positivo, competência válida e identificação do lançamento.';
+ END IF;
+ v_pedido:=jsonb_build_object('fazenda_id',v_fazenda,'funcionario_id',v_func,'data',v_data,'valor',v_valor,
+   'competencia_ref',v_comp,'tipo',v_tipo,'descricao',v_desc,'conta_bancaria',v_conta,'usuario_id',p_usuario);
+ PERFORM pg_advisory_xact_lock(hashtextextended('folha_adi:'||p_requisicao::text,0));
+ SELECT * INTO a FROM adiantamentos_salario WHERE requisicao_id=p_requisicao;
+ IF FOUND THEN
+   IF a.requisicao_dados IS DISTINCT FROM v_pedido THEN RAISE EXCEPTION 'Identificação de lançamento já utilizada com outros dados.'; END IF;
+   SELECT * INTO f FROM funcionarios WHERE id=a.funcionario_id;
+   -- Resposta perdida após o commit: devolve também os resumos atuais, sem repetir gravação ou baixa.
+   v_sync:=jsonb_build_object('folhas_atualizadas',coalesce((
+     SELECT jsonb_agg(jsonb_build_object('id',fp.id,'valor_liquido',fp.valor_liquido)) FROM folha_pagamento fp
+     WHERE fp.status='rascunho' AND (v_comp IS NULL OR fp.competencia=v_comp)
+       AND EXISTS(SELECT 1 FROM folha_funcionarios ff WHERE ff.folha_id=fp.id AND ff.funcionario_id=v_func)
+   ),'[]'::jsonb),'linhas_atualizadas',coalesce((
+     SELECT jsonb_agg(jsonb_build_object('id',ff.id,'folha_id',ff.folha_id,'adiantamento',ff.adiantamento,'cp_lancamento_id',ff.cp_lancamento_id))
+     FROM folha_funcionarios ff JOIN folha_pagamento fp ON fp.id=ff.folha_id
+     WHERE ff.funcionario_id=v_func AND fp.status='rascunho' AND (v_comp IS NULL OR fp.competencia=v_comp)
+   ),'[]'::jsonb));
+   RETURN v_sync||jsonb_build_object('ok',true,'repetido',true,'lancamento_id',a.lancamento_id,'baixado',v_conta IS NOT NULL,
+     'adiantamento',to_jsonb(a)||jsonb_build_object('funcionario_nome',f.nome));
+ END IF;
+ SELECT * INTO f FROM funcionarios WHERE id=v_func FOR UPDATE;
+ IF NOT FOUND OR f.fazenda_id IS DISTINCT FROM v_fazenda THEN RAISE EXCEPTION 'Funcionário não pertence à fazenda informada.'; END IF;
+ IF v_conta IS NOT NULL AND NOT EXISTS(SELECT 1 FROM contas_bancarias b LEFT JOIN fazendas fb ON fb.id=b.fazenda_id
+   JOIN fazendas ff ON ff.id=f.fazenda_id WHERE b.id=v_conta AND b.ativa IS DISTINCT FROM false AND coalesce(b.moeda,'BRL')='BRL'
+     AND (b.fazenda_id=f.fazenda_id OR (ff.conta_id IS NOT NULL AND coalesce(b.conta_id,fb.conta_id)=ff.conta_id))) THEN
+   RAISE EXCEPTION 'Selecione uma conta bancária em reais do mesmo cliente.';
+ END IF;
+ IF v_tipo='gratificacao' THEN
+   IF v_comp IS NULL THEN RAISE EXCEPTION 'Informe a competência da gratificação.'; END IF;
+   SELECT coalesce(sum(valor),0) INTO v_grat FROM funcionarios_premiacoes WHERE funcionario_id=v_func AND left(mes_referencia::text,7)=v_comp;
+   IF v_grat<=0 THEN SELECT coalesce(sum(valor),0) INTO v_grat FROM funcionario_premiacoes WHERE funcionario_id=v_func AND left(mes_referencia::text,7)=v_comp; END IF;
+   SELECT coalesce(sum(valor),0) INTO v_adi FROM adiantamentos_salario WHERE funcionario_id=v_func AND tipo='gratificacao' AND status<>'cancelado' AND competencia_ref=v_comp;
+   IF v_grat<=0 OR v_valor>v_grat-v_adi THEN RAISE EXCEPTION 'Valor superior à gratificação disponível nesta competência.'; END IF;
+ END IF;
+ IF v_tipo='decimo_terceiro' AND EXISTS(SELECT 1 FROM decimo_terceiro d WHERE d.funcionario_id=v_func
+     AND d.ano=left(v_comp,4)::integer AND (d.parcela2_lancamento_id IS NOT NULL OR coalesce(d.parcela2_adiantado,0)>0)) THEN
+   RAISE EXCEPTION 'A 2ª parcela do 13º de % já foi lançada para este funcionário. Lance como adiantamento de salário.',left(v_comp,4);
+ END IF;
+ INSERT INTO lancamentos(fazenda_id,empresa_id,produtor_id,funcionario_id,tipo,natureza,descricao,valor,moeda,status,
+   categoria,origem_lancamento,operacao_gerencial_id,data_vencimento,data_lancamento,data_baixa,valor_pago,conta_bancaria)
+ VALUES(v_fazenda,f.empresa_id,f.produtor_id,f.id,'pagar','real',
+   'Adiantamento'||CASE WHEN v_tipo='gratificacao' THEN ' de gratificação' WHEN v_tipo='decimo_terceiro' THEN ' do 13º '||left(v_comp,4) ELSE '' END||' — '||f.nome||coalesce(' — '||v_desc,''),
+   v_valor,'BRL',CASE WHEN v_conta IS NULL THEN 'em_aberto' ELSE 'baixado' END,'Pessoal / Adiantamentos','folha',
+   public.folha_og_por_classificacao(v_fazenda,'2.01.01.09.002'),v_data,v_data,
+   CASE WHEN v_conta IS NOT NULL THEN v_data END,CASE WHEN v_conta IS NOT NULL THEN v_valor END,v_conta)
+ RETURNING id INTO v_titulo;
+ INSERT INTO adiantamentos_salario(fazenda_id,funcionario_id,data,valor,competencia_ref,descricao,lancamento_id,status,tipo,requisicao_id,requisicao_dados)
+ VALUES(v_fazenda,v_func,v_data,v_valor,v_comp,v_desc,v_titulo,'pendente',v_tipo,p_requisicao,v_pedido) RETURNING * INTO a;
+ -- A inserção pode ter recalculado a gratificação e sua parcela já compensada no CP.
+ SELECT * INTO a FROM adiantamentos_salario WHERE id=a.id;
+ v_sync:=public.folha_sincronizar_adiantamento(v_func,ARRAY[v_comp]);
+ RETURN v_sync||jsonb_build_object('ok',true,'lancamento_id',v_titulo,'baixado',v_conta IS NOT NULL,
+   'adiantamento',to_jsonb(a)||jsonb_build_object('funcionario_nome',f.nome));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.folha_criar_adiantamento(jsonb,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.folha_criar_adiantamento(jsonb,uuid,uuid) TO service_role;
+COMMIT;
+NOTIFY pgrst, 'reload schema';

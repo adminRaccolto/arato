@@ -8,10 +8,13 @@ import InputData from "../InputData";
 import { OperationalButton } from "../OperationalUI";
 import { confirmarAcao } from "../ConfirmarAcao";
 import { supabase } from "../../lib/supabase";
-import { aplicarAjustesDecimo, avosDecimo, calcularDecimo, PCT_PRIMEIRA_MINIMO, type AjustesDecimo } from "../../lib/folha/decimo-terceiro";
+import { abaterAdiantamento13, aplicarAjustesDecimo, avosDecimo, calcularDecimo, competencia13, PCT_PRIMEIRA_MINIMO, type AjustesDecimo } from "../../lib/folha/decimo-terceiro";
 
 type Func = { id: string; nome: string; fazenda_id: string; data_admissao: string | null; data_demissao: string | null; salario_base: number | null; complemento_salarial?: number | null; area_trabalho: string | null; funcao?: string | null; ativo: boolean };
-type Reg = { id: string; funcionario_id: string; avos: number; base: number; bruto: number; inss: number; irrf: number; parcela1_valor: number | null; parcela1_vencimento: string | null; parcela1_lancamento_id: string | null; parcela2_valor: number | null; parcela2_vencimento: string | null; parcela2_lancamento_id: string | null };
+type Reg = { id: string; funcionario_id: string; avos: number; base: number; bruto: number; inss: number; irrf: number; parcela1_valor: number | null; parcela1_vencimento: string | null; parcela1_lancamento_id: string | null; parcela2_valor: number | null; parcela2_vencimento: string | null; parcela2_lancamento_id: string | null;
+  parcela1_adiantado?: number | null; parcela1_adiantamentos?: string[] | null; parcela2_adiantado?: number | null; parcela2_adiantamentos?: string[] | null };
+/** Adiantamentos do 13º do ano (Folha → Adiantamentos, tipo 13º salário, competência AAAA-13). */
+type Adi13 = { id: string; funcionario_id: string; valor: number; status: string };
 type StatusTit = { status: string; valor_pago: number | null };
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -28,6 +31,7 @@ const SIT: Record<string, { rot: string; bg: string; cor: string }> = {
   aberto: { rot: "Aberto", bg: "#D5E8F5", cor: "#0B2D50" },
   pago: { rot: "Pago", bg: "#DCFCE7", cor: "#166534" },
   parcial: { rot: "Parcial", bg: "#FBF3E0", cor: "#7A5200" },
+  coberta: { rot: "Coberta pelo adiantamento", bg: "#DCFCE7", cor: "#166534" },
 };
 
 export default function DecimoTerceiro() {
@@ -38,6 +42,7 @@ export default function DecimoTerceiro() {
   const [funcs, setFuncs] = useState<Func[]>([]);
   const [regs, setRegs] = useState<Map<string, Reg>>(new Map());
   const [tits, setTits] = useState<Map<string, StatusTit>>(new Map());
+  const [adis13, setAdis13] = useState<Adi13[]>([]);
   const [fazendas, setFazendas] = useState<Map<string, string>>(new Map());
   const [bases, setBases] = useState<Record<string, string>>({});
   // Base do 13º: só o salário da carteira ou salário + complemento salarial (escolha do usuário; lembrada no navegador)
@@ -86,6 +91,13 @@ export default function DecimoTerceiro() {
       const lista = ativos.filter(f => mapa.has(f.id) || (!comRescisao.has(f.id)
         && (avosDecimo(f.data_admissao, null, ano) > 0 || (!!f.data_admissao && f.data_admissao > hoje))));
       setFuncs(lista);
+      const adis: Adi13[] = [];
+      for (let i = 0; i < lista.length; i += 200) {
+        const { data: as } = await supabase.from("adiantamentos_salario").select("id, funcionario_id, valor, status")
+          .in("funcionario_id", lista.slice(i, i + 200).map(f => f.id)).eq("tipo", "decimo_terceiro").eq("competencia_ref", competencia13(ano)).in("status", ["pendente", "descontado"]);
+        adis.push(...((as ?? []) as Adi13[]).map(a => ({ ...a, valor: Number(a.valor) })));
+      }
+      setAdis13(adis);
       const idsT = [...mapa.values()].flatMap(r => [r.parcela1_lancamento_id, r.parcela2_lancamento_id]).filter((x): x is string => !!x);
       const { data: ts } = idsT.length ? await supabase.from("lancamentos").select("id, status, valor_pago").in("id", idsT) : { data: [] };
       setTits(new Map((ts ?? []).map(t => [t.id as string, { status: t.status as string, valor_pago: t.valor_pago as number | null }])));
@@ -113,7 +125,7 @@ export default function DecimoTerceiro() {
   function trocarBase(com: boolean) {
     setComComplemento(com);
     try { localStorage.setItem("decimo_base_complemento", com ? "1" : "0"); } catch { /* sem storage */ }
-    setBases(prev => ({ ...prev, ...Object.fromEntries(funcs.filter(f => situacao(regs.get(f.id)?.parcela1_lancamento_id) === "lancar").map(f => [f.id, fmtBase(baseCadastro(f, com))])) }));
+    setBases(prev => ({ ...prev, ...Object.fromEntries(funcs.filter(f => situacao(regs.get(f.id), 1) === "lancar").map(f => [f.id, fmtBase(baseCadastro(f, com))])) }));
   }
 
   // Cadastro incoerente: o funcionário aparece, mas com aviso para corrigir o cadastro (avos podem ser ajustados na linha)
@@ -125,8 +137,9 @@ export default function DecimoTerceiro() {
     else if (f.data_demissao && f.data_demissao <= f.data_admissao) a.push("Demissão igual ou antes da admissão no cadastro.");
     return a;
   };
-  const situacao = (lancId: string | null | undefined) => {
-    if (!lancId) return "lancar";
+  const situacao = (reg: Reg | undefined, parcela: 1 | 2) => {
+    const lancId = parcela === 1 ? reg?.parcela1_lancamento_id : reg?.parcela2_lancamento_id;
+    if (!lancId) return Number((parcela === 1 ? reg?.parcela1_adiantado : reg?.parcela2_adiantado) ?? 0) > 0 ? "coberta" : "lancar";
     const t = tits.get(lancId);
     if (!t) return "lancar";   // título apagado no CP: a parcela volta a "a lançar"
     return t.status === "baixado" ? "pago" : t.status === "parcial" || Number(t.valor_pago ?? 0) > 0 ? "parcial" : "aberto";
@@ -135,7 +148,7 @@ export default function DecimoTerceiro() {
     const reg = regs.get(f.id);
     const avos = Math.max(0, Math.min(12, parseInt(avosEd[f.id] ?? "0") || 0));
     const base = numBR(bases[f.id] ?? "0");
-    const s1 = situacao(reg?.parcela1_lancamento_id), s2 = situacao(reg?.parcela2_lancamento_id);
+    const s1 = situacao(reg, 1), s2 = situacao(reg, 2);
     // Complemento entra no 13º a pagar, mas INSS e IRRF incidem só sobre o salário base. Com a 1ª parcela lançada a base
     // fica travada: vale o que foi gravado nela, não o seletor atual.
     const compCadastro = Number(f.complemento_salarial ?? 0);
@@ -152,7 +165,17 @@ export default function DecimoTerceiro() {
       p2: s2 !== "lancar" ? Number(reg?.parcela2_valor ?? 0) : num("p2"),
     }, pct1);
     const c = { ...calc, bruto: r.bruto, inss: r.inss, irrf: r.irrf, pct1: r.pct1, limitada: r.limitada };
-    return { f, reg, avos, base, c, s1, s2, p1: r.p1, p2: r.p2, editado: Object.values(aj).some(v => v !== undefined && v !== "") };
+    // Adiantamento do 13º: o pendente abate a parcela a lançar; na 2ª entra também a sobra da 1ª (mesma regra da API)
+    const meus = adis13.filter(a => a.funcionario_id === f.id);
+    const pend = meus.filter(a => a.status === "pendente").reduce((t, a) => t + a.valor, 0);
+    const ids1 = new Set(reg?.parcela1_adiantamentos ?? []);
+    const sobra1 = Math.max(0, meus.filter(a => ids1.has(a.id)).reduce((t, a) => t + a.valor, 0) - Number(reg?.parcela1_adiantado ?? 0));
+    const adi = {
+      total: meus.reduce((t, a) => t + a.valor, 0), pend,
+      a1: s1 === "lancar" ? abaterAdiantamento13(1, r.p1, pend) : null,
+      a2: s2 === "lancar" ? abaterAdiantamento13(2, r.p2, pend + sobra1) : null,
+    };
+    return { f, reg, avos, base, c, s1, s2, p1: r.p1, p2: r.p2, adi, editado: Object.values(aj).some(v => v !== undefined && v !== "") };
   });
   const tot = linhas.reduce((t, l) => ({ bruto: t.bruto + l.c.bruto, p1: t.p1 + l.p1, inss: t.inss + l.c.inss, irrf: t.irrf + l.c.irrf, p2: t.p2 + l.p2 }), { bruto: 0, p1: 0, inss: 0, irrf: 0, p2: 0 });
 
@@ -161,13 +184,19 @@ export default function DecimoTerceiro() {
     if (!alvo.length) { setErro(`Nenhum funcionário${sel.size ? " marcado" : ""} com a ${parcela}ª parcela a lançar.`); return; }
     const venc = parcela === 1 ? venc1 : venc2;
     const total = alvo.reduce((t, l) => t + (parcela === 1 ? l.p1 : l.p2), 0);
+    const abatido = alvo.reduce((t, l) => t + ((parcela === 1 ? l.adi.a1 : l.adi.a2)?.abatido ?? 0), 0);
+    const excedentes = parcela === 2 ? alvo.filter(l => (l.adi.a2?.excedente ?? 0) > 0).length : 0;
     const limitados = parcela === 1 ? alvo.filter(l => l.c.limitada).length : 0;
     const avisos = parcela === 1 ? [
       pct1 < PCT_PRIMEIRA_MINIMO ? `Atenção: ${fmtPct(pct1)} está abaixo do mínimo legal de 50% para a 1ª parcela (Lei 4.749/65).` : "",
       limitados ? `${limitados} funcionário(s) com a 1ª limitada ao líquido (13º − INSS − IRRF), para a 2ª ter de onde descontar os impostos.` : "",
     ].filter(Boolean).join(" ") : "";
+    const textoAdi = [
+      abatido > 0 ? `Adiantamentos do 13º abatidos: ${fmtBRL(abatido)} (o título no CP sai pelo valor menos o adiantado; parcela coberta inteira não gera título).` : "",
+      excedentes ? `${excedentes} funcionário(s) com adiantamento do 13º acima da 2ª parcela não serão lançados.` : "",
+    ].filter(Boolean).join(" ");
     if (!(await confirmarAcao({ titulo: `Lançar ${parcela}ª parcela do 13º?`, perigo: parcela === 1 && pct1 < PCT_PRIMEIRA_MINIMO, textoConfirmar: "Lançar no Contas a Pagar",
-      mensagem: `${alvo.length} funcionário(s), total ${fmtBRL(total)}, vencimento ${fmtData(venc)}${parcela === 1 ? `, ${fmtPct(pct1)} do 13º sem descontos` : ", com INSS e IRRF descontados"}. Cada um vira um título no Contas a Pagar no nome do funcionário (operação 13º Salário).${avisos ? ` ${avisos}` : ""}` }))) return;
+      mensagem: `${alvo.length} funcionário(s), total ${fmtBRL(total)}, vencimento ${fmtData(venc)}${parcela === 1 ? `, ${fmtPct(pct1)} do 13º sem descontos` : ", com INSS e IRRF descontados"}. Cada um vira um título no Contas a Pagar no nome do funcionário (operação 13º Salário).${avisos ? ` ${avisos}` : ""}${textoAdi ? ` ${textoAdi}` : ""}` }))) return;
     setErro(""); setMsg("");
     const r = await fetch("/api/folha/decimo-terceiro", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       acao: "lancar", ano, parcela, vencimento: venc,
@@ -181,7 +210,7 @@ export default function DecimoTerceiro() {
 
   async function estornar(f: Func, parcela: 1 | 2) {
     if (!(await confirmarAcao({ titulo: `Estornar a ${parcela}ª parcela de ${f.nome}?`, perigo: true, textoConfirmar: "Estornar",
-      mensagem: "O título do Contas a Pagar é apagado (só se ainda não foi pago, conciliado nem posto em borderô) e a parcela volta a \"a lançar\"." }))) return;
+      mensagem: "O título do Contas a Pagar é apagado (só se ainda não foi pago, conciliado nem posto em borderô) e a parcela volta a \"a lançar\". Adiantamentos do 13º abatidos nela voltam a pendentes." }))) return;
     const r = await fetch("/api/folha/decimo-terceiro", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "estornar", ano, parcela, funcionario_id: f.id }) });
     const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
     if (!j.ok) { setErro(j.error ?? `Erro HTTP ${r.status}`); return; }
@@ -196,6 +225,16 @@ export default function DecimoTerceiro() {
       style={{ ...inp, width: 96, textAlign: "right", padding: "4px 6px", borderColor: ajustes[fid]?.[k] !== undefined ? "#C9921B" : undefined }}
       title="Calculado pelo Arato; digite o valor da contabilidade se for diferente" />
   );
+  // Prévia (parcela a lançar) ou registro (parcela lançada) do adiantamento do 13º abatido
+  const abatimento = (a: ReturnType<typeof abaterAdiantamento13> | null, gravado: number, s: string) => {
+    if (s !== "lancar") return gravado > 0 ? <div style={{ fontSize: 10, color: "#166534" }}>adiantamento abatido {fmtBRL(gravado)}</div> : null;
+    if (!a || (a.abatido <= 0 && a.excedente <= 0)) return null;
+    return (<div style={{ fontSize: 10, color: a.excedente > 0 ? "#B91C1C" : "#166534", whiteSpace: "nowrap" }}>
+      {a.abatido > 0 && <>− adiantado {fmtBRL(a.abatido)} · CP {fmtBRL(a.liquido)}</>}
+      {a.sobra > 0 && <div style={{ color: "var(--text-3)" }}>{fmtBRL(a.sobra)} passa para a 2ª</div>}
+      {a.excedente > 0 && <div>adiantado passa da parcela em {fmtBRL(a.excedente)}</div>}
+    </div>);
+  };
   const chip = (s: string, venc?: string | null) => (
     <span style={{ display: "inline-block", fontSize: 10, fontWeight: 600, padding: "1px 7px", borderRadius: 7, background: SIT[s].bg, color: SIT[s].cor }}>{SIT[s].rot}{venc && s !== "lancar" ? ` · ${fmtData(venc)}` : ""}</span>
   );
@@ -234,16 +273,16 @@ export default function DecimoTerceiro() {
         {erro && <div style={{ padding: 10, background: "#FEF2F2", color: "#B91C1C", borderRadius: 8, fontSize: 12, marginBottom: 8 }}>{erro}</div>}
 
         <div style={{ background: "#fff", border: "0.5px solid #DDE2EE", borderRadius: 12, overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1100 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1180 }}>
             <thead><tr>
               <th style={{ ...th, textAlign: "center", width: 30 }}><input type="checkbox" checked={linhas.length > 0 && sel.size === linhas.length} onChange={e => setSel(e.target.checked ? new Set(linhas.map(l => l.f.id)) : new Set())} /></th>
               <th style={{ ...th, textAlign: "left" }}>Funcionário</th><th style={{ ...th, textAlign: "left" }}>Admissão</th>
-              <th style={th}>Avos</th><th style={th}>Base</th><th style={th}>13º bruto</th>
+              <th style={th}>Avos</th><th style={th}>Base</th><th style={th}>13º bruto</th><th style={th} title="Adiantamentos do 13º lançados em Folha → Adiantamentos (tipo 13º salário)">Adiantado</th>
               <th style={th}>1ª parcela ({fmtPct(pct1)})</th><th style={th}>INSS</th><th style={th}>IRRF</th><th style={th}>2ª parcela</th>
             </tr></thead>
             <tbody>
-              {carregando ? <tr><td colSpan={10} style={{ ...td, textAlign: "center", padding: 24, color: "var(--text-3)" }}>Carregando…</td></tr>
-                : !linhas.length ? <tr><td colSpan={10} style={{ ...td, textAlign: "center", padding: 24, color: "var(--text-3)" }}>Nenhum funcionário ativo em {ano}.</td></tr>
+              {carregando ? <tr><td colSpan={11} style={{ ...td, textAlign: "center", padding: 24, color: "var(--text-3)" }}>Carregando…</td></tr>
+                : !linhas.length ? <tr><td colSpan={11} style={{ ...td, textAlign: "center", padding: 24, color: "var(--text-3)" }}>Nenhum funcionário ativo em {ano}.</td></tr>
                 : linhas.map(l => {
                   const travado = l.s1 !== "lancar";
                   return (
@@ -255,17 +294,18 @@ export default function DecimoTerceiro() {
                       <td style={td}><input value={avosEd[l.f.id] ?? ""} disabled={travado} onChange={e => setAvosEd(p => ({ ...p, [l.f.id]: e.target.value.replace(/\D/g, "").slice(0, 2) }))} style={{ ...inp, width: 44, textAlign: "right" }} title="Meses com 15 dias ou mais trabalhados no ano" />/12</td>
                       <td style={td}><input value={bases[l.f.id] ?? ""} disabled={travado} onChange={e => setBases(p => ({ ...p, [l.f.id]: e.target.value }))} style={{ ...inp, width: 100, textAlign: "right" }} /></td>
                       <td style={{ ...td, fontWeight: 600 }}>{campo(l.f.id, "bruto", l.c.bruto, l.s2 === "lancar")}{l.editado && <div><button type="button" onClick={() => setAjustes(p => { const n = { ...p }; delete n[l.f.id]; return n; })} style={{ border: "none", background: "none", color: "#1A4870", fontSize: 10, cursor: "pointer", padding: 0 }} title="Descartar os valores digitados nesta linha">voltar ao cálculo</button></div>}</td>
-                      <td style={td}>{campo(l.f.id, "p1", l.p1, l.s1 === "lancar")}{l.s1 === "lancar" && l.c.limitada && <div style={{ fontSize: 10, color: "#7A5200" }} title="A 1ª não pode passar do 13º menos INSS e IRRF: a 2ª precisa ter valor para os descontos">limitada ao líquido ({fmtPct(l.c.pct1)})</div>}<div>{chip(l.s1, l.reg?.parcela1_vencimento)}{l.s1 === "aberto" && <button type="button" onClick={() => estornar(l.f, 1)} style={{ marginLeft: 4, border: "none", background: "none", color: "#B91C1C", fontSize: 10, cursor: "pointer", textDecoration: "underline" }}>estornar</button>}</div></td>
+                      <td style={{ ...td, color: l.adi.total > 0 ? "var(--text-1)" : "var(--text-3)" }}>{l.adi.total > 0 ? fmtBRL(l.adi.total) : "—"}{l.adi.pend > 0 && l.adi.pend < l.adi.total && <div style={{ fontSize: 10, color: "var(--text-3)" }}>{fmtBRL(l.adi.pend)} a abater</div>}</td>
+                      <td style={td}>{campo(l.f.id, "p1", l.p1, l.s1 === "lancar")}{abatimento(l.adi.a1, Number(l.reg?.parcela1_adiantado ?? 0), l.s1)}{l.s1 === "lancar" && l.c.limitada && <div style={{ fontSize: 10, color: "#7A5200" }} title="A 1ª não pode passar do 13º menos INSS e IRRF: a 2ª precisa ter valor para os descontos">limitada ao líquido ({fmtPct(l.c.pct1)})</div>}<div>{chip(l.s1, l.reg?.parcela1_vencimento)}{(l.s1 === "aberto" || l.s1 === "coberta") && <button type="button" onClick={() => estornar(l.f, 1)} style={{ marginLeft: 4, border: "none", background: "none", color: "#B91C1C", fontSize: 10, cursor: "pointer", textDecoration: "underline" }}>estornar</button>}</div></td>
                       <td style={{ ...td, color: "var(--text-2)" }} title={l.c.brutoTributavel !== l.c.bruto ? `INSS e IRRF sobre ${fmtBRL(l.c.brutoTributavel)}, sem o complemento` : undefined}>{campo(l.f.id, "inss", l.c.inss, l.s2 === "lancar")}{l.c.brutoTributavel !== l.c.bruto && <div style={{ fontSize: 10, color: "var(--text-3)" }}>sobre {fmtBRL(l.c.brutoTributavel)}</div>}</td>
                       <td style={{ ...td, color: "var(--text-2)" }}>{campo(l.f.id, "irrf", l.c.irrf, l.s2 === "lancar")}</td>
-                      <td style={td}>{campo(l.f.id, "p2", l.p2, l.s2 === "lancar")}<div>{chip(l.s2, l.reg?.parcela2_vencimento)}{l.s2 === "aberto" && <button type="button" onClick={() => estornar(l.f, 2)} style={{ marginLeft: 4, border: "none", background: "none", color: "#B91C1C", fontSize: 10, cursor: "pointer", textDecoration: "underline" }}>estornar</button>}</div></td>
+                      <td style={td}>{campo(l.f.id, "p2", l.p2, l.s2 === "lancar")}{abatimento(l.adi.a2, Number(l.reg?.parcela2_adiantado ?? 0), l.s2)}<div>{chip(l.s2, l.reg?.parcela2_vencimento)}{(l.s2 === "aberto" || l.s2 === "coberta") && <button type="button" onClick={() => estornar(l.f, 2)} style={{ marginLeft: 4, border: "none", background: "none", color: "#B91C1C", fontSize: 10, cursor: "pointer", textDecoration: "underline" }}>estornar</button>}</div></td>
                     </tr>
                   );
                 })}
               {linhas.length > 0 && (
                 <tr style={{ background: "var(--bg-page)", fontWeight: 700 }}>
                   <td colSpan={5} style={{ ...td, textAlign: "left", fontWeight: 700 }}>Total · {linhas.length} funcionário(s)</td>
-                  <td style={{ ...td, fontWeight: 700 }}>{fmtBRL(tot.bruto)}</td><td style={{ ...td, fontWeight: 700 }}>{fmtBRL(tot.p1)}</td>
+                  <td style={{ ...td, fontWeight: 700 }}>{fmtBRL(tot.bruto)}</td><td style={td}>{fmtBRL(linhas.reduce((t, l) => t + l.adi.total, 0))}</td><td style={{ ...td, fontWeight: 700 }}>{fmtBRL(tot.p1)}</td>
                   <td style={td}>{fmtBRL(tot.inss)}</td><td style={td}>{fmtBRL(tot.irrf)}</td><td style={{ ...td, fontWeight: 700 }}>{fmtBRL(tot.p2)}</td>
                 </tr>
               )}

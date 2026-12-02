@@ -5,6 +5,7 @@ import { useOperationalPresentation } from "../../../components/arato-layout/pre
 import folhaStyles from "./FolhaPagamento.module.css";
 import { requisicaoAdiantamento, type RequisicaoAdiantamento } from "../../../lib/folha/adiantamento";
 import { descontoNoSalario } from "../../../lib/folha/gratificacoes";
+import { anoDaCompetencia13, competencia13 } from "../../../lib/folha/decimo-terceiro";
 import { planilhaFormatada } from "../../../lib/relatorios/xlsx-estilo";
 import { rotuloPagamentoFolha } from "../../../lib/folha/titulo-linha";
 import { hojeLocal } from "../../../lib/data-local";
@@ -118,7 +119,7 @@ interface Adiantamento {
   descricao?: string;
   lancamento_id?: string;
   status: "pendente" | "descontado" | "cancelado";
-  tipo?: "salario" | "gratificacao" | "devolucao";
+  tipo?: "salario" | "gratificacao" | "devolucao" | "decimo_terceiro";
   descontado_gratificacao_cp?: number;
   created_at?: string;
 }
@@ -193,6 +194,8 @@ function recalc(f: FolhaFunc): FolhaFunc {
 // ─── Helpers ─────────────────────────────────────────────────
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function nomeMes(comp: string) {
+  const ano13 = anoDaCompetencia13(comp);
+  if (ano13) return `13º/${ano13}`;
   const [ano, mes] = comp.split("-");
   const n = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
   return `${n[parseInt(mes)-1]}/${ano}`;
@@ -927,6 +930,9 @@ export default function FolhaPagamentoPage() {
       if (!fazendaId || !adiEdit.funcionario_id || !adiEdit.valor || !adiEdit.data) {
         setMsg("Preencha funcionário, data e valor."); return;
       }
+      if (adiEdit.tipo === "decimo_terceiro" && !anoDaCompetencia13(adiEdit.competencia_ref)) {
+        setMsg("Adiantamento do 13º: informe o ano do 13º."); return;
+      }
       if (adiEdit.tipo === "gratificacao") {
         if (!adiEdit.competencia_ref) { setMsg("Adiantamento de gratificação: informe a competência da gratificação."); return; }
         if (adiGratInfo.lancada <= 0) { setMsg("Não há gratificação lançada para este funcionário nessa competência. Lance antes em Cadastros, Funcionários, aba Premiações."); return; }
@@ -945,7 +951,7 @@ export default function FolhaPagamentoPage() {
       } else {
         const dados = { fazenda_id: fazendaId, funcionario_id: adiEdit.funcionario_id, data: adiEdit.data,
           valor: adiEdit.valor, competencia_ref: adiEdit.competencia_ref || null, descricao: adiEdit.descricao || null,
-          tipo: adiEdit.tipo === "gratificacao" ? "gratificacao" as const : "salario" as const, conta_bancaria: null };
+          tipo: adiEdit.tipo === "gratificacao" || adiEdit.tipo === "decimo_terceiro" ? adiEdit.tipo : "salario" as const, conta_bancaria: null };
         adiRequisicao.current = requisicaoAdiantamento(adiRequisicao.current, dados);
         const r = await apiFolha({ operacao: "salvar_adiantamento", ...dados, requisicao_id: adiRequisicao.current.id }) as {
           adiantamento: Adiantamento;
@@ -1477,14 +1483,14 @@ export default function FolhaPagamentoPage() {
                   <tbody>
                     {adiantamentos.filter(a => semAcento(a.funcionario_nome ?? "").includes(semAcento(buscaAdi.trim()))).map(a => (
                       <tr key={a.id}>
-                        <td style={{ ...S.td, fontWeight:600 }}>{a.funcionario_nome ?? "—"}{a.tipo === "gratificacao" && <div style={{ fontSize:10, fontWeight:600, color:"#7B4A00" }}>Gratificação</div>}{a.tipo === "devolucao" && <div style={{ fontSize:10, fontWeight:600, color:"#1A4870" }}>Desconto de devolução (reprocessamento)</div>}</td>
+                        <td style={{ ...S.td, fontWeight:600 }}>{a.funcionario_nome ?? "—"}{a.tipo === "gratificacao" && <div style={{ fontSize:10, fontWeight:600, color:"#7B4A00" }}>Gratificação</div>}{a.tipo === "devolucao" && <div style={{ fontSize:10, fontWeight:600, color:"#1A4870" }}>Desconto de devolução (reprocessamento)</div>}{a.tipo === "decimo_terceiro" && <div style={{ fontSize:10, fontWeight:600, color:"#166534" }}>13º salário</div>}</td>
                         <td style={S.td}>{dataFmt(a.data)}</td>
                         <td style={{ ...S.td, fontWeight:700, fontVariantNumeric:"tabular-nums" }}>{moeda(a.valor)}</td>
                         <td style={S.td}>{a.competencia_ref ? nomeMes(a.competencia_ref) : "—"}</td>
                         <td style={{ ...S.td, color:"#888" }}>{a.descricao || "—"}</td>
                         <td style={S.td}>
                           <span style={{ fontSize:11, fontWeight:700, color:ADI_COLOR[a.status], background:ADI_COLOR[a.status]+"18", borderRadius:4, padding:"2px 8px" }}>
-                            {a.status === "pendente" && Number(a.descontado_gratificacao_cp) >= a.valor ? "Abatido na gratificação (CP)" : ADI_LABEL[a.status]}
+                            {a.status === "pendente" && Number(a.descontado_gratificacao_cp) >= a.valor ? "Abatido na gratificação (CP)" : a.tipo === "decimo_terceiro" && a.status === "descontado" ? "Abatido no 13º" : ADI_LABEL[a.status]}
                           </span>
                         </td>
                         <td style={{ ...S.td, whiteSpace:"nowrap" }}>
@@ -1495,7 +1501,7 @@ export default function FolhaPagamentoPage() {
                           {a.status !== "cancelado" && a.tipo !== "devolucao" && (
                             <OperationalButton data-arato-button="secondary" onClick={()=>setAdiUso(a)} title="Pagar outra conta do Contas a Pagar com este adiantamento (ex.: compra para o funcionário)" style={{ background:"none", border:"none", color:"#C9921B", cursor:"pointer", fontSize:12, marginRight:8 }}>Usar como pagamento</OperationalButton>
                           )}
-                          {a.status === "descontado" && a.tipo !== "devolucao" && podeReprocessar && (
+                          {a.status === "descontado" && a.tipo !== "devolucao" && a.tipo !== "decimo_terceiro" && podeReprocessar && (
                             <OperationalButton data-arato-button="secondary" onClick={()=>abrirCorrecaoAdi(a)} style={{ background:"none", border:"none", color:"#1A4870", cursor:"pointer", fontSize:12 }}>Corrigir</OperationalButton>
                           )}
                         </td>
@@ -2231,9 +2237,19 @@ export default function FolhaPagamentoPage() {
                 </div>
               </div>
               <div>
+                {adiEdit.tipo === "decimo_terceiro" ? (<>
+                  <label data-arato-label="true" style={S.label}>Ano do 13º *</label>
+                  <input type="number" min={2000} max={2100} disabled={!!adiEdit.id} value={anoDaCompetencia13(adiEdit.competencia_ref) ?? ""} onChange={e=>{ const a = parseInt(e.target.value); setAdiEdit(p=>({...p,competencia_ref: a >= 2000 && a <= 2100 ? competencia13(a) : undefined})); }} style={{ ...S.inp, width:"100%" }} />
+                  <span style={{ fontSize:11, color:"#888" }}>Não é descontado no salário: abate a 1ª parcela do 13º desse ano (o que passar vai para a 2ª), em Folha → 13º Salário.</span>
+                  {adiEdit.funcionario_id && anoDaCompetencia13(adiEdit.competencia_ref) && (() => {
+                    const ja = adiantamentos.filter(a => a.tipo === "decimo_terceiro" && a.funcionario_id === adiEdit.funcionario_id && a.competencia_ref === adiEdit.competencia_ref && a.status !== "cancelado" && a.id !== adiEdit.id).reduce((t, a) => t + a.valor, 0);
+                    return ja > 0 ? <div style={{ marginTop:6, fontSize:11, color:"#0B2D50" }}>Já adiantado do 13º de {anoDaCompetencia13(adiEdit.competencia_ref)}: {moeda(ja)}</div> : null;
+                  })()}
+                </>) : (<>
                 <label data-arato-label="true" style={S.label}>{adiEdit.tipo === "gratificacao" ? "Competência da gratificação *" : "Descontar na competência"}</label>
                 <InputData type="month" value={adiEdit.competencia_ref??""} onChange={e=>setAdiEdit(p=>({...p,competencia_ref:e.target.value}))} style={{ ...S.inp, width:"100%" }} />
                 <span style={{ fontSize:11, color:"#888" }}>{adiEdit.tipo === "gratificacao" ? "Mês da gratificação; o valor é abatido do título separado no CP" : "Mês onde o valor será descontado do salário"}</span>
+                </>)}
                 {adiEdit.tipo === "gratificacao" && adiEdit.funcionario_id && adiEdit.competencia_ref && (
                   <div style={{ marginTop:6, fontSize:11, color: adiGratInfo.lancada > 0 ? "#0B2D50" : "#791F1F" }}>
                     {adiGratInfo.lancada > 0
@@ -2245,9 +2261,12 @@ export default function FolhaPagamentoPage() {
               </div>
               <div>
                 <label style={S.label}>Tipo de adiantamento</label>
-                <select aria-label="Tipo de adiantamento" value={adiEdit.tipo ?? "salario"} onChange={e=>setAdiEdit(p=>({...p,tipo:e.target.value as "salario"|"gratificacao"}))} style={{ ...S.inp, width:"100%" }}>
+                <select aria-label="Tipo de adiantamento" value={adiEdit.tipo ?? "salario"} disabled={!!adiEdit.id} onChange={e=>{ const t = e.target.value as "salario"|"gratificacao"|"decimo_terceiro";
+                  // Trocar de/para 13º troca a competência: AAAA-13 (ano) × AAAA-MM (mês)
+                  setAdiEdit(p=>({...p, tipo:t, competencia_ref: t === "decimo_terceiro" ? competencia13(Number(String(p.data || hojeLocal()).slice(0,4))) : anoDaCompetencia13(p.competencia_ref) ? compAtual() : p.competencia_ref })); }} style={{ ...S.inp, width:"100%" }}>
                   <option value="salario">Salário</option>
                   <option value="gratificacao">Gratificação (de uma competência lançada)</option>
+                  <option value="decimo_terceiro">13º salário (abate a 1ª parcela do ano)</option>
                 </select>
               </div>
               {!adiEdit.id && (
