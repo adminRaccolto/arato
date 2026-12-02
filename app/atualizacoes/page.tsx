@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.02-d",
+    data: "02/12/2026",
+    titulo: "Posição por Conta pelo valor pago",
+    modulos: ["Financeiro", "Relatórios"],
+    itens: [
+      { tipo: "correcao", texto: "Posição por Conta: entradas e saídas realizadas passam a somar o valor pago de cada lançamento baixado (com juros, multa e desconto), e não o valor do título." },
+      { tipo: "correcao", texto: "Baixa parcial: a parte já paga conta como realizada e só o restante fica no projetado. Lançamentos cancelados e compras no cartão de crédito não entram mais no projetado da conta." },
+      { tipo: "correcao", texto: "Regras automáticas de conciliação nunca usam linhas de SALDO do extrato importadas antes de 30/10/2026." },
+    ],
+  },
+  {
     versao: "2026.12.02-c",
     data: "02/12/2026",
     titulo: "Novo relatório Movimentos de Tesouraria, com conferência dos dois lados de cada transferência",
