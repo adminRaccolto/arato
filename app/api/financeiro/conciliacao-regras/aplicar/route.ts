@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminSb, resolverTenant, tabelaAusente } from "../../../../../lib/conciliacao-tenant";
 import { escolherRegra } from "../../../../../lib/conciliacao-match";
+import { ehLinhaSaldo } from "../../../../../lib/financeiro/conciliacao";
 
 type Regra = {
   id: string; conta_bancaria_id: string | null; texto: string; tipo: "debito" | "credito"; ativa: boolean;
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest) {
   const fitidsAplicados: string[] = [];
 
   for (const linha of linhas) {
+    // Linha de SALDO importada antes de 30/10/2026 ainda está na tabela: nunca vira lançamento por regra
+    if (ehLinhaSaldo(linha.descricao)) continue;
     const regra = escolherRegra(linha, regras, conta.id);
     if (!regra) continue;
 

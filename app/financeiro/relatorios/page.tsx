@@ -13,6 +13,7 @@ import InputData from "../../../components/InputData";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import React, { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import { fluxoSemTransferencias } from "../../../lib/financeiro/fluxo-transferencias";
+import { posicaoDaConta } from "../../../lib/financeiro/posicao-conta";
 import { movimentoEntreContas } from "../../../lib/financeiro/visibilidade-cp";
 import { useSearchParams } from "next/navigation";
 import TopNav from "../../../components/TopNav";
@@ -3244,11 +3245,9 @@ function FinanceiroRelatoriosInner() {
                 const contasAtivas = contas.filter(c => c.ativa);
 
                 const posicoes = contasAtivas.map(c => {
-                  const lans = lancamentos.filter(l => l.conta_bancaria === c.id && l.moeda !== "barter");
-                  const entradasReal = lans.filter(l => l.tipo === "receber" && l.status === "baixado").reduce((s, l) => s + paraBRLRel(l, cotacaoUSD), 0);
-                  const saidasReal   = lans.filter(l => l.tipo === "pagar"   && l.status === "baixado").reduce((s, l) => s + paraBRLRel(l, cotacaoUSD), 0);
-                  const entradasProj = lans.filter(l => l.tipo === "receber" && l.status !== "baixado").reduce((s, l) => s + paraBRLRel(l, cotacaoUSD), 0);
-                  const saidasProj   = lans.filter(l => l.tipo === "pagar"   && l.status !== "baixado").reduce((s, l) => s + paraBRLRel(l, cotacaoUSD), 0);
+                  // O que passou pela conta: baixado em reais = valor pago (juros/multa/desconto); baixa parcial já é
+                  // realizada e o resto fica projetado; cancelado e cartão fora (02/12/2026 — antes somava o valor do título)
+                  const { entradasReal, saidasReal, entradasProj, saidasProj } = posicaoDaConta(lancamentos.filter(l => l.conta_bancaria === c.id), cotacaoUSD);
                   const saldoAtual   = (c.saldo_inicial ?? 0) + entradasReal - saidasReal;
                   const saldoProj    = saldoAtual + entradasProj - saidasProj;
                   return { conta: c, entradasReal, saidasReal, entradasProj, saidasProj, saldoAtual, saldoProj };
@@ -3335,8 +3334,8 @@ function FinanceiroRelatoriosInner() {
                       </OperationalGrid>
                     </div>
                     <div style={{ marginTop: 10, fontSize: 10, color: "var(--text-3)" }}>
-                      Saldo Atual = Saldo Inicial + Entradas Realizadas − Saídas Realizadas (lançamentos baixados).
-                      Saldo Projetado inclui também lançamentos em aberto/vencidos.
+                      Saldo Atual = Saldo Inicial + Entradas Realizadas − Saídas Realizadas: valor pago nos lançamentos baixados (com juros, multa e desconto) e a parte já paga das baixas parciais.
+                      Saldo Projetado inclui também o que falta dos lançamentos em aberto/vencidos. Cancelados e compras no cartão não entram.
                     </div>
                   </div>
                 );
