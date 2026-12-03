@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-f",
+    data: "03/12/2026",
+    titulo: "Aplicação do pacote contratado",
+    modulos: ["Comercial"],
+    itens: [
+      { tipo: "melhoria", texto: "Na Gestão Arato, a equipe da AGB pode abrir o vínculo de um contrato assinado e aplicar à conta o pacote e os adicionais contratados." },
+    ],
+    onde: "Gestão Arato → Contratos → Revisar vínculo",
+  },
+  {
     versao: "2026.12.03-e",
     data: "03/12/2026",
     titulo: "Cotação do dólar no pagamento do borderô",

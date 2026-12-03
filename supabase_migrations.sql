@@ -23914,3 +23914,64 @@ CREATE INDEX IF NOT EXISTS contas_teste_pendente_crm_mentorasys
   WHERE origem = 'site_teste' AND crm_mentorasys_enviado_em IS NULL AND email_contato IS NOT NULL;
 
 NOTIFY pgrst, 'reload schema';
+
+-- Seção 470 — Aplicação atômica do pacote e adicionais contratados (03/12/2026)
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.gestao_aplicar_pacote_contratado(
+    p_conta uuid,
+    p_pacote text,
+    p_adicionais text[]
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_pacote_anterior text;
+    v_adicionais_habilitados text[];
+BEGIN
+    IF p_pacote IS NULL OR p_pacote NOT IN ('essencial', 'gestao', 'performance') THEN
+        RAISE EXCEPTION 'Pacote inválido.';
+    END IF;
+
+    SELECT pacote INTO v_pacote_anterior
+    FROM public.contas
+    WHERE id = p_conta
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('encontrada', false);
+    END IF;
+
+    UPDATE public.contas
+    SET pacote = p_pacote
+    WHERE id = p_conta AND pacote IS DISTINCT FROM p_pacote;
+
+    WITH alterados AS (
+        INSERT INTO public.conta_modulos AS destino (conta_id, modulo, habilitado, motivo)
+        SELECT p_conta, adicional, true, 'Contrato (Gestão Arato)'
+        FROM (SELECT DISTINCT unnest(p_adicionais) AS adicional) AS modulos
+        ON CONFLICT (conta_id, modulo) DO UPDATE
+        SET habilitado = true, motivo = EXCLUDED.motivo
+        WHERE destino.habilitado IS DISTINCT FROM true
+        RETURNING modulo
+    )
+    SELECT COALESCE(array_agg(modulo ORDER BY modulo), ARRAY[]::text[])
+    INTO v_adicionais_habilitados
+    FROM alterados;
+
+    RETURN jsonb_build_object(
+        'encontrada', true,
+        'alterado', v_pacote_anterior IS DISTINCT FROM p_pacote OR cardinality(v_adicionais_habilitados) > 0,
+        'pacote_anterior', v_pacote_anterior,
+        'adicionais_habilitados', v_adicionais_habilitados
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.gestao_aplicar_pacote_contratado(uuid,text,text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_aplicar_pacote_contratado(uuid,text,text[]) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
