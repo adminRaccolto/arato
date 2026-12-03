@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-c",
+    data: "03/12/2026",
+    titulo: "Carteira comercial da Gestão Arato",
+    modulos: ["Comercial"],
+    itens: [
+      { tipo: "melhoria", texto: "A Gestão Arato pode consultar a carteira de clientes com situação, pacote, vencimento, mensalidade e adicionais. Abra Clientes no ambiente da AGB para acompanhar as contas do Arato." },
+    ],
+    onde: "Gestão Arato → Clientes",
+  },
+  {
     versao: "2026.12.03-b",
     data: "03/12/2026",
     titulo: "Oportunidades no CRM da Gestão Arato",
