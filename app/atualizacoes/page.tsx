@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-e",
+    data: "03/12/2026",
+    titulo: "Cotação do dólar no pagamento do borderô",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "correcao", texto: "O borderô com título em dólar (ex.: parcela de contrato financeiro) não podia ser pago: a confirmação acusava falta de cotação e a janela não tinha onde informá-la. Agora a janela mostra a cotação do dólar, já preenchida com a PTAX do dia do pagamento, e os botões PTAX e Spot agora. Os saldos em reais e o valor a pagar são recalculados por ela." },
+    ],
+    onde: "Financeiro → Contas a Pagar → Borderôs → Confirmar Pagamento",
+  },
+  {
     versao: "2026.12.03-d",
     data: "03/12/2026",
     titulo: "Adiantamento disponível na baixa do Contas a Pagar",

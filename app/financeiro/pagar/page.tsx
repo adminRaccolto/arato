@@ -60,6 +60,7 @@ import MultiSelectDropdown from "../../../components/MultiSelectDropdown";
 import { ResizeHandle } from "../../../hooks/useColumnResize";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import { useState, useEffect, useCallback, useRef, Fragment, cloneElement, isValidElement, type CSSProperties, type ReactNode } from "react";
+import { ptaxDoDiaQualquerLado } from "../../../lib/financeiro/ptax";
 import { fazendaDaEmpresa } from "../../../lib/fazenda-de";
 import { useAuth } from "../../../components/AuthProvider";
 import { supabase } from "../../../lib/supabase";
@@ -352,8 +353,12 @@ export default function ContasAPagarPage() {
   // ou a PTAX corrente se faltar) e o valor real em dólar logo abaixo.
   const [cotacoes, setCotacoes] = useState<Map<string, number>>(new Map());
   const [ptax, setPtax] = useState<number | null>(null);
+  const [spotUsd, setSpotUsd] = useState<number | null>(null);
   useEffect(() => {
-    fetch("/api/precos").then(r => r.json()).then(d => { const v = d.usdPtax ?? d.usdBrl; if (typeof v === "number" && v > 1) setPtax(v); }).catch(() => {});
+    fetch("/api/precos").then(r => r.json()).then(d => {
+      const v = d.usdPtax ?? d.usdBrl; if (typeof v === "number" && v > 1) setPtax(v);
+      if (typeof d.usdBrl === "number" && d.usdBrl > 1) setSpotUsd(d.usdBrl);
+    }).catch(() => {});
   }, []);
   const cotDe = (l: { id: string }) => cotacaoEfetiva(cotacoes.get(l.id), ptax);
   const emReais = (l: { id: string; moeda: string | null }, v: number | null | undefined) => valorEmReais(v, l.moeda, cotDe(l));
@@ -1767,12 +1772,46 @@ export default function ContasAPagarPage() {
   const [confirmMulta, setConfirmMulta] = useState("0,00");
   const [confirmDesconto, setConfirmDesconto] = useState("0,00");
   const [confirmRequisicao, setConfirmRequisicao] = useState("");
+  // Título em dólar no borderô: cotação do pagamento (gravada nos títulos ao confirmar; o total em reais é refeito por ela)
+  const [confirmCotacao, setConfirmCotacao] = useState("");
+  // Sugestão automática: PTAX do dia do pagamento (a mesma do painel de preços); o usuário só troca se o banco cobrou outra taxa
+  const [ptaxPagamento, setPtaxPagamento] = useState<number | null>(null);
+  const [confirmCotacaoManual, setConfirmCotacaoManual] = useState(false);
+  const confirmTemUSD = confirmItens.some(t => ehUSD(t.moeda));
+  const cotConfirm = numBR(confirmCotacao);
+  const saldoItemConfirm = (l: RelLancamento) => {
+    if (!confirmTemUSD || !ehUSD(l.moeda) || !(cotConfirm > 0) || Number(l.valor_pago ?? 0) > 0) return saldoLote(l);
+    return Math.max(0, arredondarMoeda(arredondarMoeda((l.valor ?? 0) * cotConfirm) - ((l.valor_pago ?? 0) - (l.valor_juros ?? 0) - (l.valor_multa ?? 0) + (l.valor_desconto ?? 0))));
+  };
+  const saldoConfirm = !modalConfirmarBordero ? 0
+    : confirmTemUSD && resumoBordero(modalConfirmarBordero).liquidado === 0 ? arredondarMoeda(confirmItens.reduce((s, l) => s + saldoItemConfirm(l), 0))
+    : resumoBordero(modalConfirmarBordero).saldo;
+  function mudarCotacaoConfirm(v: string) {
+    setConfirmCotacao(v);
+    const cot = numBR(v);
+    if (cot > 0 && modalConfirmarBordero && resumoBordero(modalConfirmarBordero).liquidado === 0)
+      setConfirmValorPago(arredondarMoeda(confirmItens.reduce((s, l) => s + (ehUSD(l.moeda) && !(Number(l.valor_pago ?? 0) > 0)
+        ? Math.max(0, arredondarMoeda((l.valor ?? 0) * cot) - ((l.valor_pago ?? 0) - (l.valor_juros ?? 0) - (l.valor_multa ?? 0) + (l.valor_desconto ?? 0)))
+        : saldoLote(l)), 0)));
+  }
+  const borderoConfirmId = modalConfirmarBordero?.id;
+  useEffect(() => {
+    if (!borderoConfirmId || !confirmTemUSD || !confirmData) return;
+    let vivo = true;
+    ptaxDoDiaQualquerLado(confirmData).then(v => {
+      if (!vivo) return;
+      setPtaxPagamento(v);
+      if (v && !confirmCotacaoManual) mudarCotacaoConfirm(v.toFixed(4).replace(".", ","));
+    });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [borderoConfirmId, confirmTemUSD, confirmData]);
   const borderoDivide = !!modalConfirmarBordero && confirmValorPago > 0 && resumoBordero(modalConfirmarBordero).liquidado === 0
-    && arredondarMoeda(confirmValorPago) < resumoBordero(modalConfirmarBordero).saldo
+    && arredondarMoeda(confirmValorPago) < saldoConfirm
     && confirmItens.length > 0 && confirmItens.every(t => (t.moeda ?? "BRL") === "BRL" && !(Number(t.valor_pago ?? 0) > 0));
   const totalConfirm = Math.max(0, confirmValorPago + (borderoDivide ? 0 : numBR(confirmJuros) + numBR(confirmMulta)) - numBR(confirmDesconto));
 
-  const saldosConfirmacao = confirmItens.map(saldoLote);
+  const saldosConfirmacao = confirmItens.map(saldoItemConfirm);
   const principalConfirmacao = confirmValorPago > 0 && confirmValorPago <= saldosConfirmacao.reduce((s,v)=>s+v,0) && saldosConfirmacao.some(v=>v>0)
     ? ratearMoeda(confirmValorPago,saldosConfirmacao) : [];
 
@@ -1786,9 +1825,18 @@ export default function ContasAPagarPage() {
     setConfirmValorPago(resumoBordero(b).saldo);
     setConfirmJuros("0,00"); setConfirmMulta("0,00"); setConfirmDesconto("0,00");
     setConfirmItens([]);
+    setConfirmCotacao(""); setConfirmCotacaoManual(false); setPtaxPagamento(null);
     try {
       const itens = await carregarItensBordero(b.id);
       setConfirmItens(itens);
+      const usd = itens.find(t => ehUSD(t.moeda) && !(Number(t.valor_pago ?? 0) > 0));
+      if (usd && resumoBordero(b).liquidado === 0) {
+        const cot = cotDe(usd) ?? 0;
+        setConfirmCotacao(cot > 0 ? cot.toFixed(4).replace(".", ",") : "");
+        if (cot > 0) setConfirmValorPago(arredondarMoeda(itens.reduce((s, l) => s + (ehUSD(l.moeda) && !(Number(l.valor_pago ?? 0) > 0)
+          ? Math.max(0, arredondarMoeda((l.valor ?? 0) * cot) - ((l.valor_pago ?? 0) - (l.valor_juros ?? 0) - (l.valor_multa ?? 0) + (l.valor_desconto ?? 0)))
+          : saldoLote(l)), 0)));
+      }
       const empresaIds = Array.from(new Set(itens.filter(i => i.origem_tabela === "empresa_lancamentos" && i.empresa_id).map(i => i.empresa_id as string)));
       // Conta-wide, mesmo motivo do lote acima — um borderô pode agregar títulos de mais de uma fazenda.
       const [contasProd, ...contasEmp] = await Promise.all([
@@ -1801,10 +1849,13 @@ export default function ContasAPagarPage() {
 
   async function confirmarBorderoAction() {
     if (!modalConfirmarBordero || !confirmData || !confirmConta) { setErroBordero("Informe data e conta bancária."); return; }
+    const usarCotacao = confirmTemUSD && resumoBordero(modalConfirmarBordero).liquidado === 0;
+    if (usarCotacao && !(cotConfirm > 0)) { setErroBordero("Informe a cotação do dólar do pagamento."); return; }
     setSalvandoBordero(true); setErroBordero("");
     try {
       await confirmarPagamentoBordero(modalConfirmarBordero.id, confirmData, confirmConta, {
-        novo_vencimento_saldo: arredondarMoeda(confirmValorPago) < resumoBordero(modalConfirmarBordero).saldo ? confirmVencimentoSaldo || undefined : undefined,
+        novo_vencimento_saldo: arredondarMoeda(confirmValorPago) < saldoConfirm ? confirmVencimentoSaldo || undefined : undefined,
+        cotacao_usd: usarCotacao ? cotConfirm : undefined,
         requisicao_id: confirmRequisicao, principal_anterior: resumoBordero(modalConfirmarBordero).liquidado, valor_pago: confirmValorPago, valor_juros: borderoDivide ? 0 : numBR(confirmJuros), valor_multa: borderoDivide ? 0 : numBR(confirmMulta), valor_desconto: numBR(confirmDesconto),
       });
       setModalConfirmarBordero(null);
@@ -2865,7 +2916,8 @@ export default function ContasAPagarPage() {
               <OperationalButton data-arato-button="icon" onClick={() => setModalConfirmarBordero(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#888" }}>×</OperationalButton>
             </div>
             <div data-arato-dialog-body="true" style={{ fontSize: 12, color: "#555", marginBottom: 14 }}>
-              {modalConfirmarBordero.descricao}{modalConfirmarBordero.numero_titulo ? ` · Nº ${modalConfirmarBordero.numero_titulo}` : ""} · Total das NFs: <strong>{fmtBRL(modalConfirmarBordero.valor_total)}</strong> · Saldo em aberto: <strong>{fmtBRL(resumoBordero(modalConfirmarBordero).saldo)}</strong>
+              {modalConfirmarBordero.descricao}{modalConfirmarBordero.numero_titulo ? ` · Nº ${modalConfirmarBordero.numero_titulo}` : ""} · Total das NFs: <strong>{fmtBRL(modalConfirmarBordero.valor_total)}</strong> · Saldo em aberto: <strong>{fmtBRL(saldoConfirm)}</strong>
+              {confirmTemUSD && resumoBordero(modalConfirmarBordero).liquidado === 0 && <span> (títulos em dólar: saldo pela cotação abaixo)</span>}
             </div>
             <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div data-arato-dialog-body="true">
@@ -2879,13 +2931,26 @@ export default function ContasAPagarPage() {
                   {confirmContasOpcoes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
                 </SelectField>
               </div>
+              {confirmTemUSD && resumoBordero(modalConfirmarBordero).liquidado === 0 && (
+                <div data-arato-dialog-body="true">
+                  <label data-arato-label="true" style={lbl}>Cotação do dólar no pagamento *</label>
+                  <input value={confirmCotacao} onChange={e => { setConfirmCotacaoManual(true); mudarCotacaoConfirm(e.target.value); }} placeholder="0,0000" style={{ ...inp, width: "100%", boxSizing: "border-box" }} />
+                  <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                    {ptaxPagamento && <button type="button" onClick={() => { setConfirmCotacaoManual(false); mudarCotacaoConfirm(ptaxPagamento.toFixed(4).replace(".", ",")); }}
+                      style={{ padding: "2px 8px", borderRadius: 6, border: "0.5px solid #1A4870", background: "#D5E8F5", color: "#0B2D50", fontSize: 10, cursor: "pointer" }}>PTAX {fmtData(confirmData)}: {ptaxPagamento.toFixed(4).replace(".", ",")}</button>}
+                    {spotUsd && <button type="button" onClick={() => { setConfirmCotacaoManual(true); mudarCotacaoConfirm(spotUsd.toFixed(4).replace(".", ",")); }}
+                      style={{ padding: "2px 8px", borderRadius: 6, border: "0.5px solid #DDE2EE", background: "#fff", color: "#555", fontSize: 10, cursor: "pointer" }}>Spot agora: {spotUsd.toFixed(4).replace(".", ",")}</button>}
+                  </div>
+                  <div style={{ fontSize: 10, color: "#666", marginTop: 3 }}>Preenchida com a PTAX do dia do pagamento. Se o banco cobrou outra taxa, digite-a: os saldos em reais e o valor a pagar são recalculados.</div>
+                </div>
+              )}
             </div>
 
             <div data-arato-dialog-body="true" style={{ fontSize: 11, color: "#555", fontWeight: 600, margin: "16px 0 6px" }}>Valor, juros, multa e desconto do título</div>
             <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
               <div data-arato-dialog-body="true">
                 <label data-arato-label="true" style={lbl}>Valor a pagar *</label>
-                <InputMonetario value={confirmValorPago} onChange={setConfirmValorPago} style={{ ...inp, width: "100%", boxSizing: "border-box", fontWeight: 700, color: confirmValorPago < resumoBordero(modalConfirmarBordero).saldo ? "#C9921B" : "#1a1a1a" }} />
+                <InputMonetario value={confirmValorPago} onChange={setConfirmValorPago} style={{ ...inp, width: "100%", boxSizing: "border-box", fontWeight: 700, color: confirmValorPago < saldoConfirm ? "#C9921B" : "#1a1a1a" }} />
               </div>
               <div data-arato-dialog-body="true">
                 <label data-arato-label="true" style={lbl}>Juros</label>
@@ -2905,12 +2970,12 @@ export default function ContasAPagarPage() {
               <strong style={{ color: "#E24B4A", whiteSpace: "nowrap", marginLeft: 12 }}>Total: {fmtBRL(totalConfirm)}</strong>
             </div>
 
-            {confirmValorPago > 0 && arredondarMoeda(confirmValorPago) < resumoBordero(modalConfirmarBordero).saldo && (
+            {confirmValorPago > 0 && arredondarMoeda(confirmValorPago) < saldoConfirm && (
               <div data-arato-panel="true" style={{ marginTop: 14, padding: 12, background: "#FBF3E0", borderRadius: 8 }}>
                 <label data-arato-label="true" style={lbl} htmlFor="bordero-vencimento-saldo">Novo vencimento do saldo (opcional)</label>
                 <InputData id="bordero-vencimento-saldo" type="date" value={confirmVencimentoSaldo} onChange={e => setConfirmVencimentoSaldo(e.target.value)} style={{ ...inp, width: "100%", boxSizing: "border-box" }} />
                 <div style={{ fontSize: 11, color: "#7A5200", marginTop: 6 }}>
-                  Saldo após este pagamento: <strong>{fmtBRL(arredondarMoeda(resumoBordero(modalConfirmarBordero).saldo - confirmValorPago))}</strong>.
+                  Saldo após este pagamento: <strong>{fmtBRL(arredondarMoeda(saldoConfirm - confirmValorPago))}</strong>.
 
                   {" "}Se deixar a data em branco, o saldo mantém o vencimento atual
                   {modalConfirmarBordero.data_vencimento ? ` (${fmtData(modalConfirmarBordero.data_vencimento)})` : ""}.
@@ -2932,7 +2997,7 @@ export default function ContasAPagarPage() {
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.descricao ?? undefined}>{l.descricao}</span>
                       <span>{l.nfe_numero ?? "—"}</span>
                       <span>{fmtData(l.data_vencimento)}</span>
-                      <span style={{ textAlign: "right", fontWeight: 600, color: "#555" }}>{fmtBRL(saldoLote(l))}</span>
+                      <span style={{ textAlign: "right", fontWeight: 600, color: "#555" }} title={ehUSD(l.moeda) ? `US$ ${(l.valor ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : undefined}>{fmtBRL(saldoItemConfirm(l))}</span>
                       <span style={{textAlign:"right",fontWeight:700}}>{principalConfirmacao[idx] !== undefined ? fmtBRL(principalConfirmacao[idx]) : "—"}</span>
                     </div>
                   ))}
