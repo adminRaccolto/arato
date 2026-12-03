@@ -242,7 +242,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       if (user) initUserIdRef.current = user.id;
       if (!user) {
         const path = typeof window !== "undefined" ? window.location.pathname : "";
-        const isPublic = ["/login", "/planos", "/auth/", "/api/"].some(p => path.startsWith(p));
+        const isPublic = ["/login", "/planos", "/auth/", "/api/"].some(p => path.startsWith(p)) || path === "/cadastro" || path.startsWith("/cadastro/");
         if (!isPublic && path) router.push("/login?next=" + encodeURIComponent(path));
         return;
       }
@@ -498,7 +498,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         setUserRole(null);
         setNomeFazendaSelecionada(null);
         const path = typeof window !== "undefined" ? window.location.pathname : "";
-        const isPublic = ["/login", "/planos", "/auth/", "/api/"].some(p => path.startsWith(p));
+        const isPublic = ["/login", "/planos", "/auth/", "/api/"].some(p => path.startsWith(p)) || path === "/cadastro" || path.startsWith("/cadastro/");
         router.push(isPublic || !path ? "/login" : "/login?next=" + encodeURIComponent(path));
       }
       if (event === "SIGNED_IN") {
