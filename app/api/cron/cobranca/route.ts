@@ -55,6 +55,15 @@ export async function GET(req: NextRequest) {
     .lt("data_vencimento", hoje());
   if (testeDiretoErro) log.push(`[teste direto] ${testeDiretoErro.message}`);
 
+  const geridasPorContrato = new Set<string>();
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase.from("contas").select("id")
+      .not("gestao_contrato_atual_id", "is", null).order("id").range(inicio, inicio + 999);
+    if (error) return NextResponse.json({ ok: false, erro: "Não foi possível conferir as contas geridas por contrato." }, { status: 503 });
+    for (const conta of data) geridasPorContrato.add(conta.id);
+    if (data.length < 1000) break;
+  }
+
   // ─── 1. Trials expirados → inadimplente ─────────────────────────────────
   const { data: trialsExpirados } = await supabase
     .from("assinaturas")
@@ -63,6 +72,7 @@ export async function GET(req: NextRequest) {
     .lt("trial_fim", hoje());
 
   for (const ass of trialsExpirados ?? []) {
+    if (geridasPorContrato.has(ass.conta_id)) continue;
     if (idsProBono.has(ass.conta_id)) { log.push(`[trial-exp] ${ass.conta_id} → pro bono, ignorado`); continue; }
     // Verifica se já tem pagamento pendente para este período
     const { data: pagExistente } = await supabase
@@ -76,7 +86,7 @@ export async function GET(req: NextRequest) {
     if (!pagExistente) {
       // Marca assinatura como inadimplente
       await supabase.from("assinaturas").update({ status: "inadimplente" }).eq("id", ass.id);
-      await supabase.from("contas").update({ status: "inadimplente" }).eq("id", ass.conta_id);
+      await supabase.from("contas").update({ status: "inadimplente" }).eq("id", ass.conta_id).is("gestao_contrato_atual_id", null);
 
       // Gera cobrança no Asaas se tiver customer
       if (ass.asaas_customer_id && process.env.ASAAS_API_KEY) {
@@ -128,9 +138,10 @@ export async function GET(req: NextRequest) {
     .lt("data_vencimento", addDias(-3));
 
   for (const p of pagsVencidos ?? []) {
+    if (geridasPorContrato.has(p.conta_id)) continue;
     if (idsProBono.has(p.conta_id)) { log.push(`[vencido] ${p.conta_id} → pro bono, ignorado`); continue; }
     await supabase.from("pagamentos").update({ status: "vencido" }).eq("id", p.id);
-    await supabase.from("contas").update({ status: "inadimplente" }).eq("id", p.conta_id);
+    await supabase.from("contas").update({ status: "inadimplente" }).eq("id", p.conta_id).is("gestao_contrato_atual_id", null);
     if (p.assinatura_id) {
       await supabase.from("assinaturas").update({ status: "inadimplente" }).eq("id", p.assinatura_id);
     }
@@ -146,6 +157,7 @@ export async function GET(req: NextRequest) {
     .eq("data_proximo_pagamento", emTresDias);
 
   for (const ass of assParaCobrar ?? []) {
+    if (geridasPorContrato.has(ass.conta_id)) continue;
     if (idsProBono.has(ass.conta_id)) { log.push(`[D-3] ${ass.conta_id} → pro bono, ignorado`); continue; }
     // Verifica se já existe cobrança para este período
     const { data: existe } = await supabase
@@ -203,7 +215,7 @@ export async function GET(req: NextRequest) {
 
     for (const p of (pagHoje ?? []) as (typeof pagHoje extends (infer T)[] | null ? T : never)[]) {
       const c = p as unknown as { conta_id: string; valor: number; asaas_invoice_url: string | null; asaas_pix_qrcode: string | null; contas: { nome: string; email_contato: string } | null };
-      if (!c.contas?.email_contato) continue;
+      if (geridasPorContrato.has(c.conta_id) || !c.contas?.email_contato) continue;
       try {
         await fetch("https://api.resend.com/emails", {
           method: "POST",

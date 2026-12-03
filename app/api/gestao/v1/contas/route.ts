@@ -70,6 +70,18 @@ export async function POST(req: Request) {
   if (!v.ok) return NextResponse.json({ ok: false, erro: v.erro }, { status: 400 });
   const { dados, conta } = v;
   const sb = adminGestao();
+  const referencia = (body as { provisionamento_id?: unknown })?.provisionamento_id;
+  if (referencia !== undefined && (typeof referencia !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(referencia))) {
+    return NextResponse.json({ ok: false, erro: "Referência de cadastro inválida." }, { status: 422 });
+  }
+  if (typeof referencia === "string") {
+    const { data, error } = await sb.from("contas").select("id,gestao_provisionamento_pronto_em")
+      .eq("gestao_provisionamento_id", referencia).maybeSingle();
+    if (error) return NextResponse.json({ ok: false, erro: "O cadastro não pôde ser conferido." }, { status: 503 });
+    if (data) return data.gestao_provisionamento_pronto_em
+      ? NextResponse.json({ ok: true, conta_id: data.id })
+      : NextResponse.json({ ok: false, erro: "Já existe um cadastro em andamento para este contrato." }, { status: 409 });
+  }
   // Senha provisória forte; o cliente é obrigado a trocar no primeiro acesso (must_change_password).
   const senha = randomBytes(9).toString("base64").replace(/[+/=]/g, "x") + "#7";
   let criado;
@@ -99,6 +111,12 @@ export async function POST(req: Request) {
       { onConflict: "conta_id,modulo" },
     );
     if (error) avisos.push("Add-ons não ligados: " + error.message);
+  }
+  if (typeof referencia === "string") {
+    if (avisos.length) return NextResponse.json({ ok: false, erro: "Cadastro iniciado e pendente de conferência." }, { status: 409 });
+    const { error } = await sb.from("contas").update({ gestao_provisionamento_pronto_em: new Date().toISOString() })
+      .eq("id", criado.conta_id).eq("gestao_provisionamento_id", referencia);
+    if (error) return NextResponse.json({ ok: false, erro: "A conclusão do cadastro não foi confirmada." }, { status: 503 });
   }
   await logGestao(sb, criado.conta_id, "insert", `Cliente criado pela Gestão Arato (pacote ${conta.pacote})`, null, { ...extras, add_ons: dados.add_ons ?? [] });
   return NextResponse.json({

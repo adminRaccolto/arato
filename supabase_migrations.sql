@@ -23975,3 +23975,106 @@ GRANT EXECUTE ON FUNCTION public.gestao_aplicar_pacote_contratado(uuid,text,text
 COMMIT;
 
 NOTIFY pgrst, 'reload schema';
+
+-- Seção 471 — Identidade do provisionamento e acesso gerido por contrato (03/12/2026)
+BEGIN;
+
+ALTER TABLE public.contas
+  ADD COLUMN IF NOT EXISTS gestao_provisionamento_id uuid,
+  ADD COLUMN IF NOT EXISTS gestao_provisionamento_pronto_em timestamptz,
+  ADD COLUMN IF NOT EXISTS gestao_contrato_atual_id uuid;
+
+CREATE UNIQUE INDEX IF NOT EXISTS contas_gestao_provisionamento_id_key
+  ON public.contas (gestao_provisionamento_id) WHERE gestao_provisionamento_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.gestao_acesso_contrato(
+    p_conta uuid, p_contrato uuid, p_acao text, p_pacote text, p_adicionais text[], p_pro_bono boolean
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_contrato uuid;
+    v_status text;
+BEGIN
+    SELECT gestao_contrato_atual_id, status INTO v_contrato, v_status
+    FROM public.contas WHERE id = p_conta FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('estado', 'nao_encontrada'); END IF;
+
+    IF p_acao = 'ATIVAR' THEN
+        PERFORM public.gestao_aplicar_pacote_contratado(p_conta, p_pacote, p_adicionais);
+        v_status := CASE WHEN p_pro_bono THEN 'pro_bono' ELSE 'ativo' END;
+        UPDATE public.contas
+        SET status = v_status, pro_bono = p_pro_bono, gestao_contrato_atual_id = p_contrato, data_vencimento = NULL
+        WHERE id = p_conta;
+    ELSIF p_acao IN ('BLOQUEAR', 'REATIVAR') THEN
+        IF v_contrato IS DISTINCT FROM p_contrato THEN RETURN jsonb_build_object('estado', 'contrato_diferente'); END IF;
+        IF p_acao = 'BLOQUEAR' AND v_status = 'ativo' THEN
+            v_status := 'inadimplente';
+            UPDATE public.contas SET status = v_status WHERE id = p_conta;
+        ELSIF p_acao = 'REATIVAR' AND v_status = 'inadimplente' THEN
+            v_status := 'ativo';
+            UPDATE public.contas SET status = v_status WHERE id = p_conta;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'Ação inválida.';
+    END IF;
+    RETURN jsonb_build_object('estado', 'ok', 'status', v_status);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.gestao_acesso_contrato(uuid,uuid,text,text,text[],boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_acesso_contrato(uuid,uuid,text,text,text[],boolean) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+-- Seção 472 — Eventos de pagamentos legados preservam o acesso gerido por contrato (03/12/2026)
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.asaas_processar_evento(p_evento jsonb,p_status text,p_data date DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE p pagamentos%ROWTYPE;v_id text;v_antes asaas_eventos_processados%ROWTYPE;v_ret jsonb;v_event text:=p_evento->>'event';
+BEGIN
+ IF nullif(p_evento->>'payment_id','') IS NULL OR nullif(v_event,'') IS NULL OR p_status NOT IN ('pago','pendente','vencido','cancelado') THEN RAISE EXCEPTION 'Evento de pagamento inválido.'; END IF;
+ v_id:=coalesce(nullif(p_evento->>'id',''),md5(p_evento::text));
+ PERFORM pg_advisory_xact_lock(hashtextextended('asaas:'||v_id,0));
+ SELECT * INTO v_antes FROM asaas_eventos_processados WHERE id=v_id;
+ IF FOUND THEN
+  IF v_antes.dados<>p_evento THEN RAISE EXCEPTION 'Evento já recebido com outros dados.'; END IF;
+  RETURN v_antes.retorno||jsonb_build_object('repetido',true);
+ END IF;
+ SELECT * INTO p FROM pagamentos WHERE asaas_payment_id=p_evento->>'payment_id' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Pagamento ainda não registrado no Arato. Repetir o evento após o cadastro.'; END IF;
+ IF v_event='PAYMENT_OVERDUE' AND p.status='pago' THEN
+  v_ret:=jsonb_build_object('ok',true,'ignorado',true,'motivo','Evento de atraso posterior à confirmação local do pagamento.');
+ ELSE
+  UPDATE pagamentos SET status=p_status,data_pagamento=CASE WHEN p_status='pago' THEN coalesce(p_data,(now() AT TIME ZONE 'America/Cuiaba')::date) END WHERE id=p.id;
+  IF p_status='pago' THEN
+   UPDATE contas SET status='ativo' WHERE id=p.conta_id AND gestao_contrato_atual_id IS NULL;
+   IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM contas WHERE id=p.conta_id) THEN RAISE EXCEPTION 'Conta do pagamento não encontrada.'; END IF;
+   IF p.assinatura_id IS NOT NULL THEN UPDATE assinaturas SET status='ativa',updated_at=now() WHERE id=p.assinatura_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Assinatura do pagamento não encontrada.'; END IF;
+   END IF;
+  ELSIF p_status='vencido' THEN
+   UPDATE contas SET status='inadimplente' WHERE id=p.conta_id AND gestao_contrato_atual_id IS NULL;
+   IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM contas WHERE id=p.conta_id) THEN RAISE EXCEPTION 'Conta do pagamento não encontrada.'; END IF;
+   IF p.assinatura_id IS NOT NULL THEN UPDATE assinaturas SET status='inadimplente',updated_at=now() WHERE id=p.assinatura_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Assinatura do pagamento não encontrada.'; END IF;
+   END IF;
+  ELSIF p_status='cancelado' AND p.assinatura_id IS NOT NULL THEN
+   UPDATE assinaturas SET status='cancelada',updated_at=now() WHERE id=p.assinatura_id;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Assinatura do pagamento não encontrada.'; END IF;
+  END IF;
+  v_ret:=jsonb_build_object('ok',true,'event',v_event,'status',p_status);
+ END IF;
+ INSERT INTO asaas_eventos_processados VALUES(v_id,p_evento,v_ret,clock_timestamp());
+ RETURN v_ret;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.asaas_processar_evento(jsonb,text,date) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.asaas_processar_evento(jsonb,text,date) TO service_role;
+
+COMMIT;
+NOTIFY pgrst, 'reload schema';

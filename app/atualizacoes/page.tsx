@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-g",
+    data: "03/12/2026",
+    titulo: "Ativação de conta por contrato",
+    modulos: ["Comercial", "Cadastro"],
+    itens: [
+      { tipo: "melhoria", texto: "A equipe da AGB pode criar ou ativar a conta de um cliente a partir de um contrato assinado na Gestão Arato. O contrato comanda o pacote, os adicionais e a situação do acesso da conta." },
+    ],
+    onde: "Gestão Arato → Contratos → Configurar",
+  },
+  {
     versao: "2026.12.03-f",
     data: "03/12/2026",
     titulo: "Aplicação do pacote contratado",

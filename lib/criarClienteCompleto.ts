@@ -24,6 +24,7 @@ export interface CriarClientePayload {
   // API da Gestão (MentoraSys): e-mail que já tem login no Arato é recusado em vez de ter a senha trocada — evita que um
   // contrato novo com e-mail errado tome o acesso de outro cliente.
   recusar_email_existente?: boolean;
+  provisionamento_id?: string;
 }
 
 export interface CriarClienteResult {
@@ -50,6 +51,7 @@ export async function criarClienteCompleto(payload: CriarClientePayload): Promis
     onboarding_ativo = true,
     parceiro_id,
     recusar_email_existente = false,
+    provisionamento_id,
   } = payload;
 
   const supabase = adminClient();
@@ -72,6 +74,7 @@ export async function criarClienteCompleto(payload: CriarClientePayload): Promis
   const insertConta: Record<string, unknown> = { nome, tipo: tipo === "pj" ? "pj" : "pf", status: "trial", data_vencimento: fimTeste.toISOString().slice(0, 10) };
   try { insertConta.onboarding_ativo = onboarding_ativo; } catch { /* coluna pode não existir */ }
   if (parceiro_id) insertConta.parceiro_id = parceiro_id;
+  if (provisionamento_id) insertConta.gestao_provisionamento_id = provisionamento_id;
 
   const { data: conta, error: contaErr } = await supabase
     .from("contas")
@@ -128,7 +131,16 @@ export async function criarClienteCompleto(payload: CriarClientePayload): Promis
   });
 
   if (authErr) {
-    if (!authErr.message.includes("already been registered")) {
+    const emailExistente = ["email_exists", "user_already_exists"].includes(authErr.code ?? "")
+      || /already been registered|already exists/i.test(authErr.message);
+    if (recusar_email_existente && emailExistente) {
+      await supabase.from("fazendas").update({ produtor_id: null }).eq("id", fazendaId).eq("conta_id", contaId);
+      await supabase.from("produtores").delete().eq("id", produtor.id).eq("conta_id", contaId);
+      await supabase.from("fazendas").delete().eq("id", fazendaId).eq("conta_id", contaId);
+      await supabase.from("contas").delete().eq("id", contaId);
+      throw new Error("E-mail já cadastrado no Arato. Vincule a conta existente.");
+    }
+    if (!emailExistente) {
       throw new Error("Auth: " + authErr.message);
     }
     const { data: lista, error: listErr } = await supabase.auth.admin.listUsers();
