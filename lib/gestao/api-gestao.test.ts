@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte } from "./api-gestao.ts";
+
+test("catálogo: três pacotes com preço do código, sem módulo exclusivo Raccolto; add-ons e App Campo à parte", () => {
+  const c = montarCatalogo();
+  assert.deepEqual(c.pacotes.map(p => [p.id, p.preco_mensal]), [["essencial", 387], ["gestao", 1197], ["performance", 1787]]);
+  assert.ok(c.pacotes.every(p => !p.modulos.some(m => m.id === "bi" || m.id === "conf_raccotlo")));
+  assert.ok(c.pacotes.find(p => p.id === "performance")!.modulos.some(m => m.id === "fiscal_nfe"));
+  assert.ok(!c.pacotes.find(p => p.id === "essencial")!.modulos.some(m => m.id === "fiscal_nfe"));
+  const ids = c.add_ons.map(a => a.id);
+  for (const id of ["algodao", "ia_cedula", "empresas", "app_campo", "cerealista"]) assert.ok(ids.includes(id), id);
+  assert.equal(c.add_ons.find(a => a.id === "cerealista")!.em_breve, true);
+});
+
+test("atualização da conta: só campos permitidos e valores válidos", () => {
+  assert.deepEqual(validarAtualizacaoConta({ pacote: "gestao", status: "ativo", valor_mensalidade: 1197, data_vencimento: "2027-01-10" }),
+    { ok: true, campos: { pacote: "gestao", status: "ativo", valor_mensalidade: 1197, data_vencimento: "2027-01-10" } });
+  assert.equal(validarAtualizacaoConta({ nome: "Outro" }).ok, false);
+  assert.equal(validarAtualizacaoConta({ pacote: "premium" }).ok, false);
+  assert.equal(validarAtualizacaoConta({ status: "bloqueado" }).ok, false);
+  assert.equal(validarAtualizacaoConta({ data_inicio: "10/01/2027" }).ok, false);
+  assert.equal(validarAtualizacaoConta({ valor_mensalidade: -1 }).ok, false);
+  assert.equal(validarAtualizacaoConta({}).ok, false);
+  assert.equal(validarAtualizacaoConta({ status: "pro_bono", pro_bono: false }).ok, false);
+  const pb = validarAtualizacaoConta({ status: "pro_bono" });
+  assert.ok(pb.ok && pb.campos.pro_bono === true);
+});
+
+test("módulos: só itens vendidos à parte; módulo de pacote e 'em breve' recusados", () => {
+  assert.equal(validarModulos({ modulos: [{ modulo: "ia_cedula", habilitado: true }, { modulo: "app_campo", habilitado: false }] }).ok, true);
+  assert.equal(validarModulos({ modulos: [{ modulo: "fiscal_nfe", habilitado: true }] }).ok, false);
+  assert.equal(validarModulos({ modulos: [{ modulo: "pecuaria", habilitado: true }] }).ok, false);
+  assert.equal(validarModulos({ modulos: [{ modulo: "algodao", habilitado: "sim" }] }).ok, false);
+  assert.equal(validarModulos({ modulos: [] }).ok, false);
+  assert.ok(!modulosVendaveisAParte().includes("bi"));
+});
+
+test("novo cliente: pacote obrigatório, sem senha, add-ons válidos", () => {
+  const base = { tipo: "pf", nome: "João", fazenda_nome: "Faz. Boa Vista", user_nome: "João", user_email: "Joao@Ex.com", pacote: "essencial" };
+  const ok = validarNovoCliente({ ...base, add_ons: ["ia_cedula"], status: "trial" });
+  assert.ok(ok.ok);
+  if (ok.ok) { assert.equal(ok.dados.user_email, "joao@ex.com"); assert.deepEqual(ok.conta, { pacote: "essencial", status: "trial" }); }
+  assert.equal(validarNovoCliente({ ...base, pacote: undefined }).ok, false);
+  assert.equal(validarNovoCliente({ ...base, user_senha: "123" }).ok, false);
+  assert.equal(validarNovoCliente({ ...base, add_ons: ["estoque"] }).ok, false);
+  assert.equal(validarNovoCliente({ ...base, user_email: "sem-arroba" }).ok, false);
+  assert.equal(validarNovoCliente({ ...base, tipo: "x" }).ok, false);
+});
+
+test("chave: exige chave configurada com 32+ caracteres e igual à enviada", () => {
+  const k = "a".repeat(40);
+  assert.equal(chaveConfere(k, k), true);
+  assert.equal(chaveConfere("b".repeat(40), k), false);
+  assert.equal(chaveConfere(null, k), false);
+  assert.equal(chaveConfere("curta", "curta"), false);
+});

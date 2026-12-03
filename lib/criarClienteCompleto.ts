@@ -21,6 +21,9 @@ export interface CriarClientePayload {
   user_senha: string;
   onboarding_ativo?: boolean;
   parceiro_id?: string;   // BPO: vínculo à empresa parceira
+  // API da Gestão (MentoraSys): e-mail que já tem login no Arato é recusado em vez de ter a senha trocada — evita que um
+  // contrato novo com e-mail errado tome o acesso de outro cliente.
+  recusar_email_existente?: boolean;
 }
 
 export interface CriarClienteResult {
@@ -46,9 +49,22 @@ export async function criarClienteCompleto(payload: CriarClientePayload): Promis
     user_nome, user_email, user_senha,
     onboarding_ativo = true,
     parceiro_id,
+    recusar_email_existente = false,
   } = payload;
 
   const supabase = adminClient();
+
+  if (recusar_email_existente) {
+    // Confere antes de criar qualquer coisa, para não deixar conta/fazenda soltas se o e-mail já existir.
+    for (let page = 1; page < 50; page++) {
+      const { data: lista, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new Error("Busca Auth: " + error.message);
+      if (lista.users.some(u => u.email?.toLowerCase() === user_email.toLowerCase())) {
+        throw new Error("E-mail já cadastrado no Arato: " + user_email + ". Use outro e-mail ou peça à equipe para vincular o usuário existente.");
+      }
+      if (lista.users.length < 1000) break;
+    }
+  }
 
   // ── 0. Criar conta (tenant raiz) ──
   // Teste com data de fim, como no cadastro pelo site: o painel mostra quem está vencendo.
