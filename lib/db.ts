@@ -7099,9 +7099,12 @@ export async function listarAdiantamentosDisponiveis(
   fazenda_id: string, pessoa_id: string, moeda?: string, lancamento_cp_id?: string,
 ): Promise<AdiantamentoFornecedor[]> {
   if (!pessoa_id || !lancamento_cp_id) return [];
-  const { data, error } = await supabase.rpc("adiantamentos_disponiveis_cp", { p_cp: lancamento_cp_id });
-  if (error) throw new Error(error.code === "PGRST202" ? "Execute a Seção 421 do supabase_migrations.sql para consultar os créditos pagos." : error.message);
-  return (data ?? []) as AdiantamentoFornecedor[];
+  // Pelo servidor: direto do navegador, sessão vencida devolvia lista vazia sem erro (usuário não via o adiantamento).
+  const { data: { session } } = await supabase.auth.getSession();
+  const r = await fetch("/api/financeiro/adiantamentos/disponiveis", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` }, body: JSON.stringify({ lancamento_id: lancamento_cp_id }) });
+  const d = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; adiantamentos?: AdiantamentoFornecedor[] };
+  if (!r.ok || !d.ok) throw new Error(d.error ?? "Não foi possível consultar os adiantamentos do fornecedor.");
+  return d.adiantamentos ?? [];
 }
 
 // Aplica um adiantamento diretamente na baixa de um CP — abate o saldo do

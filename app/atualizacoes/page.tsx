@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-d",
+    data: "03/12/2026",
+    titulo: "Adiantamento disponível na baixa do Contas a Pagar",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "correcao", texto: "Ao baixar um título, alguns usuários não viam o quadro Adiantamento disponível deste fornecedor, mesmo com crédito pago. Agora a consulta é feita pelo servidor e o quadro aparece para todos os usuários do cliente. Se a consulta falhar, a janela mostra o motivo." },
+    ],
+    onde: "Financeiro → Contas a Pagar → Baixar",
+  },
+  {
     versao: "2026.12.03-c",
     data: "03/12/2026",
     titulo: "Carteira comercial da Gestão Arato",

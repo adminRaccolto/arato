@@ -561,6 +561,14 @@ Os filtros usados aparecem no topo.
 
 A sobra continua disponível para outros títulos do mesmo fornecedor. Só quita título do mesmo fornecedor (mesmo cadastro ou mesmo CPF/CNPJ); o sistema recusa outra combinação. O título precisa ter o fornecedor (pessoa) preenchido e não pode ser barter.
 
+Quando o quadro não aparece, as causas são:
+- o título do próprio adiantamento ainda está Em aberto: o crédito só existe depois que esse título é baixado (pago);
+- o adiantamento está ligado a um pedido de compra: só abate títulos e NFs daquele pedido;
+- o título é de um pedido de compra ainda sem NF;
+- a moeda é diferente;
+- a baixa é feita em lote (vários títulos de uma vez), e a baixa em lote não oferece adiantamento.
+O quadro é igual para todos os usuários do cliente.
+
 **Adiantamento de funcionário:** não é usado na janela de baixa do CP. Para pagar uma conta do CP com um adiantamento (ex.: compra que o produtor fez para o funcionário), use Folha de Pagamento → aba Adiantamentos → Usar como pagamento.
 
 **Previsões:** salário em previsão (folha em rascunho) não pode ser baixado nem conciliado: feche a folha antes, e o fechamento gera o título real. Previsão da Previsão de Gastos também não é paga direto: abra o título e clique em ⚡ Efetivar. Outra previsão lançada à mão vira título real automaticamente ao ser paga. Se a folha tiver salários em previsão já pagos, Fechar Folha os transforma em reais sem reabrir.
