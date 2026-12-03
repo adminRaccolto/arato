@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-b",
+    data: "03/12/2026",
+    titulo: "Oportunidades no CRM da Gestão Arato",
+    modulos: ["Cadastro", "Comercial"],
+    itens: [
+      { tipo: "melhoria", texto: "Os cadastros de teste podem ser enviados à etapa Quer testar do CRM da Gestão Arato. A equipe da AGB acompanha esses contatos no ambiente Gestão Arato do MentoraSys." },
+    ],
+    onde: "Gestão Arato → CRM → Quer testar",
+  },
+  {
     versao: "2026.12.03-a",
     data: "03/12/2026",
     titulo: "Cadastro direto para testar o Arato",

@@ -23903,3 +23903,14 @@ REVOKE ALL ON FUNCTION public.folha_criar_adiantamento(jsonb,uuid,uuid) FROM PUB
 GRANT EXECUTE ON FUNCTION public.folha_criar_adiantamento(jsonb,uuid,uuid) TO service_role;
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+-- Seção 469 — Sincronização dos cadastros de teste com a Gestão Arato (03/12/2026)
+ALTER TABLE public.contas
+  ADD COLUMN IF NOT EXISTS crm_mentorasys_enviado_em timestamptz,
+  ADD COLUMN IF NOT EXISTS crm_mentorasys_tentativa_em timestamptz;
+
+CREATE INDEX IF NOT EXISTS contas_teste_pendente_crm_mentorasys
+  ON public.contas (crm_mentorasys_tentativa_em NULLS FIRST, created_at)
+  WHERE origem = 'site_teste' AND crm_mentorasys_enviado_em IS NULL AND email_contato IS NOT NULL;
+
+NOTIFY pgrst, 'reload schema';

@@ -1,5 +1,6 @@
 import { hojeLocal } from "../../../lib/data-local";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { destinoCrmArato, enviarOportunidadeTeste } from "../../../lib/gestao/oportunidades";
 import { createClient } from "../../../lib/supabase-servidor";
 import { criarCliente, criarCobranca, buscarPixQrCode } from "../../../lib/asaas";
 import type { PlanoId } from "../../../lib/planos";
@@ -148,6 +149,20 @@ export async function POST(req: Request) {
         await supabase.from("contas").delete().eq("id", conta.id);
         await supabase.auth.admin.deleteUser(userId);
         return NextResponse.json({ error: "O cadastro não foi concluído. Tente novamente." }, { status: 500 });
+      }
+
+      const destino = destinoCrmArato();
+      if (destino) {
+        after(async () => {
+          const enviado = await enviarOportunidadeTeste(supabase, destino, {
+            conta_id: conta.id,
+            nome,
+            empresa: nome_fazenda,
+            email,
+            telefone,
+          });
+          if (!enviado) console.warn("[gestao-arato] Cadastro de teste pendente de sincronização.");
+        });
       }
 
       return NextResponse.json({
