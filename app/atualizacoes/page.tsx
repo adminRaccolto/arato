@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.03-a",
+    data: "03/12/2026",
+    titulo: "Cadastro direto para testar o Arato",
+    modulos: ["Cadastro"],
+    itens: [
+      { tipo: "melhoria", texto: "Ao abrir o cadastro de teste, preencha seus dados e crie uma conta para experimentar o Arato por 14 dias sem escolher um plano ou receber uma cobrança. Depois do cadastro, entre com seu e-mail e senha e use a Olívia para tirar dúvidas." },
+    ],
+    onde: "Cadastro → Teste de 14 dias",
+  },
+  {
     versao: "2026.12.02-d",
     data: "02/12/2026",
     titulo: "Posição por Conta pelo valor pago",

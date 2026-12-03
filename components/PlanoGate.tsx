@@ -115,6 +115,18 @@ export default function PlanoGate({ modulo, children }: PlanoGateProps) {
     return children ? <>{children}</> : null;
   }
 
+  if (contaStatus === "teste_expirado") {
+    return (
+      <section data-arato-statistic="display" style={{ margin: "64px auto", maxWidth: 420, padding: 24, textAlign: "center" }}>
+        <h2>Seu teste do Arato terminou</h2>
+        <p>Se quiser continuar usando o Arato, fale com a Raccolto sobre a contratação.</p>
+        <a href="https://wa.me/5565992885434?text=Meu%20teste%20do%20Arato%20terminou%20e%20quero%20conhecer%20a%20proposta.">
+          Falar com a Raccolto
+        </a>
+      </section>
+    );
+  }
+
   // Inadimplente: bloqueia TUDO independente do plano
   if (inadimplente && userRole !== "raccotlo") {
     return <TelaInadimplente contaStatus={contaStatus} />;

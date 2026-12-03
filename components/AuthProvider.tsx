@@ -12,6 +12,15 @@ import { ehConfiguracaoPorGrupo } from "../lib/permissoes-configuracao";
 import type { PlanoId } from "../lib/planos";
 import { useRouter } from "next/navigation";
 
+function statusDaConta(conta: Record<string, unknown>): string | null {
+  if (conta.origem === "site_teste" && (
+    conta.status === "inativo" ||
+    (conta.status === "trial" && typeof conta.data_vencimento === "string" && conta.data_vencimento < hojeLocal())
+  )) return "teste_expirado";
+
+  return typeof conta.status === "string" ? conta.status : null;
+}
+
 const INACTIVITY_MS  = 8 * 60 * 60 * 1000; // 8 horas — usuários agrícolas trabalham o dia todo
 const LAST_ACTIVE_KEY = "ractech_last_active";
 
@@ -171,13 +180,13 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     // anterior até o próximo login: trocar de cliente podia prender (ou liberar) a tela de
     // implantação errada, achado real 07/10/2026.
     if (cidReal) {
-      supabase.from("contas").select("nome, pacote, status, onboarding_ativo")
+      supabase.from("contas").select("nome, pacote, status, origem, data_vencimento, onboarding_ativo")
         .eq("id", cidReal).maybeSingle()
         .then(({ data: conta }) => {
           if (!conta) return;
           if (conta.nome) setContaNome(conta.nome as string);
           setPlanoAtual((conta.pacote as PlanoId) ?? null);
-          setContaStatus((conta.status as string) ?? null);
+          setContaStatus(statusDaConta(conta));
           const ativo = !ehStaffInterno(userRole) && ((conta.onboarding_ativo as boolean) ?? false);
           setOnboardingAtivo(ativo);
           setStepsCompletos(0);
@@ -367,7 +376,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       const [contaRes, usuarioRes, modulosRes] = await Promise.allSettled([
         cid
           ? supabase.from("contas")
-              .select("nome, pacote, status, onboarding_ativo, logo_url")
+              .select("nome, pacote, status, origem, data_vencimento, onboarding_ativo, logo_url")
               .eq("id", cid)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
@@ -386,7 +395,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         if (conta) {
           if (conta.nome) setContaNome(conta.nome as string);
           setPlanoAtual((conta.pacote as PlanoId) ?? null);
-          setContaStatus((conta.status as string) ?? null);
+          setContaStatus(statusDaConta(conta));
           const ativo = !ehStaffInterno(role) && ((conta.onboarding_ativo as boolean) ?? false);
           setOnboardingAtivo(ativo);
           if (conta.logo_url) setLogoCliente(conta.logo_url as string);

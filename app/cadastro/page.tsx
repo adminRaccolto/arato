@@ -5,6 +5,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import logoArato from "../../public/logo_Arato_Nova.png";
 import { PLANOS_DEFAULT, fmtPreco } from "../../lib/planos";
 import type { PlanoId } from "../../lib/planos";
 
@@ -37,8 +38,10 @@ function CadastroInner() {
   const params = useSearchParams();
   const router = useRouter();
 
-  const [step, setStep] = useState(1);
-  const [plano, setPlano] = useState<PlanoId>((params.get("plano") as PlanoId) || "gestao");
+  const planoSolicitado = ORDEM.find(id => id === params.get("plano"));
+  const testeDireto = params.get("fluxo") === "teste" || !planoSolicitado;
+  const [step, setStep] = useState(testeDireto ? 2 : 1);
+  const [plano, setPlano] = useState<PlanoId>(planoSolicitado ?? "gestao");
 
   const [form, setForm] = useState({
     nome: "", email: "", senha: "", confirmaSenha: "",
@@ -74,15 +77,16 @@ function CadastroInner() {
   }
 
   async function enviar() {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Enviar)", perigo: false }))) return;
+    if (loading) return;
     const e = validarStep2();
     if (Object.keys(e).length) { setErros(e); return; }
+    if (!testeDireto && !(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de criar a conta.", perigo: false }))) return;
     setLoading(true);
     try {
       const res = await fetch("/api/cadastro", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, plano_id: plano }),
+        body: JSON.stringify({ ...form, ...(testeDireto ? { fluxo: "teste" } : { plano_id: plano }) }),
       });
       const data = await res.json();
       setResultado(data);
@@ -113,8 +117,8 @@ function CadastroInner() {
         display: "flex", alignItems: "center", justifyContent: "space-between",
         position: "sticky", top: 0, zIndex: 100,
       }}>
-        <Link href="/planos">
-          <Image src="https://ptbougxydvxxdlhywhps.supabase.co/storage/v1/object/public/logos/Logo_Arato_Nova.png" alt="Arato" width={82} height={34} priority style={{ objectFit: "contain", cursor: "pointer" }} />
+        <Link href={testeDireto ? "https://www.arato.agr.br/" : "/planos"}>
+          <Image src={logoArato} alt="Arato" width={82} height={34} preload style={{ objectFit: "contain", cursor: "pointer" }} />
         </Link>
         <Link href="/login" style={{ fontSize: 13, color: "var(--text-2)", textDecoration: "none", padding: "7px 16px", border: "0.5px solid var(--border-table)", borderRadius: 8 }}>
           Já tenho conta
@@ -123,7 +127,7 @@ function CadastroInner() {
 
       <main style={{ maxWidth: 640, margin: "0 auto", padding: "40px 24px 80px" }}>
 
-        {/* Progress */}
+        {!testeDireto && <>
         <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 36 }}>
           {[1, 2, 3].map((s, i) => (
             <div key={s} style={{ display: "flex", alignItems: "center", flex: s < 3 ? 1 : undefined }}>
@@ -147,8 +151,10 @@ function CadastroInner() {
           <span style={{ fontSize: 11, color: step === 3 ? "#111111" : "var(--text-3)", fontWeight: step === 3 ? 700 : 400 }}>Confirmação</span>
         </div>
 
+        </>}
+
         {/* ── PASSO 1 — Seleção de plano ── */}
-        {step === 1 && (
+        {!testeDireto && step === 1 && (
           <div>
             <h1 data-arato-h1="true" style={{ fontSize: 22, fontWeight: 800, color: "#0D0D0D", margin: "0 0 6px" }}>Escolha seu plano</h1>
             <p style={{ fontSize: 14, color: "var(--text-2)", margin: "0 0 24px" }}>14 dias grátis, sem cartão de crédito</p>
@@ -212,9 +218,8 @@ function CadastroInner() {
 
         {/* ── PASSO 2 — Dados da conta ── */}
         {step === 2 && (
-          <div>
-            {/* Resumo do plano */}
-            <div style={{ background: "#F0F7FF", border: "0.5px solid #111111", borderRadius: 10, padding: "12px 16px", marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <form onSubmit={event => { event.preventDefault(); void enviar(); }}>
+            {!testeDireto && <div style={{ background: "#F0F7FF", border: "0.5px solid #111111", borderRadius: 10, padding: "12px 16px", marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <span style={{ fontSize: 12, color: "var(--text-2)" }}>Plano selecionado: </span>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#111111" }}>{p.nome}</span>
@@ -223,10 +228,10 @@ function CadastroInner() {
                 <span style={{ fontSize: 14, fontWeight: 700, color: "#0D0D0D" }}>{fmtPreco(p.preco_mensal)}/mês</span>
                 <button data-arato-button="secondary" onClick={() => setStep(1)} style={{ fontSize: 12, color: "#111111", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", padding: 0 }}>Trocar</button>
               </div>
-            </div>
+            </div>}
 
-            <h1 data-arato-h1="true" style={{ fontSize: 22, fontWeight: 800, color: "#0D0D0D", margin: "0 0 6px" }}>Seus dados</h1>
-            <p style={{ fontSize: 14, color: "var(--text-2)", margin: "0 0 24px" }}>Crie sua conta — leva menos de 2 minutos</p>
+            <h1 data-arato-h1="true" style={{ fontSize: 22, fontWeight: 800, color: "#0D0D0D", margin: "0 0 6px" }}>{testeDireto ? "Crie sua conta para testar o Arato" : "Seus dados"}</h1>
+            <p style={{ fontSize: 14, color: "var(--text-2)", margin: "0 0 24px" }}>{testeDireto ? "Experimente por 14 dias grátis, sem cartão de crédito." : "Preencha os dados para criar sua conta."}</p>
 
             {erros.geral && (
               <div style={{ background: "#FEF2F2", border: "0.5px solid #E24B4A", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 13, color: "#B91C1C" }}>
@@ -295,7 +300,7 @@ function CadastroInner() {
             </div>
 
             <button data-arato-button="toggle"
-              onClick={enviar}
+              type="submit"
               disabled={loading}
               style={{
                 width: "100%", marginTop: 24, padding: "14px 0",
@@ -303,14 +308,14 @@ function CadastroInner() {
                 borderRadius: 10, fontSize: 15, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer",
               }}
             >
-              {loading ? "Criando sua conta..." : "Criar conta grátis →"}
+              {loading ? "Criando sua conta..." : "Criar conta grátis"}
             </button>
 
             <p style={{ textAlign: "center", fontSize: 11, color: "#999", marginTop: 12, lineHeight: 1.6 }}>
               Ao criar sua conta você concorda com os Termos de Uso.<br />
               Sem cartão de crédito. Trial de {p.trial_dias} dias.
             </p>
-          </div>
+          </form>
         )}
 
         {/* ── PASSO 3 — Confirmação / PIX ── */}
@@ -327,8 +332,7 @@ function CadastroInner() {
               </p>
             </div>
 
-            {/* PIX */}
-            {resultado.pix_payload ? (
+            {!testeDireto && (resultado.pix_payload ? (
               <div data-arato-statistic="action" style={{ background: "var(--bg-card)", border: "0.5px solid var(--border-table)", borderRadius: 12, padding: "20px 24px", marginBottom: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
                   <span style={{ fontSize: 20 }}>💳</span>
@@ -361,15 +365,24 @@ function CadastroInner() {
               <div style={{ background: "#FFF9F0", border: "0.5px solid #C9921B", borderRadius: 10, padding: "14px 16px", marginBottom: 20, fontSize: 13, color: "#92400E" }}>
                 O link de pagamento será enviado por e-mail para <strong>{form.email}</strong>.
               </div>
-            )}
+            ))}
 
             <div style={{ background: "#F0F7FF", border: "0.5px solid #E8E8E8", borderRadius: 10, padding: "14px 16px", marginBottom: 24, fontSize: 13, color: "#111111" }}>
               <strong>O que acontece agora?</strong>
               <ul style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: 1.8, color: "var(--text-2)" }}>
-                <li>Você tem <strong>{resultado.trial_dias} dias</strong> para usar o Arato sem restrições</li>
-                <li>Ao final do trial, o pagamento ativa sua assinatura automaticamente</li>
-                <li>Sem pagamento: conta entra em modo somente leitura</li>
-                <li>Nossa equipe entrará em contato para ajudar no onboarding</li>
+                {testeDireto ? (
+                  <>
+                    <li>Entre com o e-mail e a senha que você cadastrou.</li>
+                    <li>Use a Olívia dentro do Arato para tirar dúvidas.</li>
+                    <li>Ao fim do teste, fale com a Raccolto se quiser contratar.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Você tem <strong>{resultado.trial_dias} dias</strong> para usar o Arato.</li>
+                    <li>Ao final do teste, o pagamento ativa a assinatura automaticamente.</li>
+                    <li>Nossa equipe entrará em contato para ajudar na implantação.</li>
+                  </>
+                )}
               </ul>
             </div>
 
@@ -402,8 +415,10 @@ export default function CadastroPage() {
 function Campo({ label, erro, children }: { label: string; erro?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label data-arato-label="true" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--text-2)", marginBottom: 5 }}>{label}</label>
-      {children}
+      <label data-arato-label="true" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--text-2)" }}>
+        <span style={{ display: "block", marginBottom: 5 }}>{label}</span>
+        {children}
+      </label>
       {erro && <div style={{ fontSize: 11, color: "#E24B4A", marginTop: 3 }}>{erro}</div>}
     </div>
   );

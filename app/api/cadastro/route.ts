@@ -1,7 +1,7 @@
 import { hojeLocal } from "../../../lib/data-local";
 import { NextResponse } from "next/server";
 import { createClient } from "../../../lib/supabase-servidor";
-import { criarCliente, criarCobranca, buscarPixQrCode, proximoVencimento } from "../../../lib/asaas";
+import { criarCliente, criarCobranca, buscarPixQrCode } from "../../../lib/asaas";
 import type { PlanoId } from "../../../lib/planos";
 import { PLANOS_DEFAULT } from "../../../lib/planos";
 
@@ -18,13 +18,16 @@ const sb = () =>
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { nome, email, senha, cpf_cnpj, telefone, nome_fazenda, cidade, estado, plano_id } = body as {
+    const { nome, email, senha, cpf_cnpj, telefone, nome_fazenda, cidade, estado, plano_id: planoInformado, fluxo } = body as {
       nome: string; email: string; senha: string;
       cpf_cnpj: string; telefone?: string;
       nome_fazenda: string; cidade?: string; estado?: string;
-      plano_id: PlanoId;
+      plano_id?: PlanoId;
+      fluxo?: string;
     };
 
+    const testeDireto = fluxo === "teste";
+    const plano_id = testeDireto ? "gestao" : planoInformado;
     if (!nome || !email || !senha || !cpf_cnpj || !nome_fazenda || !plano_id) {
       return NextResponse.json({ error: "Campos obrigatórios faltando" }, { status: 400 });
     }
@@ -32,6 +35,19 @@ export async function POST(req: Request) {
     const plano = PLANOS_DEFAULT[plano_id];
     if (!plano) return NextResponse.json({ error: "Plano inválido" }, { status: 400 });
 
+    if (testeDireto && (
+      typeof nome !== "string" || !nome.trim() ||
+      typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+      typeof senha !== "string" || senha.length < 8 ||
+      typeof cpf_cnpj !== "string" || ![11, 14].includes(cpf_cnpj.replace(/\D/g, "").length) ||
+      typeof nome_fazenda !== "string" || !nome_fazenda.trim()
+    )) {
+      return NextResponse.json({ error: "Confira os dados do cadastro." }, { status: 400 });
+    }
+
+    const inicio = new Date();
+    const fim = new Date(inicio.getTime() + plano.trial_dias * 86_400_000);
+    const trialFimLocal = hojeLocal(fim);
     const supabase = sb();
 
     // 1. Verifica se e-mail já existe
@@ -66,14 +82,10 @@ export async function POST(req: Request) {
         cidade: cidade ?? null,
         estado: estado ?? null,
         nome_fazenda,
-        crm_stage: "aguardando_pagamento",
-        origem: "site",
+        crm_stage: testeDireto ? "prospecto" : "aguardando_pagamento",
+        origem: testeDireto ? "site_teste" : "site",
         data_inicio: hojeLocal(),
-        data_vencimento: (() => {
-          const d = new Date();
-          d.setDate(d.getDate() + plano.trial_dias);
-          return d.toISOString().split("T")[0];
-        })(),
+        data_vencimento: trialFimLocal,
         onboarding_ativo: true,
       })
       .select()
@@ -84,7 +96,7 @@ export async function POST(req: Request) {
     }
 
     // 4. Cria fazenda padrão
-    const { data: fazenda } = await supabase
+    const { data: fazenda, error: fazendaErro } = await supabase
       .from("fazendas")
       .insert({
         nome: nome_fazenda,
@@ -97,12 +109,16 @@ export async function POST(req: Request) {
       .single();
 
     // 5. Cria produtor
-    const { data: produtor } = await supabase
+    const { data: produtor, error: produtorErro } = await supabase
       .from("produtores")
       .insert({
         nome,
-        cpf: cpf_cnpj.replace(/\D/g, "").length === 11 ? cpf_cnpj : null,
-        cnpj: cpf_cnpj.replace(/\D/g, "").length === 14 ? cpf_cnpj : null,
+        ...(testeDireto
+          ? { tipo: cpf_cnpj.replace(/\D/g, "").length === 11 ? "pf" : "pj", cpf_cnpj }
+          : {
+              cpf: cpf_cnpj.replace(/\D/g, "").length === 11 ? cpf_cnpj : null,
+              cnpj: cpf_cnpj.replace(/\D/g, "").length === 14 ? cpf_cnpj : null,
+            }),
         email,
         telefone: telefone ?? null,
         conta_id: conta.id,
@@ -112,7 +128,7 @@ export async function POST(req: Request) {
       .single();
 
     // 6. Cria perfil do usuário
-    await supabase.from("perfis").insert({
+    const { error: perfilErro } = await supabase.from("perfis").insert({
       user_id: userId,
       nome,
       conta_id: conta.id,
@@ -120,9 +136,31 @@ export async function POST(req: Request) {
       role: "client",
     });
 
+    if (testeDireto) {
+      const vinculoErro = fazenda && produtor
+        ? (await supabase.from("fazendas").update({ produtor_id: produtor.id }).eq("id", fazenda.id)).error
+        : null;
+      if (fazendaErro || produtorErro || perfilErro || vinculoErro || !fazenda || !produtor) {
+        await supabase.from("perfis").delete().eq("user_id", userId);
+        await supabase.from("fazendas").update({ produtor_id: null }).eq("conta_id", conta.id);
+        await supabase.from("produtores").delete().eq("conta_id", conta.id);
+        await supabase.from("fazendas").delete().eq("conta_id", conta.id);
+        await supabase.from("contas").delete().eq("id", conta.id);
+        await supabase.auth.admin.deleteUser(userId);
+        return NextResponse.json({ error: "O cadastro não foi concluído. Tente novamente." }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        conta_id: conta.id,
+        fazenda_id: fazenda.id,
+        trial_dias: plano.trial_dias,
+        trial_fim: trialFimLocal,
+      });
+    }
+
     // 7. Cria assinatura (em trial)
-    const trialFim = new Date();
-    trialFim.setDate(trialFim.getDate() + plano.trial_dias);
+    const trialFim = fim;
     const preco = plano.preco_mensal;
 
     const { data: assinatura } = await supabase
@@ -134,8 +172,8 @@ export async function POST(req: Request) {
 
         preco,
         data_inicio: hojeLocal(),
-        trial_fim: trialFim.toISOString().split("T")[0],
-        data_proximo_pagamento: trialFim.toISOString().split("T")[0],
+        trial_fim: trialFimLocal,
+        data_proximo_pagamento: trialFimLocal,
       })
       .select()
       .single();
@@ -159,7 +197,7 @@ export async function POST(req: Request) {
         asaasCustomerId = customer.id;
 
         // Cobrança PIX vence no fim do trial
-        const vencimento = trialFim.toISOString().split("T")[0];
+        const vencimento = trialFimLocal;
         const pagamento = await criarCobranca({
           customer: customer.id,
           billingType: "PIX",
@@ -233,7 +271,7 @@ export async function POST(req: Request) {
       conta_id: conta.id,
       fazenda_id: fazenda?.id ?? null,
       trial_dias: plano.trial_dias,
-      trial_fim: trialFim.toISOString().split("T")[0],
+      trial_fim: trialFimLocal,
       invoice_url: invoiceUrl,
       pix_payload: pixPayload,
       asaas_error: asaasError,

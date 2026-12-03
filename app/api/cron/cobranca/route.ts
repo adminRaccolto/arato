@@ -47,6 +47,14 @@ export async function GET(req: NextRequest) {
     .eq("status", "pro_bono");
   const idsProBono = new Set((contasProBono ?? []).map(c => c.id));
 
+  const { error: testeDiretoErro } = await supabase
+    .from("contas")
+    .update({ status: "inativo" })
+    .eq("status", "trial")
+    .eq("origem", "site_teste")
+    .lt("data_vencimento", hoje());
+  if (testeDiretoErro) log.push(`[teste direto] ${testeDiretoErro.message}`);
+
   // ─── 1. Trials expirados → inadimplente ─────────────────────────────────
   const { data: trialsExpirados } = await supabase
     .from("assinaturas")
