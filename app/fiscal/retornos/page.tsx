@@ -229,7 +229,9 @@ function RetornosConteudo() {
     }
   }
 
-  const depositosProprios = depositos.filter(d => !nfSel || d.fazenda_id === nfSel.fazenda_id);
+  // Depósitos de todas as fazendas do cliente (a entrada vai para a fazenda do depósito escolhido — processarNfEntrada);
+  // os da fazenda da NF vêm primeiro. Antes só os da fazenda da NF apareciam (caso Habio 04/12/2026: faltava o da Guasca).
+  const depositosProprios = [...depositos].sort((a, b) => Number(!!nfSel && b.fazenda_id === nfSel.fazenda_id) - Number(!!nfSel && a.fazenda_id === nfSel.fazenda_id));
 
   // NF de retorno de máquina recebida: dá baixa na remessa da máquina e marca a NF como processada (sem CP, sem estoque)
   async function processarRetornoMaquina(nf: NfEntrada) {

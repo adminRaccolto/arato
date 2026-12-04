@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-c",
+    data: "04/12/2026",
+    titulo: "Depósitos de todas as fazendas no retorno de armazém",
+    modulos: ["Fiscal", "Estoque"],
+    itens: [
+      { tipo: "correcao", texto: "No processamento da NF de retorno, o campo de depósito mostrava só os depósitos da fazenda da NF. Agora mostra os de todas as fazendas do cliente, com os da fazenda da NF primeiro. A mercadoria entra no estoque da fazenda do depósito escolhido." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Retornos Recebidos",
+  },
+  {
     versao: "2026.12.04-b",
     data: "04/12/2026",
     titulo: "Trocar de onde o adiantamento do funcionário é descontado",
