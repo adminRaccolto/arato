@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-f",
+    data: "04/12/2026",
+    titulo: "Plantio volta a gravar com Colheita Prevista e Produtividade Esperada",
+    modulos: ["Produção"],
+    itens: [
+      { tipo: "correcao", texto: "O lançamento de plantio dava erro ao salvar quando Colheita Prevista ou Produtividade Esperada estavam preenchidas (a tela gravava esses campos com nomes que o banco não conhece). Agora grava normalmente, e os dois aparecem na lista de plantios, no Mapa de Talhões e no BI." },
+    ],
+    onde: "Produção → Operações de Campo → Plantio",
+  },
+  {
     versao: "2026.12.04-e",
     data: "04/12/2026",
     titulo: "Fazendas e talhões: GPS, matrículas e documentos",

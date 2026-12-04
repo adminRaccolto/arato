@@ -1883,8 +1883,10 @@ export type Plantio = {
   dose_kg_ha?: number;                  // dose de semente kg/ha
   quantidade_kg?: number;               // total = dose_kg_ha × area_ha
   data_plantio: string;
-  data_colheita_prevista?: string;
-  produtividade_esperada_sc_ha?: number;
+  // Nomes das colunas do banco (plantios.data_colheita_prev / .produtividade_esperada). O tipo usava
+  // data_colheita_prevista / produtividade_esperada_sc_ha, que não existem: gravar o plantio dava PGRST204 (04/12/2026).
+  data_colheita_prev?: string;
+  produtividade_esperada?: number;      // sc/ha
   preco_esperado_sc?: number;           // R$/sc (para faturamento esperado)
   moeda?: "BRL" | "USD";
   custo_sementes?: number;              // calculado: quantidade_kg × valor_unitario

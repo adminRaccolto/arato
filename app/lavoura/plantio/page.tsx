@@ -123,8 +123,8 @@ export default function PlantioPage() {
         dose_kg_ha: f.dose_kg_ha || undefined,
         quantidade_kg: qtdKg ?? undefined,
         data_plantio: f.data_plantio,
-        data_colheita_prevista: f.data_colheita_prevista || undefined,
-        produtividade_esperada_sc_ha: f.produtividade_esperada_sc_ha ? parseFloat(f.produtividade_esperada_sc_ha) : undefined,
+        data_colheita_prev: f.data_colheita_prevista || undefined,
+        produtividade_esperada: f.produtividade_esperada_sc_ha ? parseFloat(f.produtividade_esperada_sc_ha) : undefined,
         preco_esperado_sc: f.preco_esperado_sc ? f.preco_esperado_sc : undefined,
         moeda: f.moeda,
         custo_sementes: custoSementes ?? undefined,
@@ -191,7 +191,7 @@ export default function PlantioPage() {
           {[
             { label: "Talhões plantados", valor: String(plantios.length), cor: "#111111" },
             { label: "Área total plantada", valor: totalArea.toLocaleString("pt-BR"), unidade: "ha", cor: "#C9921B" },
-            { label: "Receita esperada total", valor: fmtBRL(plantios.reduce((s, p) => s + ((p.produtividade_esperada_sc_ha ?? 0) * p.area_ha * (p.preco_esperado_sc ?? 0)), 0)), cor: "#111111" },
+            { label: "Receita esperada total", valor: fmtBRL(plantios.reduce((s, p) => s + ((p.produtividade_esperada ?? 0) * p.area_ha * (p.preco_esperado_sc ?? 0)), 0)), cor: "#111111" },
           ].map((s, i) => (
             <div data-arato-statistic="display" key={i} style={{ background: "var(--bg-card)", border: "0.5px solid var(--border-table)", borderRadius: 12, padding: "14px 16px" }}>
               <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 6 }}>{s.label}</div>
@@ -241,15 +241,15 @@ export default function PlantioPage() {
                         {p.quantidade_kg ? <div style={{ fontSize: 11, color: "var(--text-2)" }}>{fmtN(p.quantidade_kg)} kg total</div> : ""}
                       </td>
                       <td style={{ padding: "10px 12px", textAlign: "center" }}>{fmtData(p.data_plantio)}</td>
-                      <td style={{ padding: "10px 12px", textAlign: "center" }}>{fmtData(p.data_colheita_prevista)}</td>
+                      <td style={{ padding: "10px 12px", textAlign: "center" }}>{fmtData(p.data_colheita_prev)}</td>
                       <td style={{ padding: "10px 12px", textAlign: "center" }}>
-                        {p.produtividade_esperada_sc_ha
-                          ? <span style={{ fontWeight: 600, color: "#111111" }}>{fmtN(p.produtividade_esperada_sc_ha)} sc/ha</span>
+                        {p.produtividade_esperada
+                          ? <span style={{ fontWeight: 600, color: "#111111" }}>{fmtN(p.produtividade_esperada)} sc/ha</span>
                           : "—"}
                       </td>
                       <td style={{ padding: "10px 12px", textAlign: "center" }}>
-                        {p.preco_esperado_sc && p.produtividade_esperada_sc_ha
-                          ? <span style={{ fontWeight: 600, color: "#111111" }}>{fmtBRL(p.produtividade_esperada_sc_ha * p.area_ha * p.preco_esperado_sc)}</span>
+                        {p.preco_esperado_sc && p.produtividade_esperada
+                          ? <span style={{ fontWeight: 600, color: "#111111" }}>{fmtBRL(p.produtividade_esperada * p.area_ha * p.preco_esperado_sc)}</span>
                           : "—"}
                       </td>
                       <td style={{ padding: "10px 12px", textAlign: "center" }}>
