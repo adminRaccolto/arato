@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-e",
+    data: "04/12/2026",
+    titulo: "Fazendas e talhões: GPS, matrículas e documentos",
+    modulos: ["Cadastros"],
+    itens: [
+      { tipo: "correcao", texto: "O GPS do talhão não aceitava o sinal de menos e tratava o ponto como milhar (-13.8283 virava 138.283). Agora aceita -13.8283 ou -13,8283, e colar \"latitude, longitude\" de um mapa preenche os dois campos. Coordenada sem o sinal ou fora do Brasil é recusada ao salvar." },
+      { tipo: "correcao", texto: "Editar Fazenda com o card fechado abria a aba Matrículas vazia, e quem cadastrava de novo duplicava a matrícula. Agora as matrículas são sempre carregadas ao abrir." },
+      { tipo: "correcao", texto: "O resumo do card da fazenda mostrava CAR, ITR e NIRF como \"—\" mesmo com os documentos cadastrados nas abas. Agora mostra os documentos das abas, e também o CCIR." },
+    ],
+    onde: "Cadastros → Entidades → Fazendas e Talhões",
+  },
+  {
     versao: "2026.12.04-d",
     data: "04/12/2026",
     titulo: "Pedido de compra volta ao status certo após estorno da NF",

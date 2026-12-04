@@ -63,6 +63,7 @@ import { planoContasPadrao, labelConta, type ContaContabil } from "../../lib/pla
 import { seedOperacoesGerenciais } from "../../lib/seedOperacoesGerenciais";
 import InputMonetario from "../../components/InputMonetario";
 import InputNumerico from "../../components/InputNumerico";
+import { lerCoordenada, separarParColado } from "../../lib/geo/coordenada";
 import ProdutorCombo from "../../components/ProdutorCombo";
 import SelectBusca from "../../components/SelectBusca";
 import { liquidoCarteira } from "../../lib/folha-calculo";
@@ -346,6 +347,9 @@ function CadastrosInner() {
   const [matriculas, setMatriculas]   = useState<Record<string, MatriculaImovel[]>>({});
   const [expandFaz, setExpandFaz]     = useState<Set<string>>(new Set());
   const [modalFaz, setModalFaz]       = useState(false);
+  // Documentos das abas CAR/NIRF/ITR/CCIR por fazenda, para o resumo do card. O card lia só os campos antigos da
+  // fazenda (car/itr/nirf) e mostrava "—" com os documentos cadastrados nas abas (achado 04/12/2026).
+  const [docsFaz, setDocsFaz]         = useState<Record<string, { car: string[]; nirf: string[]; itr: string[]; ccir: string[] }>>({});
   const [editFaz, setEditFaz]         = useState<FazendaDB | null>(null);
   const [tabFaz, setTabFaz]           = useState<"geral"|"matriculas"|"cars"|"nirfs"|"itrs"|"ccirs"|"arrendamentos">("geral");
   type FazCar  = { _key: string; id?: string; numero: string; status: string; area_ha: string; vencimento: string; observacao: string; mats_vinculadas: string[] };
@@ -910,6 +914,29 @@ function CadastrosInner() {
       }).catch(() => {});
   }, [aba, fazendas, fazendaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (modalFaz || !fazendas.length) return;
+    const ids = fazendas.map(f => f.id);
+    let vivo = true;
+    (async () => {
+      const [cars, nirfs, itrs, ccirs] = await Promise.all([
+        supabase.from("fazenda_cars").select("fazenda_id, numero").in("fazenda_id", ids).order("created_at"),
+        supabase.from("fazenda_nirfs").select("fazenda_id, numero").in("fazenda_id", ids).order("created_at"),
+        supabase.from("fazenda_itrs").select("fazenda_id, exercicio, numero_declaracao").in("fazenda_id", ids).order("exercicio", { ascending: false }),
+        supabase.from("fazenda_ccirs").select("fazenda_id, numero").in("fazenda_id", ids).order("exercicio", { ascending: false }),
+      ]);
+      if (!vivo) return;
+      const mapa: Record<string, { car: string[]; nirf: string[]; itr: string[]; ccir: string[] }> = {};
+      const doc = (fid: string) => (mapa[fid] ??= { car: [], nirf: [], itr: [], ccir: [] });
+      for (const r of cars.data ?? []) doc(r.fazenda_id as string).car.push(String(r.numero ?? ""));
+      for (const r of nirfs.data ?? []) doc(r.fazenda_id as string).nirf.push(String(r.numero ?? ""));
+      for (const r of itrs.data ?? []) doc(r.fazenda_id as string).itr.push(r.numero_declaracao ? `${r.exercicio} · ${r.numero_declaracao}` : String(r.exercicio ?? ""));
+      for (const r of ccirs.data ?? []) doc(r.fazenda_id as string).ccir.push(String(r.numero ?? ""));
+      setDocsFaz(mapa);
+    })().catch(() => {});
+    return () => { vivo = false; };
+  }, [fazendas, modalFaz]);
+
   // Carrega talhões/matrículas ao expandir fazenda
   const toggleFaz = async (id: string) => {
     setExpandFaz(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
@@ -1317,9 +1344,12 @@ function CadastrosInner() {
     } else {
       setFFaz(_fFazVazio());
     }
-    // Carrega matrículas da fazenda para edição inline
+    // Carrega matrículas da fazenda para edição inline — sempre do banco. Antes vinham do card, que só as busca ao
+    // expandir: abrir "Editar" com o card fechado mostrava a aba vazia e quem cadastrava de novo duplicava a matrícula
+    // (achado 04/12/2026). O estado do card também é atualizado, porque o salvar compara com ele para excluir as removidas.
     if (f) {
-      const mats = matriculas[f.id] ?? [];
+      const mats = await listarMatriculas(f.id).catch(() => matriculas[f.id] ?? []);
+      setMatriculas(prev => ({ ...prev, [f.id]: mats }));
       setFazMatsLocal(mats.map(m => ({
         _key: m.id, id: m.id,
         produtor_id: m.produtor_id ?? "", numero: m.numero,
@@ -1674,7 +1704,9 @@ function CadastrosInner() {
         `Reduza a área deste talhão para no máximo ${disponivel.toLocaleString("pt-BR")} ha.`
       );
     }
-    const payload = { fazenda_id: modalTalhao, nome: fTalhao.nome.trim(), area_ha: novaArea, area_plantada_ha: fTalhao.area_plantada ? Number(fTalhao.area_plantada) : undefined, tipo_solo: fTalhao.solo || undefined, lat: fTalhao.lat ? Number(fTalhao.lat) : undefined, lng: fTalhao.lng ? Number(fTalhao.lng) : undefined, tipo_posse: fTalhao.tipo_posse };
+    const lat = lerCoordenada(fTalhao.lat, "lat"), lng = lerCoordenada(fTalhao.lng, "lng");
+    if (lat.erro || lng.erro) throw new Error([lat.erro, lng.erro].filter(Boolean).join("\n"));
+    const payload = { fazenda_id: modalTalhao, nome: fTalhao.nome.trim(), area_ha: novaArea, area_plantada_ha: fTalhao.area_plantada ? Number(fTalhao.area_plantada) : undefined, tipo_solo: fTalhao.solo || undefined, lat: lat.valor ?? undefined, lng: lng.valor ?? undefined, tipo_posse: fTalhao.tipo_posse };
     const idsVinculados = fTalhao.tipo_posse === "arrendado" ? fTalhao.arrendamento_ids : [];
     if (editTalhao) {
       await atualizarTalhao(editTalhao.id, payload);
@@ -2667,9 +2699,10 @@ function CadastrosInner() {
                             if (dias <= 180) return badge(`Arrendamento vence em ${dias}d`, "#FBF3E0", "#7A5A12");
                             return badge("Arrendada", "#FBF3E0", "#7A5A12");
                           })()}
-                          {f.car  && badge("CAR")}
-                          {f.itr  && badge("ITR")}
-                          {f.nirf && badge("NIRF")}
+                          {(f.car  || docsFaz[f.id]?.car.length)  ? badge("CAR")  : null}
+                          {(f.itr  || docsFaz[f.id]?.itr.length)  ? badge("ITR")  : null}
+                          {(f.nirf || docsFaz[f.id]?.nirf.length) ? badge("NIRF") : null}
+                          {docsFaz[f.id]?.ccir.length ? badge("CCIR") : null}
                           <OperationalButton data-arato-button="secondary" style={{ ...btnE, fontSize: 12, border: "0.5px solid #111111", color: "#0D0D0D", background: "#E8E8E8" }} onClick={() => { if (!exp) toggleFaz(f.id); abrirModalTalhao(f.id); }}>+ Talhão</OperationalButton>
                           <OperationalButton data-arato-button="secondary" style={btnE} onClick={() => abrirModalFaz(f)}>Editar</OperationalButton>
                           <OperationalButton data-arato-button="danger" style={btnX} onClick={() => { if (confirm(`Excluir "${f.nome}" e todos os seus talhões?`)) excluirFazenda(f.id).then(() => setFazendas(p => p.filter(x => x.id !== f.id))).catch(e => alert(e.message)); }}>✕</OperationalButton>
@@ -2683,7 +2716,14 @@ function CadastrosInner() {
                         <div style={{ borderTop: "0.5px solid var(--border-row)" }}>
                           {/* Dados fiscais */}
                           <div style={{ padding: "8px 16px", background: "var(--bg-page)", display: "flex", flexWrap: "wrap", gap: "6px 24px", fontSize: 11, color: "#666", borderBottom: "0.5px solid var(--border-row)" }}>
-                            {[["CNPJ", f.cnpj],["CAR", f.car ? f.car.substring(0,20)+"…" : null],["ITR", f.itr],["NIRF", f.nirf]].map(([k,v]) => (
+                            {(() => {
+                              const d = docsFaz[f.id];
+                              // Primeiro documento da aba; "+N" quando há mais de um. Sem nada nas abas, vale o campo antigo da fazenda.
+                              const resumo = (lista: string[] | undefined, antigo: string | null | undefined) =>
+                                lista?.length ? lista[0] + (lista.length > 1 ? ` (+${lista.length - 1})` : "") : antigo ?? null;
+                              const car = resumo(d?.car, f.car);
+                              return [["CNPJ", f.cnpj],["CAR", car && car.length > 24 ? car.substring(0,24)+"…" : car],["ITR", resumo(d?.itr, f.itr)],["NIRF", resumo(d?.nirf, f.nirf)],["CCIR", resumo(d?.ccir, null)]] as [string, string | null | undefined][];
+                            })().map(([k,v]) => (
                               <span key={k}>{k}: <strong style={{ color: "var(--text-1)" }}>{v || "—"}</strong></span>
                             ))}
                           </div>
@@ -7762,7 +7802,7 @@ function CadastrosInner() {
         const totalMatHA = fazMatsLocal.reduce((s, m) => s + (Number(m.area_ha) || 0), 0);
         const totalFazHA = Number(fFaz.area) || 0;
         const diffHA = totalMatHA - totalFazHA;
-        const matStatus = totalMatHA === 0 ? "vazio" : Math.abs(diffHA) < 0.01 ? "ok" : diffHA < 0 ? "deficit" : "sobreposicao";
+        const matStatus = totalMatHA === 0 ? (fazMatsLocal.length ? "sem_area" : "vazio") : Math.abs(diffHA) < 0.01 ? "ok" : diffHA < 0 ? "deficit" : "sobreposicao";
         const totalArrHA = fazArrendamentos.reduce((s, a) => s + (Number(a.area_ha) || 0), 0);
         const hoje = hojeLocal();
         const diasAte = (d?: string) => d ? Math.ceil((new Date(d).getTime() - Date.now()) / 86400000) : null;
@@ -7889,6 +7929,7 @@ function CadastrosInner() {
                   {matStatus === "sobreposicao" && <span style={{ fontSize: 12, color: "#791F1F", fontWeight: 600 }}>⚠ Sobreposição de {diffHA.toFixed(2)} ha</span>}
                   {matStatus === "ok" && <span style={{ fontSize: 12, color: "#14532D", fontWeight: 600 }}>✓ Área completamente matriculada</span>}
                   {matStatus === "vazio" && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Nenhuma matrícula cadastrada</span>}
+                  {matStatus === "sem_area" && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Informe a área das matrículas para comparar com a da fazenda</span>}
                 </div>
 
                 {/* Tabela inline de matrículas */}
@@ -8679,8 +8720,9 @@ function CadastrosInner() {
           {/* Linha 2: Solo + GPS */}
           <div data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
             <div><label data-arato-label="true" style={lbl}>Tipo de Solo</label><SelectField style={inp} value={fTalhao.solo} onChange={e => setFTalhao(p => ({ ...p, solo: e.target.value }))}>{SOLOS.map(s => <option key={s}>{s}</option>)}</SelectField></div>
-            <div><label data-arato-label="true" style={lbl}>Latitude GPS</label><InputNumerico style={inp} decimais={4} placeholder="-13.8283" value={fTalhao.lat} onChange={v => setFTalhao(p => ({ ...p, lat: v }))} /></div>
-            <div><label data-arato-label="true" style={lbl}>Longitude GPS</label><InputNumerico style={inp} decimais={4} placeholder="-56.0801" value={fTalhao.lng} onChange={v => setFTalhao(p => ({ ...p, lng: v }))} /></div>
+            {/* Texto livre: aceita o sinal de menos e ponto ou vírgula decimal; colar "lat, lng" de um mapa preenche os dois */}
+            <div><label data-arato-label="true" style={lbl}>Latitude GPS</label><input style={inp} inputMode="decimal" placeholder="-13.8283" value={fTalhao.lat} onChange={e => { const par = separarParColado(e.target.value); setFTalhao(p => par ? { ...p, ...par } : { ...p, lat: e.target.value }); }} /></div>
+            <div><label data-arato-label="true" style={lbl}>Longitude GPS</label><input style={inp} inputMode="decimal" placeholder="-56.0801" value={fTalhao.lng} onChange={e => { const par = separarParColado(e.target.value); setFTalhao(p => par ? { ...p, ...par } : { ...p, lng: e.target.value }); }} /></div>
           </div>
 
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 20 }}>

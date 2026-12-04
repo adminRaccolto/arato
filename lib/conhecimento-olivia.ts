@@ -47,6 +47,8 @@ Responda com estes passos quando a pergunta for "como faço" ou "onde fica". Os 
 **Cadastrar fornecedor, cliente, comprador, transportadora ou banco:** Cadastros → Entidades → Pessoas e Entidades, botão + Nova Pessoa. Com CNPJ, o botão ao lado do campo busca os dados na Receita.
 **Cadastrar produtor:** Cadastros → Entidades → Produtores, botão + Novo Produtor.
 **Cadastrar fazenda ou talhão:** Cadastros → Entidades → Fazendas e Talhões, botão + Nova Fazenda; o talhão fica dentro da fazenda.
+**GPS do talhão:** no cadastro do talhão, Latitude GPS e Longitude GPS em graus decimais, com o sinal de menos (ex.: -13.8283 e -56.0801), com ponto ou vírgula. Colar "latitude, longitude" copiado de um mapa preenche os dois campos. Coordenada fora do Brasil ou sem o sinal de menos é recusada ao salvar, com o aviso do que corrigir.
+**Documentos da fazenda:** matrículas, CAR, NIRF, ITR e CCIR ficam nas abas do Editar da fazenda; o resumo do card mostra o primeiro de cada um (+N quando há mais).
 **Criar ciclo ou safra:** Produção → Planejamento → Safras e Ciclos.
 
 **NF de produtos à mão ou por XML:** Documentos Fiscais → Entradas → Notas de Fornecedores, botão + Nova NF de Produtos.
