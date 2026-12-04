@@ -9,6 +9,16 @@ const RELEASES = [
   {
     versao: "2026.12.04-a",
     data: "04/12/2026",
+    titulo: "Depósitos de todas as fazendas do cliente",
+    modulos: ["Estoque", "Lavoura"],
+    itens: [
+      { tipo: "correcao", texto: "Romaneios de Produção, Estoque de Grãos e Tratamento de Sementes mostravam só os depósitos da fazenda em que o usuário estava. Agora mostram os depósitos de todas as fazendas do cliente, inclusive os armazéns de terceiros. Em Romaneios de Produção, os nomes de ciclo, talhão e produto também aparecem para romaneios de outras fazendas." },
+    ],
+    onde: "Produção → Colheita → Romaneios de Produção · Comercial & Logística → Relatórios → Estoque de Grãos · Produção → Operações de Campo → Tratamento de Sementes",
+  },
+  {
+    versao: "2026.12.04-a",
+    data: "04/12/2026",
     titulo: "Continuidade das cobranças do Arato",
     modulos: ["Financeiro", "Cadastro"],
     itens: [

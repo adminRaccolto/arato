@@ -144,13 +144,14 @@ export default function RomaneioEntradaPage() {
     const fid = fazendaId;
     Promise.all([
       listarRomaneiosEntradaDaConta(fid),
-      listarDepositos(fid),
+      // Depósitos de todas as fazendas do cliente (não só da fazenda ativa do usuário)
+      listarDepositos(fazendaIds?.length ? fazendaIds : fid),
       listarPessoasDaConta(fid),
       listarAnosSafra(fid),
-      listarTodosCiclos(fid),
-      listarInsumos(fid),
+      listarTodosCiclos(fazendaIds?.length ? fazendaIds : fid),
+      listarInsumos(fazendaIds?.length ? fazendaIds : fid),
       listarContratosDaConta(contaId ?? "", fid, fazendaIds?.length ? fazendaIds : undefined),
-      listarTalhoes(fid),
+      listarTalhoes(fazendaIds?.length ? fazendaIds : fid),
       listarProdutoresDaConta(contaId ?? "", fid),
     ]).then(([r, d, p, a, c, i, ct, t, prods]) => {
       setRomaneios(r);
@@ -166,9 +167,11 @@ export default function RomaneioEntradaPage() {
   }, [fazendaId, contaId, fazendaIds]);
 
   // Ciclos filtrados pelo ano selecionado no modal
+  // Ciclos da conta inteira (para os nomes na lista); no modal, só os da fazenda do romaneio
+  const fazRomaneio = form.fazenda_id || fazendaId || "";
   const ciclosFiltro = useMemo(() =>
-    anoSel ? ciclos.filter(c => c.ano_safra_id === anoSel) : ciclos,
-  [ciclos, anoSel]);
+    ciclos.filter(c => (!anoSel || c.ano_safra_id === anoSel) && (!fazRomaneio || !c.fazenda_id || c.fazenda_id === fazRomaneio)),
+  [ciclos, anoSel, fazRomaneio]);
 
   // ── Cálculo classificação ────────────────────────────────────────────────
   const calc = useMemo(() => {
@@ -682,7 +685,7 @@ const salvar = async (confirmar = false) => {
               <label data-arato-label="true" style={lbl}>Produto</label>
               <SelectField style={inp} value={form.insumo_id} onChange={e => setForm(p => ({ ...p, insumo_id: e.target.value }))} disabled={editRom?.status === "confirmado"}>
                 <option value="">— selecione —</option>
-                {insumos.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                {insumos.filter(i => !i.fazenda_id || i.fazenda_id === (form.fazenda_id || fazendaId)).map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </SelectField>
             </div>
             <div>

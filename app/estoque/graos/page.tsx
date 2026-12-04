@@ -186,7 +186,8 @@ export default function EstoqueGraosPage() {
       ? supabase.from("anos_safra").select("id, descricao").eq("conta_id", contaId).order("descricao", { ascending: false })
       : supabase.from("anos_safra").select("id, descricao").eq("fazenda_id", fazAtiva).order("descricao", { ascending: false });
     const [{ data: dep }, { data: anos }, { data: cic }, { data: cfg }] = await Promise.all([
-      supabase.from("depositos").select("id, nome, tipo").eq("fazenda_id", fazAtiva).order("nome"),
+      // Depósitos do cliente inteiro: armazém de terceiro cadastrado em outra fazenda também recebe grão desta
+      supabase.from("depositos").select("id, nome, tipo").in("fazenda_id", fazendaIds.length ? fazendaIds : [fazAtiva]).order("nome"),
       anosQ,
       listarCiclosDoCliente(fazendaIds, fazAtiva).then(data => ({ data })),
       supabase.from("parametros_armazenagem").select("*").eq("fazenda_id", fazAtiva).order("created_at"),

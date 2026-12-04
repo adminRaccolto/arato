@@ -141,7 +141,7 @@ type FormReceita = {
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 export default function TratamentoSementesPage() {
-  const { fazendaId, contaId } = useAuth();
+  const { fazendaId, fazendaIds, contaId } = useAuth();
   // Fazenda de trabalho — seletor explícito no topo da página; fazendaId é
   // só o hint inicial, nunca uma restrição (não existe "fazenda ativa").
   const [fazendas, setFazendas] = useState<{ id: string; nome: string }[]>([]);
@@ -218,7 +218,8 @@ export default function TratamentoSementesPage() {
         listarInsumos(fazAtiva),
         listarAnosSafra(fazAtiva),
         listarTodosCiclos(fazAtiva),
-        listarDepositos(fazAtiva),
+        // Depósitos de todas as fazendas do cliente (a semente pode estar guardada em outra fazenda)
+        listarDepositos(fazendaIds.length ? fazendaIds : fazAtiva),
       ]);
       setTratamentos(ts);
       setReceitas(rec);
@@ -241,7 +242,7 @@ export default function TratamentoSementesPage() {
       // a impressão de "nenhum campo disponível" sem erro visível na tela.
       setErro((e as { message?: string })?.message || "Não foi possível carregar os dados de tratamento de sementes.");
     }
-  }, [fazAtiva]);
+  }, [fazAtiva, fazendaIds]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
