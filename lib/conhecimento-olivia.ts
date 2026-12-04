@@ -473,6 +473,8 @@ CT-e já lançado (pelo SIEG ou à mão) ou emitido pela própria conta não ent
 ### Pedido de compra
 **Fluxo de caixa:** ao aprovar um pedido, o Contas a Pagar ganha um título do pedido com o valor total, que alimenta o fluxo de caixa projetado. Cada NF vinculada ao pedido e processada gera seu próprio título, e o título do pedido passa a valer só o saldo (total do pedido menos as NFs processadas). Quando as NFs cobrem o pedido, o título do pedido é cancelado automaticamente (observação *Saldo do pedido zerado pelas NFs vinculadas*); se uma NF for estornada ou excluída, o título é reativado. O pedido barter não entra nessa regra. Total do pedido digitado errado gera saldo errado: corrija o total no pedido.
 
+**Estorno ou exclusão da NF do pedido:** a NF sai do pedido e a quantidade entregue e o status são refeitos com as NFs que continuam vinculadas. Se era a única NF, o pedido volta para Aprovado (ou para o que foi registrado em entregas manuais) e pode receber outra NF normalmente.
+
 **Pedido em US$:** o saldo do título fica em dólar, com cada NF (sempre em reais) convertida pela PTAX do dia da emissão. Sobra de até 2% do total é diferença de câmbio e o título é encerrado; acima disso, o saldo fica em aberto. Sem PTAX para alguma NF, o título não é alterado.
 
 **Total do item:** na lista de itens do pedido, a coluna Total pode ser digitada (depois de informar a quantidade); o valor unitário passa a ser total ÷ quantidade + desconto unitário. O valor unitário aceita até 8 casas decimais e a quantidade até 4.

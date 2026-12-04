@@ -32,6 +32,7 @@ import { cached, invalidateCache } from "./cache";
 import { vencimentoSalario } from "./folha-calculo";
 import type { Funcao, Conta, Fazenda, Talhao, Safra, Operacao, Insumo, MovimentacaoEstoque, Lancamento, Contrato, ContratoItem, ContratoCessaoDebito, Romaneio, RomaneioEntrada, NotaFiscal, Simulacao, Empresa, ContaBancaria, Produtor, ProdutorIE, MatriculaImovel, Pessoa, AnoSafra, Ciclo, Maquina, Veiculo, BombaCombustivel, Funcionario, FuncionarioPremiacao, FuncionarioFerias, GrupoUsuario, Usuario, Deposito, Benfeitoria, HistoricoManutencao, NfEntrada, NfEntradaItem, EstoqueTerceiro, ContratoFinanceiro, ParcelaLiberacao, ParcelaPagamento, GarantiaContrato, CentroCustoContrato, Arrendamento, ArrendamentoMatricula, LogSistema, PrincipioAtivo, NomeComercial, PASaldo, MovimentacaoPA, NfImportadaSieg, NfImportadaItemSieg, RegraClassificacaoNf, ConfiguracaoAutomacao, EmpresaAplicadora, AplicacaoAerea, AplicacaoAereaTalhao, AplicacaoAereaItem } from "./supabase";
 import { alocarEntregaPorLinha, linhasSemConversao, statusPorEntrega } from "./compras/entrega-pedido";
+import { recalcularEntregaPedido } from "./compras/recalcular-entrega-pedido";
 
 // ————————————————————————————————————————
 // LOGS DE AUDITORIA
@@ -3876,7 +3877,7 @@ export async function excluirNfEntrada(nfId: string, fazendaId: string): Promise
 
   // NF excluída pode ter sido a única entrega de um pedido fiscal — recalcula
   // a quantidade entregue/status do pedido pra não ficar "entregue" fantasma.
-  if (nf?.pedido_compra_id) await recalcularEntregaPedidoFiscal(nf.pedido_compra_id);
+  if (nf?.pedido_compra_id) await recalcularEntregaPedidoFiscal(nf.pedido_compra_id, { perdeuNf: true });
 }
 
 // Estorna processamento de uma NF sem excluí-la: reverte estoque, deleta itens e CP, volta status para "rascunho"
@@ -5743,52 +5744,14 @@ export { alocarEntregaPorLinha, linhasSemConversao };
 // sempre, mesmo 100% recebido. Chamado após processar/estornar/excluir uma NF
 // vinculada a um pedido. Sempre recalcula do zero (nunca soma incremental) —
 // reprocessar a mesma NF ou linkar uma NF nova nunca deve contar em dobro.
-export async function recalcularEntregaPedidoFiscal(pedido_id: string | null | undefined): Promise<void> {
+export async function recalcularEntregaPedidoFiscal(pedido_id: string | null | undefined, opts?: { perdeuNf?: boolean }): Promise<void> {
   if (!pedido_id) return;
   // O título do pedido no fluxo de caixa vale só o saldo ainda não coberto por NF processada
   await ajustarSaldoPedidoNoFC(supabase, pedido_id, ptaxDoDiaQualquerLado).catch(e => console.error("[saldo-pedido]", e));
-  const { data: ped } = await supabase.from("pedidos_compra").select("status").eq("id", pedido_id).maybeSingle();
-  if (!ped) return;
-  // Nunca promove rascunho pra aprovado nem reabre um pedido cancelado — só
-  // recalcula pedidos que já passaram por aprovação.
-  if (ped.status === "rascunho" || ped.status === "cancelado") return;
-
-  const itens = await listarPedidoCompraItens(pedido_id);
-  if (!itens.length) return;
-
-  // Achado real 01/10/2026: o gate era `pedido.fiscal` (flag marcada só na criação
-  // do pedido) — um pedido criado sem marcar "Fiscal" mas que depois recebeu uma
-  // NF de verdade vinculada (campo "Pedido de Compra" no wizard de NF) nunca
-  // atualizava qtd_entregue nem status, porque essa função retornava aqui direto.
-  // Achado em produção: 4 pedidos reais (1 deles com 20 NFs já processadas) presos
-  // em "aprovado"/0% entregue apesar das NFs. O sinal confiável é "o pedido tem
-  // alguma NF de verdade vinculada" — não a flag, que pode estar desatualizada ou
-  // nunca ter sido marcada. Pedido genuinamente manual nunca tem nf_entradas
-  // apontando pra ele, então esse gate continua protegendo registrarEntrega/
-  // pedidos_compra_entregas de ser pisado por este recálculo.
-  const { data: nfsVinculadas } = await supabase.from("nf_entradas")
-    .select("*").eq("pedido_compra_id", pedido_id);
-  if (!nfsVinculadas?.length) return; // pedido manual de verdade — nunca recebeu NF
-  // NF aguardando confirmação ainda não chegou na fazenda: não conta como entrega do pedido
-  const nfIds = nfsVinculadas.filter(n => n.status === "processada" && n.entrega_status !== "pendente").map(n => n.id);
-
-  let nfItens: { insumo_id: string | null; pedido_item_id: string | null; quantidade: number; unidade: string | null }[] = [];
-  if (nfIds.length) {
-    const { data } = await supabase.from("nf_entrada_itens")
-      .select("insumo_id, pedido_item_id, quantidade, unidade").in("nf_entrada_id", nfIds);
-    nfItens = data ?? [];
-  }
-
-  const entregaPorLinha = alocarEntregaPorLinha(itens, nfItens);
-
-  for (const it of itens) {
-    const novaQtd = entregaPorLinha.get(it.id) ?? 0;
-    if (Math.abs(novaQtd - (it.qtd_entregue ?? 0)) > 0.001) {
-      await supabase.from("pedidos_compra_itens").update({ qtd_entregue: novaQtd }).eq("id", it.id);
-    }
-  }
-
-  await recalcularStatusPedidoCompra(pedido_id);
+  // Achado real 01/10/2026: o gate era a flag `pedido.fiscal` — pedidos com NF de verdade vinculada ficavam presos em
+  // "aprovado". O sinal confiável é ter NF vinculada; pedido manual nunca tem, e não é pisado (ver lib/compras/
+  // recalcular-entrega-pedido.ts, que também cobre a NF que acabou de sair do pedido — perdeuNf, caso de 04/12/2026).
+  await recalcularEntregaPedido(supabase, pedido_id, opts).catch(e => console.error("[entrega-pedido]", e));
 }
 
 // Depois de salvar o pedido: o status vem das entregas (NFs processadas ou entregas manuais), nunca do formulário.

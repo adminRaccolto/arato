@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-d",
+    data: "04/12/2026",
+    titulo: "Pedido de compra volta ao status certo após estorno da NF",
+    modulos: ["Compras", "Fiscal"],
+    itens: [
+      { tipo: "correcao", texto: "Ao estornar ou excluir a única NF vinculada a um pedido de compra, o pedido continuava como Entregue, com a quantidade da NF, e a NF seguinte não podia ser vinculada a ele. Agora o pedido volta para Aprovado (ou para as entregas registradas à mão) e a quantidade entregue é zerada." },
+    ],
+    onde: "Comercial & Logística → Compras → Pedido de Compras",
+  },
+  {
     versao: "2026.12.04-c",
     data: "04/12/2026",
     titulo: "Depósitos de todas as fazendas no retorno de armazém",

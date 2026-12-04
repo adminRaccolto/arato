@@ -7,49 +7,9 @@ import { ajustarSaldoPedidoNoFC } from "../../../../lib/financeiro/saldo-pedido"
 import { ptaxDoDia } from "../../../../lib/financeiro/ptax";
 import { falharSeErro } from "../../../../lib/db-util";
 import { NextRequest, NextResponse } from "next/server";
-import { alocarEntregaPorLinha, statusPorEntrega } from "../../../../lib/compras/entrega-pedido";
-import { SupabaseClient } from "@supabase/supabase-js";
+import { recalcularEntregaPedido } from "../../../../lib/compras/recalcular-entrega-pedido";
 import { createClient } from "../../../../lib/supabase-servidor";
 
-
-// Pedido "fiscal" nunca passa por registrarEntrega — a quantidade entregue
-// vem das NFs processadas vinculadas a ele; sem recalcular aqui, o pedido
-// ficava travado em "aprovado" (ou "entregue" fantasma após estorno) mesmo
-// depois do estorno reverter a entrega.
-async function recalcularEntregaPedidoFiscal(sb: SupabaseClient, pedido_id: string | null | undefined): Promise<void> {
-  if (!pedido_id) return;
-  const { data: ped } = await sb.from("pedidos_compra").select("status").eq("id", pedido_id).maybeSingle();
-  if (!ped) return;
-  // Nunca promove rascunho pra aprovado nem reabre um pedido cancelado.
-  if (ped.status === "rascunho" || ped.status === "cancelado") return;
-
-  const { data: itens } = await sb.from("pedidos_compra_itens").select("id, insumo_id, quantidade, qtd_cancelada, qtd_entregue, unidade").eq("pedido_id", pedido_id);
-  if (!itens?.length) return;
-
-  // Gate por NF de verdade vinculada, não pela flag `fiscal` (pode estar
-  // desatualizada — ver lib/db.ts recalcularEntregaPedidoFiscal, achado 01/10/2026).
-  const { data: nfsVinculadas } = await sb.from("nf_entradas").select("*").eq("pedido_compra_id", pedido_id);
-  if (!nfsVinculadas?.length) return;
-  const nfIds = nfsVinculadas.filter(n => n.status === "processada" && n.entrega_status !== "pendente").map(n => n.id);
-
-  let nfItens: { insumo_id: string | null; pedido_item_id: string | null; quantidade: number; unidade: string | null }[] = [];
-  if (nfIds.length) {
-    const { data } = await sb.from("nf_entrada_itens").select("insumo_id, pedido_item_id, quantidade, unidade").in("nf_entrada_id", nfIds);
-    nfItens = data ?? [];
-  }
-
-  const entregaPorLinha = alocarEntregaPorLinha(itens, nfItens);
-
-  for (const it of itens) {
-    const novaQtd = entregaPorLinha.get(it.id) ?? 0;
-    if (Math.abs(novaQtd - (it.qtd_entregue ?? 0)) > 0.001) {
-      await sb.from("pedidos_compra_itens").update({ qtd_entregue: novaQtd }).eq("id", it.id);
-    }
-  }
-
-  const novoStatus = statusPorEntrega(itens, entregaPorLinha, nfIds.length > 0);
-  await sb.from("pedidos_compra").update({ status: novoStatus }).eq("id", pedido_id);
-}
 
 // POST /api/compras/estornar-nf
 // Usa service_role_key — imune a JWT expirado e RLS.
@@ -230,7 +190,8 @@ export async function POST(req: NextRequest) {
 
     // Estorno reverte a entrega — pedido fiscal pode voltar de "entregue"/
     // "parcialmente_entregue" pra "aprovado".
-    if (nfRow?.pedido_compra_id) await recalcularEntregaPedidoFiscal(sb, nfRow.pedido_compra_id);
+    // perdeuNf: a NF acabou de sair do pedido; se era a única, o pedido volta para Aprovado (ou para as entregas manuais).
+    if (nfRow?.pedido_compra_id) await recalcularEntregaPedido(sb, nfRow.pedido_compra_id, { perdeuNf: true }).catch(e => console.error("[entrega-pedido]", e));
     if (nfRow?.pedido_compra_id) await ajustarSaldoPedidoNoFC(sb, nfRow.pedido_compra_id, ptaxDoDia).catch(() => {});
 
     return NextResponse.json({ ok: true });
