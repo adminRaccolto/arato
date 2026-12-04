@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-a",
+    data: "04/12/2026",
+    titulo: "Continuidade das cobranças do Arato",
+    modulos: ["Financeiro", "Cadastro"],
+    itens: [
+      { tipo: "correcao", texto: "A verificação diária de assinaturas e pagamentos continua funcionando durante a transição para a Gestão Arato. Quando a conta já é gerida por um contrato na Gestão Arato, a situação do acesso segue esse contrato." },
+    ],
+    onde: "Arato → Assinatura",
+  },
+  {
     versao: "2026.12.03-g",
     data: "03/12/2026",
     titulo: "Ativação de conta por contrato",

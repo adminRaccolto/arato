@@ -34,6 +34,18 @@ function addDias(d: number) {
   return dt.toISOString().split("T")[0];
 }
 
+function colunaContratoAusente(error: { code: string; message: string } | null) {
+  return error?.code === "42703" && error.message.includes("gestao_contrato_atual_id");
+}
+
+async function marcarInadimplenciaLegada(supabase: ReturnType<typeof sb>, contaId: string) {
+  const resultado = await supabase.from("contas").update({ status: "inadimplente" })
+    .eq("id", contaId).is("gestao_contrato_atual_id", null);
+  if (colunaContratoAusente(resultado.error)) {
+    await supabase.from("contas").update({ status: "inadimplente" }).eq("id", contaId);
+  }
+}
+
 export async function GET(req: NextRequest) {
   if (!autorizado(req)) return NextResponse.json({ ok: false }, { status: 401 });
 
@@ -59,7 +71,10 @@ export async function GET(req: NextRequest) {
   for (let inicio = 0; ; inicio += 1000) {
     const { data, error } = await supabase.from("contas").select("id")
       .not("gestao_contrato_atual_id", "is", null).order("id").range(inicio, inicio + 999);
-    if (error) return NextResponse.json({ ok: false, erro: "Não foi possível conferir as contas geridas por contrato." }, { status: 503 });
+    if (error) {
+      if (inicio === 0 && colunaContratoAusente(error)) break;
+      return NextResponse.json({ ok: false, erro: "Não foi possível conferir as contas geridas por contrato." }, { status: 503 });
+    }
     for (const conta of data) geridasPorContrato.add(conta.id);
     if (data.length < 1000) break;
   }
@@ -86,7 +101,7 @@ export async function GET(req: NextRequest) {
     if (!pagExistente) {
       // Marca assinatura como inadimplente
       await supabase.from("assinaturas").update({ status: "inadimplente" }).eq("id", ass.id);
-      await supabase.from("contas").update({ status: "inadimplente" }).eq("id", ass.conta_id).is("gestao_contrato_atual_id", null);
+      await marcarInadimplenciaLegada(supabase, ass.conta_id);
 
       // Gera cobrança no Asaas se tiver customer
       if (ass.asaas_customer_id && process.env.ASAAS_API_KEY) {
@@ -141,7 +156,7 @@ export async function GET(req: NextRequest) {
     if (geridasPorContrato.has(p.conta_id)) continue;
     if (idsProBono.has(p.conta_id)) { log.push(`[vencido] ${p.conta_id} → pro bono, ignorado`); continue; }
     await supabase.from("pagamentos").update({ status: "vencido" }).eq("id", p.id);
-    await supabase.from("contas").update({ status: "inadimplente" }).eq("id", p.conta_id).is("gestao_contrato_atual_id", null);
+    await marcarInadimplenciaLegada(supabase, p.conta_id);
     if (p.assinatura_id) {
       await supabase.from("assinaturas").update({ status: "inadimplente" }).eq("id", p.assinatura_id);
     }
