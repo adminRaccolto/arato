@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.04-b",
+    data: "04/12/2026",
+    titulo: "Trocar de onde o adiantamento do funcionário é descontado",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "melhoria", texto: "Ao editar um adiantamento pendente, o Tipo de adiantamento pode ser trocado entre Salário, Gratificação e 13º salário. O título no Contas a Pagar fica como está; muda só de onde o valor é descontado, e as folhas em rascunho são recalculadas." },
+    ],
+    onde: "Financeiro → Folha de Pagamento → Adiantamentos → Editar",
+  },
+  {
     versao: "2026.12.04-a",
     data: "04/12/2026",
     titulo: "Depósitos de todas as fazendas do cliente",

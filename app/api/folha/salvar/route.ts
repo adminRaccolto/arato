@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { criarAdiantamentoFuncionario } from "../../../../lib/folha/adiantamento";
+import { criarAdiantamentoFuncionario, validarTrocaTipoAdiantamento, type TipoAdiantamentoEditavel } from "../../../../lib/folha/adiantamento";
 import { situacaoUsoAdiantamento } from "../../../../lib/folha/usar-adiantamento";
 import { preservarTituloDaFolha } from "../../../../lib/folha/inativacao";
 import { randomUUID } from "node:crypto";
@@ -1131,18 +1131,25 @@ export async function POST(req: Request) {
     // ─── editar_adiantamento ──────────────────────────────────────────────────
     if (operacao === "editar_adiantamento") {
       const { id, funcionario_id, data, valor, competencia_ref, descricao, funcionario_nome } = payload as any;
-      const tipoAdi: "salario" | "gratificacao" = (payload as any).tipo === "gratificacao" ? "gratificacao" : "salario";
+      const { data: anterior, error: erroAnterior } = await sb.from("adiantamentos_salario")
+        .select("funcionario_id,competencia_ref,valor,valor_aplicado_cp,lancamento_id,tipo,status").eq("id", id).single();
+      if (erroAnterior) throw erroAnterior;
+      // Fonte do desconto (salário, gratificação ou 13º) pode ser trocada enquanto o adiantamento está pendente (04/12/2026).
+      // O título no CP não muda: o dinheiro já saiu; muda só de onde o valor é descontado do funcionário.
+      const pedido = String((payload as { tipo?: unknown }).tipo ?? "");
+      const tipoAdi: TipoAdiantamentoEditavel = pedido === "gratificacao" || pedido === "decimo_terceiro" ? pedido : "salario";
+      const erroTipo = validarTrocaTipoAdiantamento({ tipoAnterior: anterior.tipo, statusAnterior: anterior.status,
+        competenciaAnterior: anterior.competencia_ref, tipoNovo: tipoAdi, competenciaNova: competencia_ref || null });
+      if (erroTipo) return NextResponse.json({ error: erroTipo }, { status: 422 });
       if (tipoAdi === "gratificacao") {
         const erroGrat = await validarAdiantamentoGratificacao(sb, { funcionario_id, competencia_ref, valor, ignorarId: id });
         if (erroGrat) return NextResponse.json({ error: erroGrat }, { status: 422 });
       }
-      const { data: anterior, error: erroAnterior } = await sb.from("adiantamentos_salario")
-        .select("funcionario_id,competencia_ref,valor,valor_aplicado_cp,lancamento_id,tipo,status").eq("id", id).single();
-      if (erroAnterior) throw erroAnterior;
-      const ano13 = anoDaCompetencia13(anterior.competencia_ref);
-      if (anterior.tipo === "decimo_terceiro") {
-        if (anterior.status !== "pendente") return NextResponse.json({ error: "Este adiantamento já foi abatido numa parcela do 13º. Estorne a parcela em Folha → 13º Salário antes de alterar." }, { status: 422 });
-        if (competencia_ref !== anterior.competencia_ref) return NextResponse.json({ error: "O ano do adiantamento do 13º não pode ser trocado pela edição. Cancele e lance de novo." }, { status: 422 });
+      const ano13Novo = tipoAdi === "decimo_terceiro" ? anoDaCompetencia13(competencia_ref) : null;
+      if (ano13Novo && competencia_ref !== anterior.competencia_ref) {
+        const { data: d13 } = await sb.from("decimo_terceiro").select("id").eq("funcionario_id", funcionario_id).eq("ano", ano13Novo)
+          .or("parcela2_lancamento_id.not.is.null,parcela2_adiantado.gt.0").limit(1);
+        if (d13?.length) return NextResponse.json({ error: `A 2ª parcela do 13º de ${ano13Novo} já foi lançada para este funcionário. Mantenha o adiantamento no salário.` }, { status: 422 });
       }
       const mudaDinheiro = Number(valor) !== Number(anterior.valor) || funcionario_id !== anterior.funcionario_id;
       if (mudaDinheiro && Number(anterior.valor_aplicado_cp ?? 0) > 0) {
@@ -1159,14 +1166,16 @@ export async function POST(req: Request) {
         funcionario_id, data, valor,
         competencia_ref: competencia_ref || null,
         descricao: descricao || null,
+        ...(tipoAdi !== anterior.tipo ? { tipo: tipoAdi } : {}),
       }).eq("id", id);
-      if (adiErr) throw adiErr;
+      // A gratificação já paga no CP não pode ser recalculada (gatilho da Seção 415): a mensagem do banco vai à tela.
+      if (adiErr) return NextResponse.json({ error: adiErr.message }, { status: 422 });
       // Atualiza o lançamento vinculado se existir
       const { data: adi } = await sb.from("adiantamentos_salario").select("lancamento_id").eq("id", id).single();
       if (adi?.lancamento_id) {
         await sb.from("lancamentos").update({
           valor,
-          descricao: `Adiantamento${anterior.tipo === "decimo_terceiro" && ano13 ? ` do 13º ${ano13}` : ""} — ${funcionario_nome}${descricao ? ` — ${descricao}` : ""}`,
+          descricao: `Adiantamento${tipoAdi === "gratificacao" ? " de gratificação" : ano13Novo ? ` do 13º ${ano13Novo}` : ""} — ${funcionario_nome}${descricao ? ` — ${descricao}` : ""}`,
           data_vencimento: data,
           data_lancamento: data,
         }).eq("id", adi.lancamento_id);

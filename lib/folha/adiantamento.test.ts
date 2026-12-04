@@ -31,3 +31,18 @@ test("erro financeiro não vira sucesso",async()=>{
   const db={rpc:async()=>({data:null,error:{code:"P0001",message:"Conta de outro cliente"}})} as unknown as SupabaseClient;
   await assert.rejects(criarAdiantamentoFuncionario(db,dados,"req","user"),/outro cliente/);
 });
+
+test("troca da fonte de desconto: só pendente, competência no formato do tipo novo", async () => {
+  const { validarTrocaTipoAdiantamento: v } = await import("./adiantamento.ts");
+  const base = { tipoAnterior: "salario", statusAnterior: "pendente", competenciaAnterior: "2026-11" };
+  assert.equal(v({ ...base, tipoNovo: "decimo_terceiro", competenciaNova: "2026-13" }), null);
+  assert.equal(v({ ...base, tipoNovo: "gratificacao", competenciaNova: "2026-11" }), null);
+  assert.match(v({ ...base, tipoNovo: "decimo_terceiro", competenciaNova: "2026-11" })!, /ano do 13º/);
+  assert.match(v({ ...base, tipoNovo: "gratificacao", competenciaNova: null })!, /competência da gratificação/);
+  assert.match(v({ ...base, statusAnterior: "descontado", tipoNovo: "gratificacao", competenciaNova: "2026-11" })!, /Só adiantamento pendente/);
+  assert.match(v({ tipoAnterior: "decimo_terceiro", statusAnterior: "descontado", competenciaAnterior: "2026-13", tipoNovo: "salario", competenciaNova: "2026-12" })!, /abatido numa parcela do 13º/);
+  assert.equal(v({ tipoAnterior: "decimo_terceiro", statusAnterior: "pendente", competenciaAnterior: "2026-13", tipoNovo: "salario", competenciaNova: "2026-12" }), null);
+  assert.match(v({ tipoAnterior: "devolucao", statusAnterior: "pendente", competenciaAnterior: null, tipoNovo: "salario", competenciaNova: null })!, /não pode mudar de tipo/);
+  // Editar sem trocar o tipo continua livre para o descontado de salário (botão só aparece no pendente)
+  assert.equal(v({ ...base, statusAnterior: "descontado", tipoNovo: "salario", competenciaNova: "2026-12" }), null);
+});

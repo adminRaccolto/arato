@@ -2261,13 +2261,14 @@ export default function FolhaPagamentoPage() {
               </div>
               <div>
                 <label style={S.label}>Tipo de adiantamento</label>
-                <select aria-label="Tipo de adiantamento" value={adiEdit.tipo ?? "salario"} disabled={!!adiEdit.id} onChange={e=>{ const t = e.target.value as "salario"|"gratificacao"|"decimo_terceiro";
+                <select aria-label="Tipo de adiantamento" value={adiEdit.tipo ?? "salario"} onChange={e=>{ const t = e.target.value as "salario"|"gratificacao"|"decimo_terceiro";
                   // Trocar de/para 13º troca a competência: AAAA-13 (ano) × AAAA-MM (mês)
                   setAdiEdit(p=>({...p, tipo:t, competencia_ref: t === "decimo_terceiro" ? competencia13(Number(String(p.data || hojeLocal()).slice(0,4))) : anoDaCompetencia13(p.competencia_ref) ? compAtual() : p.competencia_ref })); }} style={{ ...S.inp, width:"100%" }}>
                   <option value="salario">Salário</option>
                   <option value="gratificacao">Gratificação (de uma competência lançada)</option>
                   <option value="decimo_terceiro">13º salário (abate a 1ª parcela do ano)</option>
                 </select>
+                {adiEdit.id && <div style={{ fontSize:10, color:"#666", marginTop:3 }}>Trocar o tipo muda só de onde o valor é descontado. O título no Contas a Pagar fica como está.</div>}
               </div>
               {!adiEdit.id && (
                 <div className={folhaStyles.fullWidth} style={{ fontSize:11, color:"#555", background:"#F4F6FA", borderRadius:8, padding:"8px 10px" }}>

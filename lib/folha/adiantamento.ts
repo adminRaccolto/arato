@@ -44,3 +44,32 @@ export async function criarAdiantamentoFuncionario(
   }
   return data;
 }
+
+export type TipoAdiantamentoEditavel = "salario" | "gratificacao" | "decimo_terceiro";
+
+/**
+ * Troca da fonte de desconto na edição (04/12/2026). Só adiantamento pendente (ainda não descontado em folha fechada
+ * nem abatido no 13º) muda de tipo; a competência precisa estar no formato do tipo novo (13º: AAAA-13; demais: AAAA-MM).
+ * O título do CP não muda: o dinheiro já saiu, muda só de onde o valor é descontado do funcionário.
+ */
+export function validarTrocaTipoAdiantamento(p: {
+  tipoAnterior: string | null; statusAnterior: string | null; competenciaAnterior: string | null;
+  tipoNovo: TipoAdiantamentoEditavel; competenciaNova: string | null;
+}): string | null {
+  const anterior = p.tipoAnterior ?? "salario";
+  if (anterior === "decimo_terceiro" && p.statusAnterior !== "pendente") {
+    return "Este adiantamento já foi abatido numa parcela do 13º. Estorne a parcela em Folha → 13º Salário antes de alterar.";
+  }
+  if (anterior !== p.tipoNovo) {
+    if (!["salario", "gratificacao", "decimo_terceiro"].includes(anterior)) return "Este lançamento não é um adiantamento de salário, gratificação ou 13º e não pode mudar de tipo.";
+    if (p.statusAnterior !== "pendente") return "Só adiantamento pendente (ainda não descontado) pode mudar a fonte de desconto. Use Corrigir para o que já foi descontado.";
+  }
+  const comp = p.competenciaNova ?? "";
+  if (p.tipoNovo === "decimo_terceiro") {
+    if (!/^\d{4}-13$/.test(comp)) return "Adiantamento do 13º: informe o ano do 13º.";
+  } else {
+    if (p.tipoNovo === "gratificacao" && !comp) return "Adiantamento de gratificação: informe a competência da gratificação.";
+    if (comp && !/^\d{4}-(0[1-9]|1[0-2])$/.test(comp)) return "Informe a competência no formato mês/ano.";
+  }
+  return null;
+}
