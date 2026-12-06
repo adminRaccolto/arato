@@ -15,6 +15,8 @@ import {
   listarContratosDaConta, listarFazendasDaConta, listarTalhoes, listarProdutoresDaConta,
 } from "../../../lib/db";
 import { supabase } from "../../../lib/supabase";
+import { confirmarAcao } from "../../../components/ConfirmarAcao";
+import { estornarRomaneioEntradaNoServidor } from "../../../lib/estoque/estorno-romaneio";
 import type { RomaneioEntrada, Deposito, Pessoa, AnoSafra, Ciclo, Insumo, Contrato, Talhao, Produtor, ProdutorIE } from "../../../lib/supabase";
 
 const TODAY = hojeLocal();
@@ -355,6 +357,25 @@ const salvar = async (confirmar = false) => {
     }
   };
 
+  // ── Estornar romaneio confirmado: tira a entrada do estoque e devolve o romaneio para edição ──
+  const [estornando, setEstornando] = useState(false);
+  const estornarConfirmado = async (r: RomaneioEntrada) => {
+    const sc = r.sacas ?? ((r.peso_bruto_kg ?? 0) - (r.tara_kg ?? 0)) / 60;
+    if (!(await confirmarAcao({
+      titulo: "Estornar romaneio",
+      mensagem: `A entrada de ${fmt(sc, 2)} sc no estoque será desfeita e o romaneio ${r.ticket_numero ?? ""} volta para ${r.colheita_id ? "Em Pesagem" : "rascunho"}, para corrigir ou excluir.`,
+      perigo: true,
+    }))) return;
+    setEstornando(true);
+    try {
+      const res = await estornarRomaneioEntradaNoServidor(r.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true }));
+      if (!res.ok) { if (!res.cancelado) alert("Não foi possível estornar: " + res.error); return; }
+      const atualizado: RomaneioEntrada = { ...r, status: res.status, entrada_estoque: false };
+      setRomaneios(prev => prev.map(x => x.id === r.id ? atualizado : x));
+      setEditRom(atualizado);
+    } finally { setEstornando(false); }
+  };
+
   // ── Filtros lista ────────────────────────────────────────────────────────
   const filtrados = useMemo(() => romaneios.filter(r => {
     if (fTipo   && r.tipo !== fTipo)     return false;
@@ -538,7 +559,7 @@ const salvar = async (confirmar = false) => {
                           });
                         }}
                       >🎫</OperationalButton>
-                      {r.status === "rascunho" && (
+                      {r.status !== "confirmado" && !r.entrada_estoque && (
                         <OperationalButton data-arato-button="danger"
                           style={{ background: "#FEF2F2", color: "#E24B4A", border: "0.5px solid #FECACA", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}
                           onClick={() => { if (confirm("Excluir?")) excluirRomaneioEntrada(r.id).then(() => setRomaneios(p => p.filter(x => x.id !== r.id))); }}
@@ -959,6 +980,11 @@ const salvar = async (confirmar = false) => {
           {editRom?.status === "confirmado" ? (
             <div style={{ textAlign: "right" }}>
               <span style={{ fontSize: 12, color: "#16A34A", fontWeight: 600, marginRight: 12 }}>✓ Romaneio confirmado — apenas leitura</span>
+              <OperationalButton data-arato-button="danger" disabled={estornando} title="Desfaz a entrada no estoque e libera o romaneio para corrigir ou excluir"
+                style={{ background: "#FEF2F2", color: "#E24B4A", border: "0.5px solid #FECACA", borderRadius: 8, padding: "8px 14px", fontSize: 13, cursor: "pointer", marginRight: 8, opacity: estornando ? 0.5 : 1 }}
+                onClick={() => editRom && estornarConfirmado(editRom)}>
+                {estornando ? "Estornando…" : "↩ Estornar entrada"}
+              </OperationalButton>
               <OperationalButton data-arato-button="secondary" style={btnR} onClick={() => setModal(false)}>Fechar</OperationalButton>
             </div>
           ) : (

@@ -7617,6 +7617,11 @@ export async function atualizarRomaneioEntrada(id: string, r: Partial<Omit<Roman
 }
 
 export async function excluirRomaneioEntrada(id: string): Promise<void> {
+  // Romaneio com entrada no estoque não é apagado direto: a movimentação ficaria solta (FK ON DELETE SET NULL) e os
+  // grãos continuariam no saldo. Estornar antes (lib/estoque/estorno-romaneio.ts).
+  const { data: movs, error: errMov } = await supabase.from("movimentacoes_estoque").select("id").eq("romaneio_entrada_id", id).limit(1);
+  if (errMov) throw errMov;
+  if (movs?.length) throw new Error("Este romaneio já deu entrada no estoque. Estorne a entrada antes de excluir.");
   const { error } = await supabase.from("romaneios_entrada").delete().eq("id", id);
   if (error) throw error;
 }

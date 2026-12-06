@@ -29,6 +29,8 @@ import {
 } from "../../../lib/db";
 import type { ColheitaRegistro, RomaneioEntrada, Ciclo, AnoSafra, Talhao, Deposito, Insumo, Fazenda } from "../../../lib/supabase";
 import { listarCiclosDasFazendas, listarTalhoesDasFazendas } from "../../../lib/db";
+import { confirmarAcao } from "../../../components/ConfirmarAcao";
+import { estornarRomaneioEntradaNoServidor } from "../../../lib/estoque/estorno-romaneio";
 
 // ────────────────────────────────────────────────────────────
 // Helpers
@@ -448,10 +450,24 @@ export default function ColheitaPage() {
     }
   };
 
-  const removerRomaneio = async (romId: string, colheitaId: string) => {
-    if (!confirm("Remover este romaneio?")) return;
+  const removerRomaneio = async (rom: RomaneioEntrada, colheitaId: string) => {
+    // Confirmado: antes apagava o romaneio e deixava a entrada solta no estoque (os grãos ficavam no saldo).
+    // Agora a entrada é estornada primeiro; só então o romaneio sai.
+    const confirmado = rom.status === "confirmado" || !!rom.entrada_estoque;
+    const sc = rom.sacas ?? ((rom.peso_bruto_kg ?? 0) - (rom.tara_kg ?? 0)) / 60;
+    if (!(await confirmarAcao({
+      titulo: "Remover romaneio",
+      mensagem: confirmado
+        ? `Este romaneio já deu entrada de ${fmt(sc, 2)} sc no estoque. A entrada será estornada e o romaneio removido.`
+        : "Remover este romaneio?",
+      perigo: true,
+    }))) return;
     try {
-      await excluirRomaneioEntrada(romId);
+      if (confirmado) {
+        const res = await estornarRomaneioEntradaNoServidor(rom.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true }));
+        if (!res.ok) { if (!res.cancelado) setErro("Não foi possível estornar a entrada no estoque: " + res.error); return; }
+      }
+      await excluirRomaneioEntrada(rom.id);
       const roms = await listarRomaneiosEntradaDaColheita(colheitaId);
       setColheitas(prev => prev.map(c => c.id === colheitaId ? { ...c, romaneios: roms } : c));
     } catch (e: unknown) {
@@ -752,7 +768,7 @@ export default function ColheitaPage() {
                                       ⚖ Capturar Tara
                                     </OperationalButton>
                                   )}
-                                  <OperationalButton data-arato-button="icon" onClick={() => removerRomaneio(rom.id, col.id)}
+                                  <OperationalButton data-arato-button="icon" onClick={() => removerRomaneio(rom, col.id)}
                                     style={{ background: "none", border: "none", cursor: "pointer", color: "#E24B4A", fontSize: 14 }}>
                                     ×
                                   </OperationalButton>

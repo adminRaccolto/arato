@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.06-b",
+    data: "06/12/2026",
+    titulo: "Estorno de romaneio de entrada confirmado",
+    modulos: ["Produção", "Estoque"],
+    itens: [
+      { tipo: "melhoria", texto: "O romaneio confirmado não tinha como ser desfeito: ao abrir, só havia Fechar. Agora tem o botão \"↩ Estornar entrada\": a entrada dos grãos no estoque é desfeita e o romaneio volta para edição (Em Pesagem, se for de colheita; rascunho, se for avulso), para corrigir e confirmar de novo ou excluir. Se parte dos grãos já saiu do estoque, o sistema avisa antes que o saldo ficará negativo." },
+      { tipo: "correcao", texto: "Na Colheita, remover um romaneio já confirmado apagava o romaneio e deixava os grãos no saldo do estoque. Agora a entrada é estornada antes de remover. Romaneio em pesagem também pode ser excluído na lista de Romaneios de Produção." },
+    ],
+    onde: "Produção → Colheita → Romaneios de Produção · Produção → Colheita → Colheita",
+  },
+  {
     versao: "2026.12.06-a",
     data: "06/12/2026",
     titulo: "Colheita com o grão do cadastro, contrato financeiro salvando e avisos das operações",
