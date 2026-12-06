@@ -221,7 +221,7 @@ IBConfig.ini             configurações do banco Firebird
 
 **`AnaliseSensibilidade.ini`** — prova que o ERP de referência tem um simulador
 financeiro de análise de sensibilidade de preços e custos. Funcionalidade
-valiosa a replicar no RacTech como diferencial.
+valiosa a replicar no Arato como diferencial.
 
 ### 2.8 Logs de acesso reais encontrados
 
@@ -291,7 +291,7 @@ dxGDIPlusRS26.bpl           renderização GDI+
 
 **O pivot table (cxPivotGridRS26)** é especialmente relevante — significa
 análise multidimensional real: cruzamento de safras × custos × produtividade × tempo.
-O RacTech deve ter dashboard analítico equivalente.
+O Arato deve ter dashboard analítico equivalente.
 
 ### 2.12 Biblioteca de relatórios — FastReport
 

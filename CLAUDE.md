@@ -1,5 +1,5 @@
 
-# RacTech — Contexto do Projeto
+# Arato — Contexto do Projeto
 
 > Leia este arquivo antes de qualquer tarefa. Ele traz só o que quase toda tarefa precisa.
 > O resto está em `docs/claude/` (índice na seção 6): abra o arquivo indicado quando a tarefa tocar o assunto.
@@ -10,7 +10,7 @@
 ## 1. QUEM É O DONO DO PROJETO
 
 Consultor do agronegócio em Nova Mutum — MT (maior polo de soja do Brasil).
-Vai oferecer o RacTech como SaaS para seus clientes fazendeiros.
+Vai oferecer o Arato como SaaS para seus clientes fazendeiros.
 Não tem conhecimento de programação. Toda decisão técnica é responsabilidade do Claude.
 Ambiente local: MacOS, VS Code, Docker instalado, Node.js funcionando.
 Projeto rodando em `localhost:3000` com Next.js 16.
@@ -46,7 +46,7 @@ Tagline: "Menos cliques, mais campo" — o ERP agrícola que trabalha por você.
 
 ## 4. PALETA DE CORES E CONVENÇÕES DE CÓDIGO
 
-A logo do RacTech é inspirada em oliveira — azul, branco e detalhes mostarda.
+A logo do Arato é inspirada em oliveira — azul, branco e detalhes mostarda.
 
 ```
 Azul petróleo    #1A4870   cor principal — nav bar, botões, bordas ativas

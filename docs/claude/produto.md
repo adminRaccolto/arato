@@ -32,10 +32,10 @@
 
 ---
 
-## 4. O RACTECH — NOSSA RESPOSTA
+## 4. O ARATO — NOSSA RESPOSTA
 
 ### Nome e identidade
-- **Produto:** RacTech
+- **Produto:** Arato
 - **Tagline:** "Menos cliques, mais campo"
 - **Posicionamento:** o ERP agrícola que trabalha por você
 
@@ -46,7 +46,7 @@
 
 ### Comparativo direto vs ERP de referência
 
-| Situação | ERP de referência | RacTech |
+| Situação | ERP de referência | Arato |
 |---|---|---|
 | Venda de grão | Usuário emite NF-e manualmente | NF-e gerada e transmitida ao confirmar contrato |
 | Vencimento de conta | Usuário verifica manualmente | Alerta 7, 3 e 1 dia antes |
