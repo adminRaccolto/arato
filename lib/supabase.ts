@@ -1953,6 +1953,7 @@ export type ColheitaRegistro = {
   data_colheita: string;
   deposito_id?: string;                 // armazém de destino
   produto: string;                      // soja, milho, algodao…
+  insumo_id?: string | null;            // grão do cadastro (Seção 473) — o romaneio entra no estoque por ele
   variedade?: string;
   area_ha?: number;
   total_kg_bruto: number;               // soma romaneios peso_liquido_kg (antes classificação)

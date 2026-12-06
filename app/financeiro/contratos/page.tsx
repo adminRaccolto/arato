@@ -511,8 +511,10 @@ export default function ContratosFinanceiros() {
     }
   }, [contratoModal, abaModal, fazendaId, fazendaIds]);
 
-  async function salvar(fn: () => Promise<void>) {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar)", perigo: false }))) return;
+  // Confirma uma vez só, aqui. As funções de dentro pediam outra confirmação depois do botão já estar em "Salvando...":
+  // eram duas janelas iguais seguidas e, sem responder a segunda, nada era gravado (achado 06/12/2026, contrato financeiro).
+  async function salvar(fn: () => Promise<void>, opts?: { jaConfirmado?: boolean }) {
+    if (!opts?.jaConfirmado && !(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar.", perigo: false }))) return;
     setErroModal(null);
     try { setSalvando(true); await fn(); } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
@@ -747,7 +749,6 @@ export default function ContratosFinanceiros() {
 
   // ── Salvar contrato (Principal) ──
   const salvarContrato = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar contrato)", perigo: false }))) return;
     if (!fazendaId) { alert("Fazenda não identificada. Recarregue a página."); return; }
     const credorNome = fC.pessoa_id ? (pessoas.find(p => p.id === fC.pessoa_id)?.nome ?? fC.credor) : fC.credor.trim();
     const erros: string[] = [];
@@ -834,7 +835,6 @@ export default function ContratosFinanceiros() {
 
   // ── Liberação ──
   const salvarLiberacao = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar liberacao)", perigo: false }))) return;
     if (!contratoModal) return;
     const errosLib: string[] = [];
     if (!fLib.data_liberacao) errosLib.push("Data Liberação");
@@ -1110,7 +1110,6 @@ export default function ContratosFinanceiros() {
   // baixado (nunca reabre nem altera o que já foi pago).
   const salvarParcelasELancarCP = async (jaConfirmado?: unknown) => salvar(async () => {
     if (contratoModal?.status === "refinanciado") { setErroModal(MSG_REFINANCIADO); return; }
-    if (jaConfirmado !== true && !(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar parcelas elancar cp)", perigo: false }))) return;
     if (!contratoModal || !fazendaId) return;
     // Valor = Amortização + Juros + Encargos: o que o usuário editou fica, o restante é calculado (mesma regra da tela)
     const comErro = parcelasPagamento.map(p => ({ p, r: resolverParcela(p, parcelasEditadas[p.id]) })).find(x => x.r.erro);
@@ -1221,11 +1220,10 @@ export default function ContratosFinanceiros() {
     setParcelasPagamento(salvas);
     setParcelasEditadas({});
     setEditandoParcelas(false);
-  });
+  }, { jaConfirmado: jaConfirmado === true });
 
   // ── Garantia ──
   const salvarGarantia = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar garantia)", perigo: false }))) return;
     if (!contratoModal) return;
     let desc = fGar.descricao.trim();
     if (!desc) {
@@ -1251,7 +1249,6 @@ export default function ContratosFinanceiros() {
 
   // ── Centro de custo ──
   const salvarCentroCusto = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar centro custo)", perigo: false }))) return;
     if (!contratoModal) return;
     const itens: Omit<CentroCustoContrato, "id" | "created_at">[] = centrosForm
       .filter(c => c.ciclo_id || c.centro_custo_id)
@@ -1274,7 +1271,6 @@ export default function ContratosFinanceiros() {
 
   // ── Aditivo ──
   const salvarAditivo = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar aditivo)", perigo: false }))) return;
     if (!contratoModal) return;
     const errosAdit: string[] = [];
     if (!fAdit.data_aditivo) errosAdit.push("Data do Aditivo");

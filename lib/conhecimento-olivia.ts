@@ -59,7 +59,7 @@ Responda com estes passos quando a pergunta for "como faço" ou "onde fica". Os 
 
 **Registrar plantio:** Produção → Operações de Campo → Plantio, botão + Registrar Plantio.
 **Registrar pulverização:** Produção → Operações de Campo → Pulverização Terrestre, botão + Registrar Aplicação. Se foi de avião: Produção → Operações de Campo → Aplicação Aérea.
-**Registrar colheita:** Produção → Colheita → Colheita, botão + Nova Colheita. Depois, em cada colheita, + Romaneio: primeiro o peso bruto, quando o caminhão chega carregado; depois a tara, com o caminhão vazio, e o depósito. A entrada no estoque acontece só ao confirmar com a tara.
+**Registrar colheita:** Produção → Colheita → Colheita, botão + Nova Colheita, escolhendo o grão em "Produtos cadastrados" (obrigatório: é por ele que o romaneio entra no estoque; o grão é cadastrado em Cadastros → Agrícola → Produtos Agrícolas). Depois, em cada colheita, + Romaneio: primeiro o peso bruto, quando o caminhão chega carregado; depois a tara, com o caminhão vazio, e o depósito. A entrada no estoque acontece só ao confirmar com a tara.
 
 **Pedido de compra:** Comercial & Logística → Compras → Pedido de Compras, botão + Novo Pedido. O pedido é do cliente: a fazenda é opcional ("— Não indicar —"). Sem indicação, o sistema usa a fazenda da I.E. do produtor escolhida ou, sem ela, a fazenda em uso, só para o vínculo interno dos títulos.
 **Transferir insumo ou semente entre fazendas:** Comercial & Logística → Estoque → Transferência entre Fazendas, botão + Nova Transferência. A tela pede Fazenda Origem, Depósito Origem, fazenda e depósito de destino e os itens (+ Adicionar Item).
@@ -102,6 +102,7 @@ Prefira dizer "não tenho certeza, confira no sistema ou com o contador" a arris
 **Produtor:** pessoa/entidade rural relacionada às operações e documentos.
 **Fazenda:** propriedade/contexto operacional escolhido na tela.
 **Ano-safra:** período agrícola de referência (ex.: "2025/2026") — é da conta inteira, não só de uma fazenda.
+**Operação de campo e Contas a Pagar:** plantio, pulverização, adubação e correção de solo só baixam o estoque pelo custo médio; nunca geram título no Contas a Pagar. O título nasce na NF de compra do insumo.
 **Ciclo:** cultivo dentro de um ano-safra (ex.: "Soja 2025/2026") — toda operação de campo se vincula a um ciclo. A tabela "Safras" antiga está vazia; o que vale é Ciclos.
 **Talhão:** subdivisão operacional da fazenda — unidade básica de plantio.
 **CP / CR:** Conta a Pagar / Conta a Receber.

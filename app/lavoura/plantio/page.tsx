@@ -312,7 +312,7 @@ export default function PlantioPage() {
 
             {/* Automação info */}
             <div data-arato-dialog-body="true" style={{ background: "#E8E8E8", border: "0.5px solid #11111140", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: "#0D0D0D" }}>
-              ⟳ Ao salvar: baixa automática do estoque de semente + lançamento CP "Custo de Sementes" no financeiro.
+              ⟳ Ao salvar: baixa automática do estoque de semente pelo custo médio. Não gera título no Contas a Pagar: o título nasce na NF de compra.
             </div>
 
             {erroCarregamento && (

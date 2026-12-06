@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.06-a",
+    data: "06/12/2026",
+    titulo: "Colheita com o grão do cadastro, contrato financeiro salvando e avisos das operações",
+    modulos: ["Produção", "Financeiro", "Estoque"],
+    itens: [
+      { tipo: "correcao", texto: "A nova colheita gravava só o nome do grão (\"soja\") e ficava \"sem produto vinculado\": o romaneio não entrava no estoque e o DRE mostrava produção zero. Agora o grão escolhido em Produtos cadastrados é gravado na colheita e é obrigatório." },
+      { tipo: "correcao", texto: "Contrato financeiro, liberação, garantia, centro de custo e aditivo pediam a confirmação duas vezes seguidas; sem responder a segunda, o botão ficava em \"Salvando...\" e nada era gravado. Agora é uma confirmação só. O mesmo foi corrigido no Planejamento Agrícola e no Estoque (movimentação manual, insumo e processamento de NF)." },
+      { tipo: "correcao", texto: "Plantio, pulverização, adubação e correção de solo diziam que gerariam um título no Contas a Pagar. Não geram (só baixam o estoque pelo custo médio); o aviso foi corrigido." },
+    ],
+    onde: "Produção → Colheita → Colheita · Financeiro → Complemento Financeiro → Contratos Financeiros",
+  },
+  {
     versao: "2026.12.04-f",
     data: "04/12/2026",
     titulo: "Plantio volta a gravar com Colheita Prevista e Produtividade Esperada",

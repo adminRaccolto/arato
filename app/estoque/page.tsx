@@ -660,7 +660,6 @@ export default function Estoque() {
 
   // ── Movimentação manual ──
   const salvarMovimentacaoManual = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar movimentacao manual)", perigo: false }))) return;
     if (!fMov.insumo_id || !fMov.data) { alert("Selecione o item e a data."); return; }
     const qtd = parseFloat(fMov.quantidade) || 0;
     const qtdNova = parseFloat(fMov.quantidade_nova) || 0;
@@ -748,7 +747,6 @@ export default function Estoque() {
 
   // ── Novo insumo ──
   const salvarInsumo = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar insumo)", perigo: false }))) return;
     if (!fIns.nome.trim()) return;
     const cat = fIns.categoria as Insumo["categoria"];
     // Lista completa dos "insumos agrícolas de verdade" (ver comentário do tipo Insumo em
@@ -942,7 +940,6 @@ export default function Estoque() {
   };
 
   const processarNf = async () => salvar(async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Processar nf)", perigo: false }))) return;
     if (!nfCriada) return;
 
     // ── Validação: bloqueia se há mismatch de unidade sem conversão confirmada ──

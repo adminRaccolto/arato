@@ -252,17 +252,22 @@ export default function ColheitaPage() {
   const abrirModalColheita = () => {
     setCascade({});
     setFormColheita({ ...COLHEITA_VAZIO, fazenda_id: "" });
+    setInsumoIdColheita("");
     setModalColheita(true);
   };
 
   const salvarColheita = async () => {
     if (!fid || !formColheita.ciclo_id) { setErro("Selecione a safra"); return; }
+    // O grão escolhido precisa ir junto: é por ele que o romaneio entra no estoque. Antes a tela mandava só o nome
+    // ("soja") e a colheita ficava "sem produto vinculado" (achado 06/12/2026).
+    if (!insumoIdColheita) { setErro("Escolha o produto (grão) em \"Produtos cadastrados\". Sem ele o romaneio não entra no estoque. Se o grão não aparece, cadastre-o em Cadastros → Agrícola → Produtos Agrícolas."); return; }
     setSalvando(true);
     setErro(null);
     try {
       await criarColheita({
         ...formColheita,
         fazenda_id:  fid,
+        insumo_id:   insumoIdColheita,
         talhao_id:   formColheita.talhao_id   || undefined,
         deposito_id: formColheita.deposito_id  || undefined,
         variedade:   formColheita.variedade    || undefined,
@@ -351,8 +356,8 @@ export default function ColheitaPage() {
       placa:                formRomaneio.placa.toUpperCase(),
       motorista:            formRomaneio.motorista || null,
       ticket_numero:        formRomaneio.numero || null,
-      insumo_id:            (col as (ColheitaRegistro & { insumo_id?: string }) | undefined)?.insumo_id ?? null,
-      produto_nome:         insumos.find(i => i.id === (col as (ColheitaRegistro & { insumo_id?: string }) | undefined)?.insumo_id)?.nome ?? col?.produto ?? null,
+      insumo_id:            col?.insumo_id ?? null,
+      produto_nome:         insumos.find(i => i.id === col?.insumo_id)?.nome ?? col?.produto ?? null,
       ciclo_id:             col?.ciclo_id ?? null,
       talhao_id:            col?.talhao_id ?? null,
       peso_bruto_kg:        formRomaneio.peso_bruto_kg,
@@ -410,7 +415,7 @@ export default function ColheitaPage() {
     if (!fazendaId || !modalRomaneio) return;
     if (!formRomaneio.depositoId) { setErro("Selecione o depósito de destino"); return; }
     {
-      const colSel = colheitas.find(c => c.id === modalRomaneio) as (ColheitaRegistro & { insumo_id?: string }) | undefined;
+      const colSel = colheitas.find(c => c.id === modalRomaneio);
       if (!colSel?.insumo_id) { setErro("Esta colheita não tem produto (grão) vinculado — sem ele a entrada no estoque não é gerada. Edite a colheita e informe o produto."); return; }
     }
     if (formRomaneio.peso_bruto_kg <= 0) { setErro("Informe o peso bruto"); return; }

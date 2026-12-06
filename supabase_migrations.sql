@@ -24078,3 +24078,13 @@ GRANT EXECUTE ON FUNCTION public.asaas_processar_evento(jsonb,text,date) TO serv
 
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+-- =============================================================================
+-- Seção 473 — Grão (produto do cadastro) na colheita (06/12/2026)
+-- A tela de Colheita Própria escolhe o grão em "Produtos cadastrados" e o romaneio entra no estoque por ele,
+-- mas a coluna nunca existiu: a colheita gravava só o nome ("soja") e ficava "sem produto vinculado".
+-- =============================================================================
+ALTER TABLE colheitas
+  ADD COLUMN IF NOT EXISTS insumo_id uuid REFERENCES insumos(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_colheitas_insumo ON colheitas(insumo_id) WHERE insumo_id IS NOT NULL;
+NOTIFY pgrst, 'reload schema';

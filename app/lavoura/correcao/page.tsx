@@ -295,7 +295,7 @@ export default function CorrecaoSoloPage() {
             </div>
 
             <div data-arato-dialog-body="true" style={{ background: "#E8E8E8", border: "0.5px solid #11111140", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: "#0D0D0D" }}>
-              ⟳ Ao salvar: baixa automática do estoque dos corretivos + lançamento CP "Insumos / Corretivos" no financeiro.
+              ⟳ Ao salvar: baixa automática do estoque dos corretivos pelo custo médio. Não gera título no Contas a Pagar: o título nasce na NF de compra.
             </div>
 
             {erro && <div style={{ background: "#FCEBEB", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#791F1F" }}>{erro}</div>}
