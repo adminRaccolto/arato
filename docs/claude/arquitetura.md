@@ -1,0 +1,214 @@
+# Arquitetura e padrões do sistema
+
+> Movido do CLAUDE.md em 06/12/2026. O CLAUDE.md aponta para cá; abra quando a tarefa tocar este assunto.
+> Cada bloco foi definido na sessão indicada (ver `docs/claude/historico.md`). Regra nova de arquitetura: acrescentar aqui.
+
+## Índice
+
+- Arquitetura importante — ciclos vs safras
+- Padrão de exportação (aplicar em todos os relatórios)
+- Arquitetura — NF de Produtos vs NF de Serviços
+- Arquitetura — Classificação de Grãos
+- Arquitetura — DRE Agrícola
+- Arquitetura — Automações (Cron Jobs)
+- Arquitetura — Parâmetros do Sistema
+- Arquitetura — Expedição de Grãos
+- Arquitetura — LCDPR + SPED ECD
+- Arquitetura — Conta (tenant raiz)
+- Padrão da página de importação (para referência)
+- Arquitetura de Add-ons Opcionais
+- Padrão do módulo algodão
+- Arquitetura — Entidade Contábil
+- Arquitetura — IA Cédula (Add-on ia_cedula)
+- Arquitetura definitiva — Compromissos em Grãos
+- Colunas NOT NULL em `contratos` (aprendido na migration)
+- Arquitetura — Romaneio de Colheita Própria
+- Arquitetura — LCDPR reconstruído (leiaute 1.3)
+- Arquitetura — Previsão de Gastos
+
+## Arquitetura importante — ciclos vs safras
+_Origem: Sessão 12 — 16 de abril de 2026_
+
+- `safras` está vazio — não usar
+- `ciclos` é a tabela real, populada em Cadastros; tem `cultura` + `ano_safra_id`
+- Todas as operações (plantio, pulv, colheita, etc.) usam `ciclo_id NOT NULL REFERENCES ciclos`
+- Modal de operação: select de Ano Safra filtra o select de Ciclo
+
+## Padrão de exportação (aplicar em todos os relatórios)
+_Origem: Sessão 13 — 16 de abril de 2026_
+
+- **PDF**: `@media print` com layout dedicado (logo fazenda, filtros, usuário, data, tabela, rodapé)
+- **XLSX**: `import("xlsx")` dinâmico; aba Resumo + aba Dados; `XLSX.writeFile(wb, nome)`
+- **WhatsApp**: upload Storage → link + wa.me; modal com opções de API para automação
+- Bucket Supabase necessário: `arquivos` (público) — criar em Storage → New Bucket
+
+## Arquitetura — NF de Produtos vs NF de Serviços
+_Origem: Sessão 14 — 17 de abril de 2026_
+
+- NF de Produtos: `app/compras/nf/page.tsx` — tem CFOP, NCM, itens, movimentação estoque, SEFAZ
+- NF de Serviços: `app/compras/nf-servico/page.tsx` — tem LC 116, ISS, CNAE, discriminação, Prefeitura
+- São documentos completamente diferentes — nunca misturar em um único componente
+
+## Arquitetura — Classificação de Grãos
+_Origem: Sessão 14 — 17 de abril de 2026_
+
+- `padroes_classificacao` (DB) = tabela auxiliar configurável por fazenda+commodity — carregada em Cadastros
+- No romaneio: todos os sub-parâmetros são informados individualmente; `avariados_pct` é calculado automaticamente como soma
+- Dois pesos: `peso_classificado_kg` (balança saída fazenda) vs `peso_liquido_destino` (balança comprador) — divergência em kg e %
+
+## Arquitetura — DRE Agrícola
+_Origem: Sessão 15 — 17 de abril de 2026_
+
+- Receitas: contratos confirmados/encerrados; fallback sacas × preço do orçamento
+- CPV: plantios (sementes), adubações_base (fertilizantes), pulverizações (defensivos), correcoes_solo, + contas_pagar por categoria
+- Deduções automáticas: Funrural 1,5% + SENAR 0,2%
+- Ponto de equilíbrio calculado como `custo_total / preco_medio_sc`
+- ROI = `resultado_liquido / custo_total × 100`
+- Todas as métricas disponíveis por ha e por saca
+
+## Arquitetura — Automações (Cron Jobs)
+_Origem: Sessão 16 — 18 de abril de 2026_
+
+- Segurança: header `Authorization: Bearer <CRON_SECRET>` — Vercel injeta automaticamente; sem secret em local → permite
+- Service Role Key: crons usam `SUPABASE_SERVICE_ROLE_KEY` (não anon key) para ignorar RLS e ler todas as fazendas
+- Destinatários: lidos da tabela `perfis` (campo `email`) — um e-mail por fazenda com todos os usuários em cópia
+- Horário: UTC+0 10h = BRT 7h — `0 10 * * *` (diário) e `0 10 * * 1` (segunda)
+- Variáveis obrigatórias: `RESEND_API_KEY`, `RESEND_FROM`, `SUPABASE_SERVICE_ROLE_KEY`
+- Variáveis opcionais: `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`
+- Painel em `/configuracoes/automacoes` para disparar manualmente e verificar status
+
+## Arquitetura — Parâmetros do Sistema
+_Origem: Sessão 17 — 18 de abril de 2026_
+
+- Todos os parâmetros externos (fiscal, MDF-e, integrações) ficam em `configuracoes_modulo` — JSONB por `(fazenda_id, modulo)`
+- Nova implantação: entra no Supabase, abre Parâmetros do Sistema, preenche 1 vez, pronto
+- Sem variáveis de ambiente hardcoded para dados de clientes
+- Transportadoras/Veículos/Motoristas cadastrados aqui são selecionáveis na Expedição
+
+## Arquitetura — Expedição de Grãos
+_Origem: Sessão 17 — 18 de abril de 2026_
+
+- Três rotas são mutuamente exclusivas por carga: `transbordo_sem_nf` (sem doc fiscal), `transbordo_com_remessa` (CFOP 5905, NF Remessa), `direto_comprador` (CFOP 6101, NF Venda)
+- Peso aproximado: campo `peso_aproximado_kg` preenchido → carga sinalizada → obrigatório informar peso destino antes de encerrar
+- Divergência > 1%: observação marcada `[NF COMPLEMENTAR NECESSÁRIA]` para providenciar ajuste fiscal
+- MDF-e simula autorização por ora — integração real com SEFAZ via biblioteca ACBr/Node é próximo passo
+- Pipeline de status avança com botão "Avançar →" na tabela ou no modal detalhe
+
+## Arquitetura — LCDPR + SPED ECD
+_Origem: Sessão 18 — 22 de abril de 2026_
+
+- `vinculo_atividade`: campo em `lancamentos` e `nf_entradas` — classifica se o lançamento é rural, PF, investimento ou não tributável
+- `entidade_contabil`: `'pf'` (produtor, CPF) ou `'pj'` (empresa, CNPJ) — permite PF e PJ coexistir na mesma fazenda
+- `config_contabilidade`: uma linha por entidade; armazena dados do livro, método, responsável técnico e termos
+- Cadeia contábil: `lancamentos.operacao_id` → `operacoes_gerenciais.conta_debito/conta_credito` → SPED ECD
+- Método de escrituração (G/R/B) é parâmetrizável — decisão do contador, não do sistema
+- LCDPR filtra lançamentos com `vinculo_atividade = 'rural'`
+- SPED ECD gera blocos 0, I e 9 (leiaute 10); transmissão via PGE da Receita Federal
+
+## Arquitetura — Conta (tenant raiz)
+_Origem: Sessão 19 — 28 de abril de 2026_
+
+- `contas` é a raiz do SaaS: um produtor com 3 fazendas tem 1 conta + 3 fazendas
+- `perfis.conta_id` = tenant do usuário. `perfis.fazenda_id` = fazenda ativa no momento
+- Farm switcher: `TopNav` busca todas as fazendas da `conta_id` atual; >1 fazenda exibe dropdown
+- Troca de fazenda: `setFazendaAtiva()` atualiza `perfis.fazenda_id` no banco e em memória
+- Raccotlo admin: `conta_id = NULL` no perfil deles; bypass via `role = 'raccotlo'`
+- Novos clientes via `novo-cliente`: conta criada automaticamente no onboarding
+
+## Padrão da página de importação (para referência)
+_Origem: Sessão 20 — 2 de junho de 2026_
+
+```
+Aba = "pessoas" | "cp" | "cr" | "insumos" | "produtos" | "maquinas" | "contratos_fin" | "arrendamentos"
+Padrão de cada aba:
+  1. type XxxRow = { colunas + _status + _msg }
+  2. TEMPLATE_XXX = [[header], [exemplo1], [exemplo2]]
+  3. INSTRUCOES_XXX = [[linha instrução], ...]
+  4. validarXxx(r) → XxxRow com _status "ok"|"erro"|"duplicado"
+  5. importarXxx() → supabase insert com upsert/verificação
+  6. UI: UploadZone → parseXlsx → validar → PreviewTable → botão Importar → Resultado
+```
+
+## Arquitetura de Add-ons Opcionais
+_Origem: Sessão julho/2026 — Módulo Algodão (Add-on)_
+
+- `conta_modulos` (tabela existente): `(conta_id, modulo, habilitado)` — override por conta
+- `AuthProvider.podeAcessarPlano(modulo)` agora lê os overrides **primeiro**, antes de verificar o plano
+- `/admin/modulos` — grupo "Add-ons Opcionais": algodao, cerealista, sementes, pecuaria
+- TopNav: grupo Algodão condicional via `NAV_MODULE_MAP["algodao"] = ["algodao"]`
+
+## Padrão do módulo algodão
+_Origem: Sessão julho/2026 — Módulo Algodão (Add-on)_
+
+- Ciclos filtrados por `cultura ILIKE '%algodão%'` da fazenda selecionada
+- Algodoeira = pessoa do cadastro `pessoas` (tipo comprador/algodoeira)
+- 1 fardo pluma ≈ 220 kg · 14,67 @ · preco_arroba via `/api/precos` (CT=F Yahoo Finance)
+- Threshold bicudo configurável como constante `THRESHOLD_BICUDO = 8`
+
+## Arquitetura — Entidade Contábil
+_Origem: Sessão julho/2026 — Add-on IA Cédula, correções contábeis e performance_
+
+- Estoque continua por `fazenda_id` — não muda
+- A entidade fiscal fica na `fazendas` e propaga via trigger para `lancamentos` e `nf_entradas`
+- LCDPR filtra `entidade_contabil = 'pf'`; SPED ECD filtra `entidade_contabil = 'pj'`
+- Um produtor com fazendas em CPF e CNPJ distintos tem os livros separados automaticamente
+- Campos manuais `entidade_contabil` em `lancamentos` têm precedência (trigger só preenche se NULL)
+
+## Arquitetura — IA Cédula (Add-on ia_cedula)
+_Origem: Sessão julho/2026 — Melhorias IA Cédula (Add-on)_
+
+- Fluxo: PDF enviado → IA extrai → cliente faz matching (CNPJ vs pessoas, CPF vs produtores) sem API route adicional
+- `data_liberacao`: se o campo na cédula diz "imediata/imediato" → usar data_contrato
+- `valor_liberado` ≠ `valor_financiado` quando há recursos próprios: a IA extrai só o que o banco financia
+- Para múltiplos empreendimentos (ex: 2 em uma cédula CAIXA): valor e parcelas são somados por data
+- Cronograma do PDF tem precedência sobre cálculo SAC/PRICE — mais preciso que a estimativa
+
+## Arquitetura definitiva — Compromissos em Grãos
+_Origem: Sessão agosto/2026 — Compromissos em Grãos + fix Endividamento PTAX_
+
+- **Barter não existe de forma autônoma** — sempre vinculado a pedido de compra, compra de terra ou arrendamento
+- **Um contrato de grãos por parcela** de compra de terra paga em sacas (moeda_parcela != 'BRL')
+- **Um contrato de grãos por pedido de compra** com pagamento barter
+- Tudo em `contratos` com flags: `is_arrendamento`, `is_compra_terra`, `is_barter`
+
+## Colunas NOT NULL em `contratos` (aprendido na migration)
+_Origem: Sessão agosto/2026 — Compromissos em Grãos + fix Endividamento PTAX_
+
+- `safra` — texto da descrição do ano safra (ex: "2025/2026") — obrigatório, usar `COALESCE(asf.descricao, '')`
+- `preco` — usar `COALESCE(cct.preco_sc_ref, 0)`
+- `modalidade` — CHECK IN ('fixo','a_fixar','barter') — nunca inserir 'compra_terra'
+- `tipo` — CHECK IN ('venda','compra','barter','troca') — nunca inserir 'compra_terra'
+- Para contratos de grãos originados de compra de terra: `tipo='venda'`, `modalidade='fixo'`
+
+## Arquitetura — Romaneio de Colheita Própria
+_Origem: Sessão setembro/2026 — Correções DRE, App Campo e Unificação Romaneio_
+
+- `colheita_romaneios` (tabela antiga): não mais usada no frontend. Dados históricos permanecem.
+- `romaneios_entrada` (tabela principal): único sistema de romaneio. `colheita_id` é o elo com a colheita.
+- Fluxo obrigatório: Peso Bruto (`em_pesagem`) → Tara + Depósito (`confirmado`) = entrada no estoque
+- `confirmarRomaneioEntrada()` em `lib/db.ts` cria `movimentacoes_estoque` e marca `entrada_estoque: true` — idempotente
+- Tela Colheita Própria: `+ Romaneio` no card e `+ Novo Romaneio` na expansão expandem o mesmo modal completo
+- Modal detecta modo: cabeçalho "Romaneio de Entrada — Colheita" (novo) vs "Capturar Tara — [PLACA]" (edição de em_pesagem)
+
+## Arquitetura — LCDPR reconstruído (leiaute 1.3)
+_Origem: Sessão setembro/2026 (2) — Auditoria Rotas/Fluxos, Estoque e Reconstrução do LCDPR (commit 64ff53b)_
+
+- O único campo de classificação real do arquivo é `Q100.TIPO_LANC` (1/2/3) — não existe hierarquia de categorias tipo plano de contas dentro do LCDPR em si
+- Contas bancárias do tipo `"caixa"` e `"transitoria"` (enum já existente em `contas_bancarias.tipo_conta`) mapeiam direto para os códigos especiais 000/999 do registro Q100 — não entram no registro 0050
+- `lancamentos` não tem CPF/CNPJ direto — resolvido via `pessoa_id → pessoas.cpf_cnpj`
+- O gerador é só leitura/exportação: nunca altera `lancamentos`; não corrige declarações de anos anteriores já entregues
+
+## Arquitetura — Previsão de Gastos
+_Origem: Sessão de 21 de outubro de 2026 — Previsão de Gastos (Previsto × Realizado)_
+
+- Linha de previsão = OG (obrigatória, pode ser grupo; casa com OGs filhas por prefixo de `og_classificacao`) + valor + vencimento
+  (+ fornecedor, ciclo, centro de custo, produtor/empresa opcionais). Nunca é apagada (cancelar = status `cancelada`).
+- Enquanto tem saldo, mantém um título `natureza='previsao'` em `lancamentos` (`previsao_gasto_id`) → aparece no CP e no fluxo.
+- Consumo (NF de entrada, CP manual, Efetivar no CP, fechar folha) → `consumirPrevisao`: previsão fica `cumprida`; diferença
+  acima da tolerância → `pendente_decisao` (aba Decisão do Gestor: efetivar = desvio / manter saldo = volta a `aberta`).
+  Sobra pendente continua prevista no caixa até o gestor decidir.
+- Vencida (aberta, saldo > 0, vencimento < hoje) → aba Vencidas: nova data ou efetivar (`vencida_efetivada`).
+- Desvio do relatório é sempre calculado (Previsto − Realizado); Realizado = todos os títulos reais da OG (lancamentos +
+  empresa_lancamentos), não só os vindos de previsão.
+- Folha: rascunho cria linhas `origem='folha'` (`folha_id`); fechar consome; reabrir/excluir apaga e refaz.
+- Contratos financeiros e arrendamentos ficam fora (decisão do dono).
