@@ -365,10 +365,11 @@ const salvar = async (confirmar = false) => {
       titulo: "Estornar romaneio",
       mensagem: `A entrada de ${fmt(sc, 2)} sc no estoque será desfeita e o romaneio ${r.ticket_numero ?? ""} volta para ${r.colheita_id ? "Em Pesagem" : "rascunho"}, para corrigir ou excluir.`,
       perigo: true,
+      textoConfirmar: "Estornar",
     }))) return;
     setEstornando(true);
     try {
-      const res = await estornarRomaneioEntradaNoServidor(r.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true }));
+      const res = await estornarRomaneioEntradaNoServidor(r.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true, textoConfirmar: "Estornar mesmo assim" }));
       if (!res.ok) { if (!res.cancelado) alert("Não foi possível estornar: " + res.error); return; }
       const atualizado: RomaneioEntrada = { ...r, status: res.status, entrada_estoque: false };
       setRomaneios(prev => prev.map(x => x.id === r.id ? atualizado : x));

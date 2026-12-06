@@ -461,10 +461,11 @@ export default function ColheitaPage() {
         ? `Este romaneio já deu entrada de ${fmt(sc, 2)} sc no estoque. A entrada será estornada e o romaneio removido.`
         : "Remover este romaneio?",
       perigo: true,
+      textoConfirmar: confirmado ? "Estornar e remover" : "Remover",
     }))) return;
     try {
       if (confirmado) {
-        const res = await estornarRomaneioEntradaNoServidor(rom.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true }));
+        const res = await estornarRomaneioEntradaNoServidor(rom.id, mensagem => confirmarAcao({ titulo: "Saldo ficará negativo", mensagem, perigo: true, textoConfirmar: "Estornar mesmo assim" }));
         if (!res.ok) { if (!res.cancelado) setErro("Não foi possível estornar a entrada no estoque: " + res.error); return; }
       }
       await excluirRomaneioEntrada(rom.id);
