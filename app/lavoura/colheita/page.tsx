@@ -20,6 +20,7 @@ import {
   confirmarRomaneioEntrada,
   excluirRomaneioEntrada,
   finalizarColheita,
+  listarRomaneiosConfirmadosDasColheitas,
   listarTodosCiclos,
   listarAnosSafra,
   listarTalhoes,
@@ -30,6 +31,7 @@ import {
 import type { ColheitaRegistro, RomaneioEntrada, Ciclo, AnoSafra, Talhao, Deposito, Insumo, Fazenda } from "../../../lib/supabase";
 import { listarCiclosDasFazendas, listarTalhoesDasFazendas } from "../../../lib/db";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
+import { totaisDaColheita, type RomaneioParaTotal } from "../../../lib/colheita/totais";
 import { estornarRomaneioEntradaNoServidor } from "../../../lib/estoque/estorno-romaneio";
 
 // ────────────────────────────────────────────────────────────
@@ -115,7 +117,27 @@ const calcDescAvar  = (pl: number, a: number, aPad: number) => a > aPad ? +(pl *
 // Tipos auxiliares
 // ────────────────────────────────────────────────────────────
 
-type ColheitaComRomaneios = ColheitaRegistro & { romaneios?: RomaneioEntrada[] };
+type ColheitaComRomaneios = ColheitaRegistro & { romaneios?: RomaneioEntrada[]; romaneios_confirmados?: number };
+
+// Totais do card vêm dos romaneios confirmados (romaneios_entrada), não dos campos gravados na colheita — estes só
+// passam a acompanhar depois da Seção 474. Colheita sem romaneio confirmado mantém o que está gravado.
+function aplicarTotais(c: ColheitaComRomaneios, roms: RomaneioParaTotal[]): ColheitaComRomaneios {
+  const t = totaisDaColheita(c.area_ha, roms);
+  return { ...c, ...t, umidade_media: t.umidade_media ?? undefined, impureza_media: t.impureza_media ?? undefined,
+    avariados_media: t.avariados_media ?? undefined, produtividade_sc_ha: t.produtividade_sc_ha ?? undefined };
+}
+// roms = todos os romaneios da colheita: zerar é certo se nenhum está confirmado (p. ex. depois de estornar o último)
+function comRomaneios(c: ColheitaComRomaneios, roms: RomaneioEntrada[]): ColheitaComRomaneios {
+  const base = { ...c, romaneios: roms };
+  return roms.length > 0 || (c.romaneios_confirmados ?? 0) > 0 ? aplicarTotais(base, roms) : base;
+}
+async function comTotais(cs: ColheitaComRomaneios[]): Promise<ColheitaComRomaneios[]> {
+  if (!cs.length) return cs;
+  const roms = await listarRomaneiosConfirmadosDasColheitas(cs.map(c => c.id));
+  const porColheita = new Map<string, RomaneioParaTotal[]>();
+  for (const r of roms) if (r.colheita_id) porColheita.set(r.colheita_id, [...(porColheita.get(r.colheita_id) ?? []), r]);
+  return cs.map(c => { const rs = porColheita.get(c.id); return rs?.length ? aplicarTotais(c, rs) : { ...c, romaneios_confirmados: 0 }; });
+}
 
 const COLHEITA_VAZIO: Omit<ColheitaRegistro, "id" | "created_at"> = {
   fazenda_id:            "",
@@ -218,7 +240,7 @@ export default function ColheitaPage() {
         listarInsumos(fazendaId),
       ]);
       const c = fazendaFiltro ? allC.filter(x => x.fazenda_id === fazendaFiltro) : allC;
-      setColheitas(c);
+      setColheitas(await comTotais(c));
       setTalhoes(t);
       setDepositos(d);
       setInsumos(ins.filter(i => i.categoria === "produto_agricola"));
@@ -239,7 +261,7 @@ export default function ColheitaPage() {
     if (expandido === id) { setExpandido(null); return; }
     setExpandido(id);
     const roms = await listarRomaneiosEntradaDaColheita(id);
-    setColheitas(prev => prev.map(c => c.id === id ? { ...c, romaneios: roms } : c));
+    setColheitas(prev => prev.map(c => c.id === id ? comRomaneios(c, roms) : c));
   };
 
   // ── Stats ─────────────────────────────────────────────────
@@ -403,7 +425,7 @@ export default function ColheitaPage() {
       setModalRomaneio(null);
       setEditRomaneio(null);
       const roms = await listarRomaneiosEntradaDaColheita(colId);
-      setColheitas(prev => prev.map(c => c.id === colId ? { ...c, romaneios: roms } : c));
+      setColheitas(prev => prev.map(c => c.id === colId ? comRomaneios(c, roms) : c));
       setExpandido(colId);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao salvar peso bruto");
@@ -440,8 +462,8 @@ export default function ColheitaPage() {
       setModalRomaneio(null);
       setEditRomaneio(null);
       const roms = await listarRomaneiosEntradaDaColheita(colId);
-      const cols = await listarColheitasDaConta(fazendaId);
-      setColheitas(cols.map(c => c.id === colId ? { ...c, romaneios: roms } : c));
+      const cols = await comTotais(await listarColheitasDaConta(fazendaId));
+      setColheitas(cols.map(c => c.id === colId ? comRomaneios(c, roms) : c));
       setExpandido(colId);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao confirmar entrada");
@@ -470,7 +492,7 @@ export default function ColheitaPage() {
       }
       await excluirRomaneioEntrada(rom.id);
       const roms = await listarRomaneiosEntradaDaColheita(colheitaId);
-      setColheitas(prev => prev.map(c => c.id === colheitaId ? { ...c, romaneios: roms } : c));
+      setColheitas(prev => prev.map(c => c.id === colheitaId ? comRomaneios(c, roms) : c));
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : "Erro ao remover");
     }
@@ -1276,6 +1298,12 @@ export default function ColheitaPage() {
 
               {/* Produto para entrada de estoque */}
               {(() => {
+                // Romaneios confirmados já deram entrada no estoque um a um — Finalizar não lança de novo (lib/db.ts)
+                if ((modalFinalizar.romaneios_confirmados ?? 0) > 0) return (
+                  <div style={{ fontSize: 12, background: "#ECFDF5", color: "#14532D", padding: "8px 12px", borderRadius: 8 }}>
+                    A entrada no estoque já foi feita pelos <strong>{modalFinalizar.romaneios_confirmados} romaneios confirmados</strong> ({fmt(modalFinalizar.total_sacas, 1)} sc), cada um ao ser confirmado. Finalizar não lança de novo.
+                  </div>
+                );
                 const ciclo = todosCiclos.find(ci => ci.id === modalFinalizar.ciclo_id);
                 const produtoNoCiclo = ciclo?.produto_agricola_id ? insumos.find(i => i.id === ciclo.produto_agricola_id) : null;
                 return (

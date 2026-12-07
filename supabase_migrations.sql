@@ -24088,3 +24088,59 @@ ALTER TABLE colheitas
   ADD COLUMN IF NOT EXISTS insumo_id uuid REFERENCES insumos(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_colheitas_insumo ON colheitas(insumo_id) WHERE insumo_id IS NOT NULL;
 NOTIFY pgrst, 'reload schema';
+
+-- =============================================================================
+-- Seção 474 — Totais da colheita a partir dos romaneios de entrada (06/12/2026)
+-- Os romaneios da Colheita Própria vão para romaneios_entrada (colheita_id), mas os totais da colheita (total_sacas,
+-- pesos, médias, produtividade) só eram recalculados pela tabela antiga colheita_romaneios — ficavam em 0: o card
+-- mostrava "Aguardando pesagem", Finalizar mostrava 0 sc e o DRE, produção 0. Agora todo romaneio confirmado,
+-- estornado, alterado ou removido recalcula a colheita dele. Conta só romaneio confirmado e aprovado (App Campo).
+-- =============================================================================
+CREATE OR REPLACE FUNCTION fn_colheita_recalcular_totais(p_colheita uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF p_colheita IS NULL THEN RETURN; END IF;
+  UPDATE colheitas c SET
+    total_kg_bruto        = t.kg_liquido,
+    total_kg_classificado = t.kg_classificado,
+    total_sacas           = t.sacas,
+    umidade_media         = t.umidade,
+    impureza_media        = t.impureza,
+    avariados_media       = t.avariados,
+    produtividade_sc_ha   = CASE WHEN coalesce(c.area_ha, 0) > 0 THEN t.sacas / c.area_ha END
+  FROM (
+    SELECT
+      coalesce(sum(coalesce(r.peso_liquido_kg, coalesce(r.peso_bruto_kg, 0) - coalesce(r.tara_kg, 0))), 0) AS kg_liquido,
+      coalesce(sum(coalesce(r.peso_classificado_kg, 0)), 0)                                                 AS kg_classificado,
+      coalesce(sum(coalesce(r.sacas, 0)), 0)                                                                AS sacas,
+      avg(nullif(r.umidade_pct, 0))   AS umidade,
+      avg(nullif(r.impureza_pct, 0))  AS impureza,
+      avg(nullif(r.avariados_pct, 0)) AS avariados
+    FROM romaneios_entrada r
+    WHERE r.colheita_id = p_colheita AND r.status = 'confirmado' AND coalesce(r.status_campo, 'aprovado') = 'aprovado'
+  ) t
+  WHERE c.id = p_colheita;
+END $$;
+
+CREATE OR REPLACE FUNCTION trg_fn_romaneio_entrada_colheita() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN PERFORM fn_colheita_recalcular_totais(NEW.colheita_id); END IF;
+  IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND OLD.colheita_id IS DISTINCT FROM NEW.colheita_id) THEN
+    PERFORM fn_colheita_recalcular_totais(OLD.colheita_id);
+  END IF;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS trg_romaneio_entrada_colheita ON romaneios_entrada;
+CREATE TRIGGER trg_romaneio_entrada_colheita AFTER INSERT OR UPDATE OR DELETE ON romaneios_entrada
+  FOR EACH ROW EXECUTE FUNCTION trg_fn_romaneio_entrada_colheita();
+
+-- Acerto das colheitas que já têm romaneio (a tabela antiga colheita_romaneios está vazia — nada a somar dela)
+DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN SELECT DISTINCT colheita_id FROM romaneios_entrada WHERE colheita_id IS NOT NULL LOOP
+    PERFORM fn_colheita_recalcular_totais(r.colheita_id);
+  END LOOP;
+END $$;
+NOTIFY pgrst, 'reload schema';

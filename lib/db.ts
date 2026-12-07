@@ -15,6 +15,7 @@ import { statusDoContrato } from "./financeiro/refinanciamento";
 import { cotacaoDoContrato } from "./financeiro/moeda";
 import { itemDoCliente } from "./estoque/duplicados";
 import { falharSeErro } from "./db-util";
+import type { RomaneioParaTotal } from "./colheita/totais";
 import { unificarPremiacoes, type OrigemPremiacao } from "./folha/premiacoes-origem";
 import { ajustarSaldoPedidoNoFC } from "./financeiro/saldo-pedido";
 import { ptaxDoDiaQualquerLado } from "./financeiro/ptax";
@@ -5206,6 +5207,12 @@ async function recalcularColheita(colheita_id: string, fazenda_id: string): Prom
 // Finaliza colheita: entrada de estoque de produto agrícola
 export async function finalizarColheita(colheita: ColheitaRegistro, insumoId: string | null): Promise<void> {
   if (colheita.total_sacas <= 0) return;
+  // Os romaneios de entrada já deram entrada no estoque, um a um, ao serem confirmados. Lançar o total da colheita de
+  // novo aqui dobraria o estoque (achado 06/12/2026, ao corrigir os totais da colheita).
+  const { count, error: errRom } = await supabase.from("romaneios_entrada")
+    .select("id", { count: "exact", head: true }).eq("colheita_id", colheita.id).eq("entrada_estoque", true);
+  if (errRom) throw errRom;
+  if ((count ?? 0) > 0) return;
   const qtd = colheita.total_sacas; // unit: sc
 
   if (insumoId) {
@@ -7712,6 +7719,23 @@ export async function listarRomaneiosEntradaDaColheita(colheita_id: string): Pro
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data ?? [];
+}
+
+/** Romaneios confirmados das colheitas informadas — base dos totais do card (lib/colheita/totais.ts). Paginado. */
+export async function listarRomaneiosConfirmadosDasColheitas(colheita_ids: string[]): Promise<(RomaneioParaTotal & { id: string; colheita_id: string | null })[]> {
+  const out: (RomaneioParaTotal & { id: string; colheita_id: string | null })[] = [];
+  for (let i = 0; i < colheita_ids.length; i += 150) {
+    const lote = colheita_ids.slice(i, i + 150);
+    for (let o = 0; ; o += 1000) {
+      const { data, error } = await supabase.from("romaneios_entrada")
+        .select("id, colheita_id, status, status_campo, sacas, peso_bruto_kg, tara_kg, peso_liquido_kg, peso_classificado_kg, umidade_pct, impureza_pct, avariados_pct")
+        .in("colheita_id", lote).eq("status", "confirmado").order("id").range(o, o + 999);
+      if (error) throw error;
+      out.push(...(data ?? []));
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  return out;
 }
 
 export async function listarRomaneiosEntradaDaConta(fazenda_id_fallback?: string | null): Promise<RomaneioEntrada[]> {

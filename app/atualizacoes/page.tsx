@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.06-c",
+    data: "06/12/2026",
+    titulo: "Colheita soma os romaneios confirmados",
+    modulos: ["Produção", "Estoque", "Resultados"],
+    itens: [
+      { tipo: "correcao", texto: "A colheita não somava os romaneios de entrada confirmados: o card continuava em \"Aguardando pesagem\", Finalizar Colheita mostrava 0 sc e o DRE, produção zero. Agora peso líquido, peso classificado, sacas, médias de umidade/impureza e produtividade da colheita vêm dos romaneios confirmados e acompanham cada confirmação, estorno ou remoção." },
+      { tipo: "correcao", texto: "Finalizar Colheita não dá mais uma segunda entrada no estoque quando os romaneios já deram (cada romaneio entra no estoque ao ser confirmado); a janela mostra quantos romaneios e quantas sacas já entraram." },
+    ],
+    onde: "Produção → Colheita → Colheita",
+  },
+  {
     versao: "2026.12.06-b",
     data: "06/12/2026",
     titulo: "Estorno de romaneio de entrada confirmado",
