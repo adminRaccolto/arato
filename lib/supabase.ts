@@ -1963,6 +1963,8 @@ export type ColheitaRegistro = {
   impureza_media?: number;              // % média
   avariados_media?: number;             // % média
   produtividade_sc_ha?: number;         // total_sacas / area_ha
+  finalizada_em?: string | null;        // Seção 475 — colheita fechada para novos romaneios
+  finalizada_por?: string | null;
   observacao?: string;
   created_at?: string;
 };

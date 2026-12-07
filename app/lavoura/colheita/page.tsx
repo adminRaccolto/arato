@@ -20,6 +20,7 @@ import {
   confirmarRomaneioEntrada,
   excluirRomaneioEntrada,
   finalizarColheita,
+  reabrirColheita,
   listarRomaneiosConfirmadosDasColheitas,
   listarTodosCiclos,
   listarAnosSafra,
@@ -515,6 +516,16 @@ export default function ColheitaPage() {
     }
   };
 
+  const reabrir = async (col: ColheitaComRomaneios) => {
+    if (!(await confirmarAcao({ titulo: "Reabrir colheita", mensagem: "A colheita volta a aceitar romaneios. Estoque e DRE não mudam.", textoConfirmar: "Reabrir" }))) return;
+    try {
+      await reabrirColheita(col.id);
+      setColheitas(prev => prev.map(c => c.id === col.id ? { ...c, finalizada_em: null, finalizada_por: null } : c));
+    } catch (e: unknown) {
+      setErro(e instanceof Error ? e.message : "Erro ao reabrir");
+    }
+  };
+
   // ── Labels helpers ────────────────────────────────────────
 
   const CULTURAS: Record<string, string> = { soja: "Soja", milho1: "Milho 1ª", milho2: "Milho 2ª", algodao: "Algodão", trigo: "Trigo", sorgo: "Sorgo" };
@@ -624,6 +635,7 @@ export default function ColheitaPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {colheitas.map(col => {
               const isExp = expandido === col.id;
+              const finalizada = !!col.finalizada_em;
               const prodLabel = PRODUTOS_PADRAO[col.produto]?.label ?? col.produto;
               return (
                 <div key={col.id} style={{
@@ -692,7 +704,17 @@ export default function ColheitaPage() {
                     </div>
 
                     {/* Botões ação */}
-                    <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "nowrap", width: "auto" }}>
+                    <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "nowrap", width: "auto", alignItems: "center" }}>
+                      {finalizada ? (<>
+                      <span title={`Finalizada em ${new Date(col.finalizada_em!).toLocaleString("pt-BR")}`}
+                        style={{ fontSize: 12, fontWeight: 600, color: "#16A34A", background: "#ECFDF5", border: "0.5px solid #BBF7D0", borderRadius: 7, padding: "6px 12px", whiteSpace: "nowrap" }}>
+                        ✓ Finalizada em {new Date(col.finalizada_em!).toLocaleDateString("pt-BR")}
+                      </span>
+                      <OperationalButton data-arato-button="secondary" onClick={() => reabrir(col)}
+                        style={{ background: "#FBF3E0", color: "#7A5200", border: "0.5px solid #F0D888", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Reabrir
+                      </OperationalButton>
+                      </>) : (<>
                       <OperationalButton data-arato-button="secondary"
                         onClick={() => abrirRomaneio(col.id)}
                         style={{
@@ -716,6 +738,7 @@ export default function ColheitaPage() {
                       >
                         Finalizar
                       </OperationalButton>
+                      </>)}
                       <OperationalButton data-arato-button="secondary"
                         onClick={() => toggleExpandir(col.id)}
                         style={{
@@ -791,10 +814,12 @@ export default function ColheitaPage() {
                                       ⚖ Capturar Tara
                                     </OperationalButton>
                                   )}
+                                  {!finalizada && (
                                   <OperationalButton data-arato-button="icon" onClick={() => removerRomaneio(rom, col.id)}
                                     style={{ background: "none", border: "none", cursor: "pointer", color: "#E24B4A", fontSize: 14 }}>
                                     ×
                                   </OperationalButton>
+                                  )}
                                 </td>
                               </tr>
                             ))}
@@ -835,12 +860,14 @@ export default function ColheitaPage() {
                             Nenhum romaneio lançado. Clique em "+ Romaneio" para adicionar.
                           </div>
                         )}
-                        <div style={{ padding: "8px 20px" }}>
+                        {finalizada ? (
+                          <div style={{ padding: "8px 20px", fontSize: 12, color: "#666" }}>Colheita finalizada: para lançar ou remover romaneios, clique em Reabrir.</div>
+                        ) : <div style={{ padding: "8px 20px" }}>
                           <OperationalButton data-arato-button="secondary" onClick={() => abrirRomaneio(col.id)}
                             style={{ fontSize: 12, color: "#1A5CB8", background: "#EBF3FF", border: "0.5px solid #B8CEED", borderRadius: 6, padding: "5px 12px", cursor: "pointer", fontWeight: 600 }}>
                             + Novo Romaneio
                           </OperationalButton>
-                        </div>
+                        </div>}
                       </div>
                     );
                   })()}
@@ -1338,7 +1365,7 @@ export default function ColheitaPage() {
               })()}
 
               <div data-arato-dialog-body="true" style={{ background: "#FFFBF0", border: "0.5px solid #FDE68A", borderRadius: 8, padding: "10px 14px", fontSize: 12, color: "#92400E" }}>
-                ⚠️ Ao finalizar, o status da safra será atualizado para <strong>Colhida</strong> e a produtividade registrada automaticamente.
+                ⚠️ Ao finalizar, a colheita fica fechada: não recebe novos romaneios e os existentes não podem ser removidos por aqui. Se precisar, use <strong>Reabrir</strong>. A produção e a produtividade já estão no DRE pelos romaneios confirmados.
               </div>
 
               {erro && <div style={{ color: "#E24B4A", fontSize: 13, background: "#FFF5F5", padding: "8px 12px", borderRadius: 7 }}>{erro}</div>}

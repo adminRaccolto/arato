@@ -24144,3 +24144,13 @@ BEGIN
   END LOOP;
 END $$;
 NOTIFY pgrst, 'reload schema';
+
+-- =============================================================================
+-- Seção 475 — Colheita finalizada (06/12/2026)
+-- "Finalizar Colheita" fechava a janela sem gravar nada: a colheita não tinha onde registrar que foi finalizada.
+-- Finalizada = fechada para novos romaneios (pode ser reaberta). Não muda estoque nem DRE.
+-- =============================================================================
+ALTER TABLE colheitas
+  ADD COLUMN IF NOT EXISTS finalizada_em  timestamptz,
+  ADD COLUMN IF NOT EXISTS finalizada_por uuid;
+NOTIFY pgrst, 'reload schema';

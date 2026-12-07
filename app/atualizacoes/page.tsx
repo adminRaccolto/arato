@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.06-d",
+    data: "06/12/2026",
+    titulo: "Finalizar Colheita fecha a colheita de verdade",
+    modulos: ["Produção"],
+    itens: [
+      { tipo: "correcao", texto: "Finalizar Colheita fechava a janela sem gravar nada e a colheita continuava aberta. Agora a colheita fica marcada como \"✓ Finalizada\", com a data, e deixa de aceitar novos romaneios. Para lançar ou remover romaneios depois, use Reabrir. Só finaliza quando todos os romaneios estão confirmados (nenhum em pesagem)." },
+    ],
+    onde: "Produção → Colheita → Colheita",
+  },
+  {
     versao: "2026.12.06-c",
     data: "06/12/2026",
     titulo: "Colheita soma os romaneios confirmados",

@@ -5204,23 +5204,25 @@ async function recalcularColheita(colheita_id: string, fazenda_id: string): Prom
   void fazenda_id; // used by callers, suppress lint
 }
 
-// Finaliza colheita: entrada de estoque de produto agrícola
+// Finaliza colheita: fecha a colheita para novos romaneios (Seção 475).
+// Achado 06/12/2026: o botão só tentava a entrada no estoque e não gravava nada — a colheita continuava aberta.
+// Entrada no estoque: os romaneios confirmados já deram, um a um; só a colheita antiga, sem romaneio de entrada e com
+// total lançado, ainda recebe a entrada aqui.
 export async function finalizarColheita(colheita: ColheitaRegistro, insumoId: string | null): Promise<void> {
-  if (colheita.total_sacas <= 0) return;
-  // Os romaneios de entrada já deram entrada no estoque, um a um, ao serem confirmados. Lançar o total da colheita de
-  // novo aqui dobraria o estoque (achado 06/12/2026, ao corrigir os totais da colheita).
-  const { count, error: errRom } = await supabase.from("romaneios_entrada")
-    .select("id", { count: "exact", head: true }).eq("colheita_id", colheita.id).eq("entrada_estoque", true);
+  const { data: roms, error: errRom } = await supabase.from("romaneios_entrada")
+    .select("id, status, entrada_estoque").eq("colheita_id", colheita.id);
   if (errRom) throw errRom;
-  if ((count ?? 0) > 0) return;
-  const qtd = colheita.total_sacas; // unit: sc
+  const abertos = (roms ?? []).filter(r => r.status !== "confirmado").length;
+  if (abertos) throw new Error(`Há ${abertos} romaneio(s) desta colheita ainda não confirmado(s) (em pesagem ou rascunho). Capture a tara e confirme, ou remova, antes de finalizar.`);
+  const jaEntrou = (roms ?? []).some(r => r.entrada_estoque);
+  if (!jaEntrou && colheita.total_sacas <= 0) throw new Error("Colheita sem romaneio confirmado: lance e confirme os romaneios antes de finalizar.");
 
-  if (insumoId) {
-    // Entrada de estoque do produto agrícola
+  if (!jaEntrou && insumoId) {
+    const qtd = colheita.total_sacas; // unit: sc
     const { data: ins } = await supabase.from("insumos").select("estoque, custo_medio").eq("id", insumoId).single();
     if (ins) {
       await supabase.from("insumos").update({ estoque: (ins.estoque ?? 0) + qtd }).eq("id", insumoId);
-      await supabase.from("movimentacoes_estoque").insert({
+      const { error: errMov } = await supabase.from("movimentacoes_estoque").insert({
         insumo_id: insumoId,
         fazenda_id: colheita.fazenda_id,
         tipo: "entrada",
@@ -5232,8 +5234,23 @@ export async function finalizarColheita(colheita: ColheitaRegistro, insumoId: st
         deposito_id: colheita.deposito_id ?? null,
         auto: true,
       });
+      if (errMov) throw errMov;
     }
   }
+
+  const { data: u } = await supabase.auth.getUser();
+  const { error } = await supabase.from("colheitas")
+    .update({ finalizada_em: new Date().toISOString(), finalizada_por: u.user?.id ?? null }).eq("id", colheita.id);
+  if (error) {
+    if (/finalizada_(em|por)/.test(error.message ?? "")) throw new Error("O banco ainda não tem o campo de colheita finalizada: rode a Seção 475 no Supabase e tente de novo.");
+    throw error;
+  }
+}
+
+/** Reabre uma colheita finalizada para receber romaneios de novo. Não mexe em estoque. */
+export async function reabrirColheita(id: string): Promise<void> {
+  const { error } = await supabase.from("colheitas").update({ finalizada_em: null, finalizada_por: null }).eq("id", id);
+  if (error) throw error;
 }
 
 // ————————————————————————————————————————
