@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemNFe, NFeInput } from "../nfe/builder";
 import { lerPaginas } from "../paginar";
 import { validarReferenciasCliente } from "../api-referencias";
+import { lerAliquotasIbsCbs, exigirAliquotaNaData } from "./ibs-cbs-aliquotas";
 
 type Regra = {id:string;fazenda_id:string;nome?:string;ncm?:string;cfop_interno?:string;cfop_externo?:string;cfop_dentro?:string;cfop_fora?:string;
   icms_cst_interno?:string;icms_cst_externo?:string;icms_aliq?:number;icms_base_reduzida_pct?:number;pis_cst?:string;pis_aliq?:number;cofins_cst?:string;cofins_aliq?:number;
@@ -31,6 +32,8 @@ export async function resolverTributacaoNFe(db:SupabaseClient,fazendaId:string,i
   if(input.operacao_gerencial_id)await validarReferenciasCliente(db,fazendaId,[{tabela:"operacoes_gerenciais",id:input.operacao_gerencial_id,global:true}]);
   const data=input.data_emissao?.slice(0,10) ?? new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Cuiaba"}).format(new Date());
   const vigente=(r:Regra)=>(!r.vigencia_inicio||r.vigencia_inicio<=data)&&(!r.vigencia_fim||r.vigencia_fim>=data);
+  // Alíquotas de IBS/CBS: tabela nacional por vigência (Seção 476); NCM/operação definem só CST, classificação e redução
+  const aliqNacional=config.ibs_cbs_ativo==="sim"?exigirAliquotaNaData(await lerAliquotasIbsCbs(db),data):null;
   return Promise.all(input.itens.map(async item=>{
     const icmsManual = item.cst_icms_manual === true;
     if (icmsManual && (!item.cst_icms || ["1","4"].includes(crt)))
@@ -74,9 +77,9 @@ export async function resolverTributacaoNFe(db:SupabaseClient,fazendaId:string,i
       const classe=op?.ibs_cbs_cclasstrib || ncm?.ibs_cbs_cclasstrib;
       if(!cst||!classe)throw new Error("Informe CST e classificação IBS/CBS do NCM "+item.ncm+".");
       if(!classe.startsWith(cst))throw new Error("CST e classificação IBS/CBS incompatíveis para o NCM "+item.ncm+".");
-      const teste2026=data.startsWith("2026-");
-      out.ibsCbs={cst,cclasstrib:classe,ibsEstadualAliq:teste2026?0.1:Number(ncm?.ibs_estadual_aliq ?? 0),ibsMunicipalAliq:teste2026?0:Number(ncm?.ibs_municipal_aliq ?? 0),cbsAliq:teste2026?0.9:Number(ncm?.cbs_aliq ?? 0),reducaoPct:Number(op?.ibs_cbs_reducao_pct ?? ncm?.ibs_cbs_reducao_pct ?? 0)};
-      out.regra_fiscal={...out.regra_fiscal,calendario:teste2026?"RTC-2026":"cadastro-vigente",crt};
+      const a=aliqNacional!;
+      out.ibsCbs={cst,cclasstrib:classe,ibsEstadualAliq:a.ibs_uf_aliq,ibsMunicipalAliq:a.ibs_mun_aliq,cbsAliq:a.cbs_aliq,reducaoPct:Number(op?.ibs_cbs_reducao_pct ?? ncm?.ibs_cbs_reducao_pct ?? 0)};
+      out.regra_fiscal={...out.regra_fiscal,calendario:`tabela-nacional ${a.vigencia_inicio}: ${a.fonte}`,crt};
     }
     return out;
   }));

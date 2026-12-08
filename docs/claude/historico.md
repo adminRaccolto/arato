@@ -697,3 +697,15 @@ origem `'previsao'` no CHECK de `lancamentos.origem_lancamento`).
 
 #### Arquitetura — Previsão de Gastos
 → movido para `docs/claude/arquitetura.md` (Arquitetura — Previsão de Gastos).
+
+---
+
+### Sessão de 08 de dezembro de 2026 — Alíquotas IBS/CBS definitivas
+
+Pedido do dono: trocar as alíquotas especuladas de IBS/CBS pelas definitivas. Decisões dele: tabela nacional única
+(editada pela Raccolto) e CBS 2027 = 11,2% (referência TCU 11,3% − 0,1; aguardando resolução do Senado, prevista até 15/12/2026).
+Antes: NF-e e CT-e fixavam 0,1/0/0,9 em 2026 e, de 2027 em diante, liam o NCM / a config do CT-e (os 269 NCMs tinham os valores
+de 2026 — a NF-e de 2027 sairia com CBS 0,9%). Simulador `/ibs` tinha CBS 7,6–8,8%, insumos e máquinas com "alíquota zero".
+Feito: Seção 476, `lib/fiscal/ibs-cbs-aliquotas.ts` (+ testes), `app/admin/ibs-cbs`, NF-e/CT-e ligados à tabela, Parâmetros
+mostrando a alíquota nacional (só leitura), simulador corrigido. Ver `arquitetura.md` (Alíquotas IBS/CBS).
+

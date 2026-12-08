@@ -26,6 +26,7 @@ const NAV: NavItem[] = [
   { type: "link",    id: "planos",    label: "Planos & Preços",        icon: "💰", path: "/admin/planos"   },
   { type: "link",    id: "modulos",   label: "Módulos do Sistema",     icon: "⬡",  path: "/admin/modulos"  },
   { type: "link",    id: "padroes",   label: "Padrões do Sistema",     icon: "⊞",  path: "/admin/padroes"  },
+  { type: "link",    id: "ibs-cbs",   label: "Alíquotas IBS/CBS",      icon: "％", path: "/admin/ibs-cbs"  },
   { type: "divider", label: "Correções" },
   { type: "link",    id: "saude-dados", label: "Saúde dos dados",     icon: "🩺", path: "/admin/saude-dados" },
   { type: "link",    id: "cp-produtor", label: "CP sem Produtor (IA)",  icon: "🤖", path: "/admin/cp-produtor" },

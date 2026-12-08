@@ -7,6 +7,19 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.08-b",
+    data: "08/12/2026",
+    titulo: "Alíquotas de IBS/CBS de 2027 numa tabela nacional",
+    modulos: ["Fiscal", "Transporte"],
+    itens: [
+      { tipo: "novo", texto: "As alíquotas de IBS e CBS agora ficam numa tabela nacional por vigência, igual para todos os clientes e mantida pela equipe Raccolto. A NF-e e o CT-e usam automaticamente a alíquota da data da nota — ninguém precisa digitar alíquota por NCM ou por emitente." },
+      { tipo: "melhoria", texto: "2027 e 2028 já estão cadastrados: IBS 0,05% estadual + 0,05% municipal e CBS 11,2% (referência de 11,3% calculada pelo TCU, menos 0,1 ponto, como manda a LC 214/2025). Se o Senado publicar outro valor, a equipe Raccolto ajusta a tabela e as notas seguintes já saem com ele." },
+      { tipo: "melhoria", texto: "Na Tributação NCM e na aba CT-e dos Parâmetros as alíquotas de IBS/CBS deixaram de ser digitadas: aparecem as da tabela nacional. Cada NCM continua definindo o CST, a classificação e a redução (60% para produto in natura e para os insumos do Anexo IX)." },
+      { tipo: "correcao", texto: "O simulador IBS / CBS — 2027 usava alíquotas especuladas (CBS 8,8%, insumos e máquinas com alíquota zero). Agora parte das alíquotas reais de 2027, o cronograma segue a lei (IBS sobe 10% ao ano de 2029 a 2032 e fica integral em 2033) e as reduções do agro estão corretas." },
+    ],
+    onde: "Fiscal → Obrigações → IBS / CBS — 2027",
+  },
+  {
     versao: "2026.12.08-a",
     data: "08/12/2026",
     titulo: "Estoque de Grãos sem soma em dobro e produção real no BI",

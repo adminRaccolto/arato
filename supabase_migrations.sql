@@ -24154,3 +24154,40 @@ ALTER TABLE colheitas
   ADD COLUMN IF NOT EXISTS finalizada_em  timestamptz,
   ADD COLUMN IF NOT EXISTS finalizada_por uuid;
 NOTIFY pgrst, 'reload schema';
+
+-- =============================================================================
+-- Seção 476 — Tabela nacional de alíquotas de IBS/CBS por vigência (08/12/2026)
+-- As alíquotas são nacionais (LC 214/2025): iguais para todos os clientes. Antes ficavam por NCM e por cliente — os 269
+-- NCMs cadastrados tinham os números de 2026 (IBS 0,10% / CBS 0,90%) e a NF-e de 2027 sairia com eles. Agora NF-e,
+-- CT-e e o simulador leem daqui; o NCM / a operação fiscal definem só CST, cClassTrib e redução (ex.: 60% in natura).
+-- Edição só pela equipe Raccolto (Gestão Arato → Alíquotas IBS/CBS, via service role). Leitura liberada a usuário logado.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS ibs_cbs_aliquotas (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vigencia_inicio  date NOT NULL,
+  vigencia_fim     date,
+  ibs_uf_aliq      numeric(7,4) NOT NULL CHECK (ibs_uf_aliq  >= 0 AND ibs_uf_aliq  <= 100),
+  ibs_mun_aliq     numeric(7,4) NOT NULL CHECK (ibs_mun_aliq >= 0 AND ibs_mun_aliq <= 100),
+  cbs_aliq         numeric(7,4) NOT NULL CHECK (cbs_aliq     >= 0 AND cbs_aliq     <= 100),
+  cbs_referencia   numeric(7,4),
+  fonte            text NOT NULL,
+  observacao       text,
+  atualizado_por   text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  CHECK (vigencia_fim IS NULL OR vigencia_fim >= vigencia_inicio)
+);
+ALTER TABLE ibs_cbs_aliquotas ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ibs_cbs_aliquotas_leitura ON ibs_cbs_aliquotas;
+CREATE POLICY ibs_cbs_aliquotas_leitura ON ibs_cbs_aliquotas FOR SELECT TO authenticated USING (true);
+
+INSERT INTO ibs_cbs_aliquotas (vigencia_inicio, vigencia_fim, ibs_uf_aliq, ibs_mun_aliq, cbs_aliq, cbs_referencia, fonte, observacao)
+SELECT * FROM (VALUES
+  (date '2026-01-01', date '2026-12-31', 0.10::numeric, 0.00::numeric, 0.90::numeric, NULL::numeric,
+   'LC 214/2025, art. 343 — ano de teste', 'Valores destacados para teste; compensáveis com PIS/COFINS.'),
+  (date '2027-01-01', date '2028-12-31', 0.05::numeric, 0.05::numeric, 11.20::numeric, 11.30::numeric,
+   'Cálculo do TCU (28/10/2026): referência da CBS 11,3% — aguardando resolução do Senado Federal',
+   'LC 214/2025: em 2027 e 2028 o IBS é 0,05% estadual + 0,05% municipal e a CBS é a referência menos 0,1 ponto.')
+) v
+WHERE NOT EXISTS (SELECT 1 FROM ibs_cbs_aliquotas);
+NOTIFY pgrst, 'reload schema';

@@ -25,6 +25,7 @@
 - Arquitetura — Romaneio de Colheita Própria
 - Arquitetura — LCDPR reconstruído (leiaute 1.3)
 - Arquitetura — Previsão de Gastos
+- Arquitetura — Alíquotas IBS/CBS (tabela nacional)
 
 ## Arquitetura importante — ciclos vs safras
 _Origem: Sessão 12 — 16 de abril de 2026_
@@ -212,3 +213,14 @@ _Origem: Sessão de 21 de outubro de 2026 — Previsão de Gastos (Previsto × R
   empresa_lancamentos), não só os vindos de previsão.
 - Folha: rascunho cria linhas `origem='folha'` (`folha_id`); fechar consome; reabrir/excluir apaga e refaz.
 - Contratos financeiros e arrendamentos ficam fora (decisão do dono).
+
+## Arquitetura — Alíquotas IBS/CBS (tabela nacional)
+_Origem: sessão de 08 de dezembro de 2026_
+- Alíquotas de IBS (UF e municipal) e CBS são nacionais: tabela única `ibs_cbs_aliquotas` por vigência (Seção 476),
+  editada só pela equipe Raccolto em Gestão Arato → Alíquotas IBS/CBS (`/api/admin/ibs-cbs`, service role).
+- NF-e (`lib/fiscal/tributacao-nfe.ts`) e CT-e (`lib/cte/index.ts`) usam `exigirAliquotaNaData` (`lib/fiscal/ibs-cbs-aliquotas.ts`):
+  linha vigente na data da nota; sem linha → erro claro, nunca alíquota zero ou chutada. 2026 (ano de teste da lei) vale mesmo sem tabela.
+- NCM (`ncm_tributacoes`) e operação fiscal definem só CST, cClassTrib e redução. As colunas de alíquota do NCM e
+  `ibs_uf_aliq`/`ibs_mun_aliq`/`cbs_aliq` da config do CT-e ficaram sem uso na emissão.
+- Duas linhas vigentes na mesma data são erro de cadastro (a API recusa sobreposição).
+- 2027–2028: CBS = referência − 0,1 ponto; IBS 0,05% + 0,05%. Linha semeada com a referência do TCU (11,3%) — trocar se o Senado fixar outra.

@@ -1,35 +1,36 @@
 "use client";
 import { OperationalButton, OperationalGrid, OperationalHeading } from "../../components/OperationalUI";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TopNav from "../../components/TopNav";
 import InputNumerico from "../../components/InputNumerico";
+import { supabase } from "../../lib/supabase";
+import { lerAliquotasIbsCbs, aliquotaNaData, type AliquotaIbsCbs } from "../../lib/fiscal/ibs-cbs-aliquotas";
 
 // ─────────────────────────────────────────────────────────────
-// Cronograma de transição — LC 214/2024
+// Cronograma de transição — EC 132/2023 e LC 214/2025. Alíquotas efetivas de cada ano vêm da tabela nacional
+// (Gestão Arato → Alíquotas IBS/CBS, Seção 476); aqui fica só o desenho da transição, que é fixo na lei.
 // ─────────────────────────────────────────────────────────────
 const CRONOGRAMA = [
-  { ano: 2026, cbs: 0.9,  ibs: 0.1,  desc: "Teste e adaptação — alíquotas simbólicas" },
-  { ano: 2027, cbs: 7.6,  ibs: 0.1,  desc: "Início da cobrança real do CBS" },
-  { ano: 2028, cbs: 7.6,  ibs: 0.1,  desc: "Manutenção" },
-  { ano: 2029, cbs: 7.6,  ibs: 10.0, desc: "IBS começa a elevar" },
-  { ano: 2030, cbs: 7.6,  ibs: 20.0, desc: "Aumento progressivo IBS" },
-  { ano: 2031, cbs: 7.6,  ibs: 40.0, desc: "Aumento progressivo IBS" },
-  { ano: 2032, cbs: 7.6,  ibs: 60.0, desc: "Aumento progressivo IBS" },
-  { ano: 2033, cbs: 7.6,  ibs: 80.0, desc: "Aumento progressivo IBS" },
-  { ano: 2034, cbs: 7.6,  ibs: 100.0,desc: "Extinção total ICMS/ISS/PIS/COFINS" },
+  { ano: 2026, cbs: "0,9% (teste)",            ibsPct: 0,   ibsTxt: "0,1% (teste)",          desc: "Ano de teste — valores destacados na nota e compensáveis com PIS/COFINS" },
+  { ano: 2027, cbs: "Referência − 0,1 ponto",  ibsPct: 0,   ibsTxt: "0,05% UF + 0,05% mun.", desc: "CBS passa a valer de verdade; PIS e COFINS são extintos" },
+  { ano: 2028, cbs: "Referência − 0,1 ponto",  ibsPct: 0,   ibsTxt: "0,05% UF + 0,05% mun.", desc: "Mesmas regras de 2027" },
+  { ano: 2029, cbs: "Referência cheia",        ibsPct: 10,  ibsTxt: "10% da alíquota cheia", desc: "ICMS e ISS caem para 90%" },
+  { ano: 2030, cbs: "Referência cheia",        ibsPct: 20,  ibsTxt: "20% da alíquota cheia", desc: "ICMS e ISS caem para 80%" },
+  { ano: 2031, cbs: "Referência cheia",        ibsPct: 30,  ibsTxt: "30% da alíquota cheia", desc: "ICMS e ISS caem para 70%" },
+  { ano: 2032, cbs: "Referência cheia",        ibsPct: 40,  ibsTxt: "40% da alíquota cheia", desc: "ICMS e ISS caem para 60%" },
+  { ano: 2033, cbs: "Referência cheia",        ibsPct: 100, ibsTxt: "Alíquota cheia",        desc: "ICMS e ISS extintos — IBS e CBS integrais" },
 ];
 
-// Produtos agrícolas com redução de alíquota
+// Reduções do agro na LC 214/2025 (o CST/cClassTrib de cada NCM fica em Parâmetros → NCM)
 const REDUCOES_AGRO = [
-  { ncm: "1201.90",   produto: "Soja em grão",              reducao: 60, obs: "Produto básico · redutor social" },
-  { ncm: "1005.90",   produto: "Milho em grão",             reducao: 60, obs: "Produto básico · redutor social" },
-  { ncm: "5201.00",   produto: "Algodão não cardado",       reducao: 60, obs: "Matéria-prima agro" },
-  { ncm: "1001.99",   produto: "Trigo",                     reducao: 60, obs: "Produto básico" },
-  { ncm: "3101.00",   produto: "Adubos orgânicos",          reducao: 100, obs: "Insumo agropecuário — alíquota zero" },
-  { ncm: "3105.20",   produto: "Fertilizantes N-P-K",       reducao: 100, obs: "Insumo agropecuário — alíquota zero" },
-  { ncm: "3808.91",   produto: "Defensivos agrícolas",      reducao: 100, obs: "Insumo agropecuário — alíquota zero" },
-  { ncm: "1209.91",   produto: "Sementes para semeadura",   reducao: 100, obs: "Insumo agropecuário — alíquota zero" },
-  { ncm: "8432.00",   produto: "Máquinas agrícolas",        reducao: 100, obs: "Bem de capital agropecuário — alíquota zero" },
+  { ncm: "1201.90",   produto: "Soja em grão",              reducao: 60, obs: "Produto agropecuário in natura (CST 200 · cClassTrib 200036)" },
+  { ncm: "1005.90",   produto: "Milho em grão",             reducao: 60, obs: "Produto agropecuário in natura (CST 200 · cClassTrib 200036)" },
+  { ncm: "5201.00",   produto: "Algodão não cardado",       reducao: 60, obs: "Produto agropecuário in natura (CST 200 · cClassTrib 200036)" },
+  { ncm: "1001.99",   produto: "Trigo",                     reducao: 60, obs: "Produto agropecuário in natura (CST 200 · cClassTrib 200036)" },
+  { ncm: "3105.20",   produto: "Fertilizantes N-P-K",       reducao: 60, obs: "Insumo agropecuário do Anexo IX (CST 200 · cClassTrib 200038)" },
+  { ncm: "3808.91",   produto: "Defensivos agrícolas",      reducao: 60, obs: "Insumo agropecuário do Anexo IX (CST 200 · cClassTrib 200038)" },
+  { ncm: "1209.91",   produto: "Sementes para semeadura",   reducao: 60, obs: "Insumo agropecuário do Anexo IX (CST 200 · cClassTrib 200038)" },
+  { ncm: "8432.00",   produto: "Máquinas agrícolas",        reducao: 0,  obs: "Sem redução — o imposto pago vira crédito integral" },
 ];
 
 const diasAte2027 = Math.max(0, Math.ceil((new Date("2027-01-01").getTime() - new Date().getTime()) / 86400000));
@@ -40,9 +41,19 @@ export default function IBSCBS() {
   const [aba, setAba] = useState<Aba>("visao");
 
   // Configuração de alíquotas (simulação)
-  const [aliqCBS,    setAliqCBS]    = useState(8.8);
-  const [aliqIBSest, setAliqIBSest] = useState(4.95);
-  const [aliqIBSmun, setAliqIBSmun] = useState(0.55);
+  // Ponto de partida: alíquotas de 2027 da tabela nacional (o usuário pode ajustar para simular outros anos)
+  const [aliqCBS,    setAliqCBS]    = useState(11.2);
+  const [aliqIBSest, setAliqIBSest] = useState(0.05);
+  const [aliqIBSmun, setAliqIBSmun] = useState(0.05);
+  const [ref2027, setRef2027] = useState<AliquotaIbsCbs | null>(null);
+  useEffect(() => {
+    lerAliquotasIbsCbs(supabase).then(b => {
+      let a: AliquotaIbsCbs | null = null;
+      try { a = aliquotaNaData(b.linhas, "2027-01-01"); } catch { a = null; }
+      if (!a) return;
+      setRef2027(a); setAliqCBS(a.cbs_aliq); setAliqIBSest(a.ibs_uf_aliq); setAliqIBSmun(a.ibs_mun_aliq);
+    }).catch(() => undefined);
+  }, []);
   const [receitaAnual, setReceitaAnual] = useState(0);
   const [creditosInsumos, setCreditosInsumos] = useState(0);
 
@@ -145,10 +156,10 @@ export default function IBSCBS() {
                     <div style={{ fontWeight: 600, color: "var(--text-1)", marginBottom: 14 }}>Alíquotas de referência (2027)</div>
                     <div style={{ background: "var(--bg-card)", border: "0.5px solid var(--border-table)", borderRadius: 12, padding: "16px 18px", marginBottom: 14 }}>
                       {[
-                        { label: "CBS — federal",         val: `${aliqCBS.toFixed(1)}%`,      cor: "#111111", sub: "Substitui PIS + COFINS" },
-                        { label: "IBS — estadual (MT)",   val: `~${aliqIBSest.toFixed(2)}%`,  cor: "#1A5C38", sub: "Estimativa — a definir pelos estados" },
-                        { label: "IBS — municipal",       val: `~${aliqIBSmun.toFixed(2)}%`,  cor: "#1A5C38", sub: "Estimativa — a definir pelos municípios" },
-                        { label: "TOTAL estimado",        val: `~${aliqTotal.toFixed(2)}%`,   cor: "var(--text-1)", sub: "Sobre receita bruta, com crédito pleno", bold: true },
+                        { label: "CBS — federal",         val: `${(ref2027?.cbs_aliq ?? 11.2).toFixed(2)}%`,  cor: "#111111", sub: ref2027?.cbs_referencia != null ? `Substitui PIS + COFINS · referência ${ref2027.cbs_referencia.toFixed(2)}% − 0,1 ponto` : "Substitui PIS + COFINS · referência − 0,1 ponto" },
+                        { label: "IBS — estadual",        val: `${(ref2027?.ibs_uf_aliq ?? 0.05).toFixed(2)}%`,  cor: "#1A5C38", sub: "Fixo na lei para 2027 e 2028" },
+                        { label: "IBS — municipal",       val: `${(ref2027?.ibs_mun_aliq ?? 0.05).toFixed(2)}%`, cor: "#1A5C38", sub: "Fixo na lei para 2027 e 2028" },
+                        { label: "TOTAL 2027",            val: `${((ref2027?.cbs_aliq ?? 11.2) + (ref2027?.ibs_uf_aliq ?? 0.05) + (ref2027?.ibs_mun_aliq ?? 0.05)).toFixed(2)}%`, cor: "var(--text-1)", sub: ref2027 ? ref2027.fonte : "Sobre receita bruta, com crédito pleno", bold: true },
                       ].map((r, i) => (
                         <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: i < 3 ? "0.5px solid var(--border-row)" : "none" }}>
                           <div>
@@ -163,9 +174,9 @@ export default function IBSCBS() {
                     <div style={{ background: "#EAF3DE", border: "0.5px solid #1A5C3840", borderRadius: 10, padding: "14px 16px" }}>
                       <div style={{ fontWeight: 600, color: "#1A5C38", marginBottom: 8, fontSize: 13 }}>✓ Vantagens para o agronegócio</div>
                       {[
-                        "Insumos (fertilizantes, defensivos, sementes) com alíquota zero",
-                        "Máquinas e equipamentos agrícolas com alíquota zero",
-                        "Grãos (soja, milho, algodão, trigo) com redução de 60%",
+                        "Grãos e demais produtos in natura (soja, milho, algodão, trigo) com redução de 60%",
+                        "Insumos do Anexo IX (fertilizantes, defensivos, sementes) com redução de 60%",
+                        "Produtor com receita anual até R$ 3,6 milhões pode optar por não ser contribuinte (o comprador recebe crédito presumido)",
                         "Crédito pleno sobre todos os insumos da cadeia",
                         "Devolução de créditos acumulados em 60 dias (prazo legal)",
                       ].map((t, i) => (
@@ -198,7 +209,7 @@ export default function IBSCBS() {
                       </div>
 
                       <div style={{ borderTop: "0.5px solid var(--border-row)", paddingTop: 14 }}>
-                        <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 10 }}>Ajuste as alíquotas estimadas</div>
+                        <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 10 }}>Alíquotas de 2027 (tabela nacional) — ajuste para simular outro ano</div>
                         {[
                           { label: "CBS (federal)", val: aliqCBS, set: setAliqCBS },
                           { label: "IBS estadual", val: aliqIBSest, set: setAliqIBSest },
@@ -248,7 +259,7 @@ export default function IBSCBS() {
             {aba === "impacto" && (
               <div style={{ padding: 24 }}>
                 <div style={{ marginBottom: 14, fontSize: 12, color: "var(--text-2)", background: "#EAF3DE", border: "0.5px solid #1A5C3840", borderRadius: 8, padding: "10px 14px" }}>
-                  <strong style={{ color: "#1A5C38" }}>Agronegócio beneficiado:</strong> A Reforma Tributária manteve tratamento favorecido para insumos agropecuários (alíquota zero) e grãos (redução de 60%). Isso representa grande vantagem competitiva para o produtor rural.
+                  <strong style={{ color: "#1A5C38" }}>Agronegócio beneficiado:</strong> A LC 214/2025 reduz em 60% as alíquotas de IBS e CBS sobre produtos agropecuários in natura e sobre os insumos do Anexo IX. Máquinas não têm redução, mas o imposto pago vira crédito.
                 </div>
                 <OperationalGrid data-arato-grid="true" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
@@ -266,12 +277,12 @@ export default function IBSCBS() {
                           <td style={{ padding: "9px 14px", color: "var(--text-1)", fontFamily: "monospace", fontSize: 12 }}>{r.ncm}</td>
                           <td style={{ padding: "9px 14px", color: "var(--text-1)", fontWeight: 600 }}>{r.produto}</td>
                           <td style={{ padding: "9px 14px", textAlign: "center" }}>
-                            <span style={{ background: r.reducao === 100 ? "#EAF3DE" : "#FBF3E0", color: r.reducao === 100 ? "#1A5C38" : "#7A5A12", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 6 }}>
-                              {r.reducao}%
+                            <span style={{ background: r.reducao > 0 ? "#FBF3E0" : "var(--bg-page)", color: r.reducao > 0 ? "#7A5A12" : "var(--text-2)", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 6 }}>
+                              {r.reducao > 0 ? `${r.reducao}%` : "—"}
                             </span>
                           </td>
-                          <td style={{ padding: "9px 14px", textAlign: "center", fontWeight: 700, color: r.reducao === 100 ? "#1A5C38" : "#C9921B" }}>
-                            {r.reducao === 100 ? "Zero" : `~${efetiva.toFixed(2)}%`}
+                          <td style={{ padding: "9px 14px", textAlign: "center", fontWeight: 700, color: r.reducao > 0 ? "#C9921B" : "var(--text-1)" }}>
+                            {`${efetiva.toFixed(2)}%`}
                           </td>
                           <td style={{ padding: "9px 14px", color: "var(--text-2)", fontSize: 11 }}>{r.obs}</td>
                         </tr>
@@ -285,12 +296,11 @@ export default function IBSCBS() {
             {/* ── ABA: CRONOGRAMA ── */}
             {aba === "cronograma" && (
               <div style={{ padding: 24 }}>
-                <div style={{ fontWeight: 600, color: "var(--text-1)", marginBottom: 16 }}>Calendário de transição — 2026 a 2034</div>
+                <div style={{ fontWeight: 600, color: "var(--text-1)", marginBottom: 16 }}>Calendário de transição — 2026 a 2033</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {CRONOGRAMA.map((c, i) => {
                     const passado   = c.ano < new Date().getFullYear();
                     const corrente  = c.ano === new Date().getFullYear();
-                    const pctTotal  = c.cbs + (c.ibs / 100) * (c.cbs + 13.45);
                     return (
                       <div key={i} style={{
                         display: "flex", alignItems: "center", gap: 16,
@@ -306,15 +316,15 @@ export default function IBSCBS() {
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-1)", marginBottom: 2 }}>{c.desc}</div>
                           <div style={{ display: "flex", gap: 12 }}>
-                            <span style={{ fontSize: 11, color: "#111111" }}>CBS: <strong>{c.cbs}%</strong></span>
-                            <span style={{ fontSize: 11, color: "#1A5C38" }}>IBS: <strong>{c.ibs}% do total</strong></span>
+                            <span style={{ fontSize: 11, color: "#111111" }}>CBS: <strong>{c.cbs}</strong></span>
+                            <span style={{ fontSize: 11, color: "#1A5C38" }}>IBS: <strong>{c.ibsTxt}</strong></span>
                           </div>
                         </div>
                         <div style={{ width: 200, flexShrink: 0 }}>
                           <div style={{ height: 8, background: "var(--border-row)", borderRadius: 4, overflow: "hidden" }}>
-                            <div style={{ height: "100%", width: `${c.ibs}%`, background: "#1A5C38", borderRadius: 4, transition: "width 0.3s" }} />
+                            <div style={{ height: "100%", width: `${c.ibsPct}%`, background: "#1A5C38", borderRadius: 4, transition: "width 0.3s" }} />
                           </div>
-                          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2, textAlign: "right" }}>IBS {c.ibs}% implementado</div>
+                          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2, textAlign: "right" }}>IBS {c.ibsPct}% implementado</div>
                         </div>
                       </div>
                     );
@@ -324,12 +334,12 @@ export default function IBSCBS() {
                 <div style={{ marginTop: 20, background: "#FBF3E0", border: "0.5px solid #C9921B40", borderRadius: 10, padding: "14px 16px", fontSize: 12 }}>
                   <div style={{ fontWeight: 600, color: "#C9921B", marginBottom: 8 }}>⚠ O que o Arato irá adaptar automaticamente</div>
                   {[
-                    "Campos IBS e CBS nos documentos fiscais (NF-e) a partir de 2027",
+                    "Campos IBS e CBS na NF-e e no CT-e com a alíquota nacional da data da nota (já em uso desde 2026)",
                     "Apuração de créditos de IBS/CBS sobre compras de insumos",
                     "Relatório mensal de apuração IBS/CBS para entrega ao fisco",
                     "Controle de devolução de créditos acumulados (prazo 60 dias)",
                     "Split payment: conciliação automática do imposto retido na fonte",
-                    "Atualização das alíquotas conforme calendário de transição anual",
+                    "Alíquotas de cada ano numa tabela nacional mantida pela equipe Raccolto — nenhum cliente precisa digitar",
                   ].map((t, i) => (
                     <div key={i} style={{ display: "flex", gap: 8, marginBottom: 5 }}>
                       <span style={{ color: "#C9921B" }}>→</span>

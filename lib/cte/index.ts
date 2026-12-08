@@ -11,6 +11,7 @@ import { sincronizarDocumentoFiscal } from "../fiscal/persistencia";
 
 import { lancarFinanceiroCte, cancelarFinanceiroCte } from "./financeiro";
 import { createClient } from "../supabase-servidor";
+import { lerAliquotasIbsCbs, exigirAliquotaNaData } from "../fiscal/ibs-cbs-aliquotas";
 import { createHash }  from "crypto";
 import { buildCTe }     from "./builder";
 import { assinarCTe }   from "./signer";
@@ -402,23 +403,26 @@ export async function emitirCTe(
   }
 
   // IBS/CBS (Reforma Tributária) — configurado por emitente em Parâmetros → CT-e. Simples/MEI
-  // (CRT 1/2/4) são dispensados do grupo. Se "Destacar IBS/CBS" está ativo mas faltam
-  // alíquotas/classificação, BLOQUEIA antes de transmitir (nunca chuta valor num documento fiscal).
+  // (CRT 1/2/4) são dispensados do grupo. Se "Destacar IBS/CBS" está ativo mas falta a alíquota
+  // nacional da data ou a classificação, BLOQUEIA antes de transmitir (nunca chuta valor num documento fiscal).
   let ibscbs: CTeInput["ibscbs"];
   // Padrão do CT-e: frete é prestação de serviço ONEROSA → tributação integral, CST 000 /
   // cClassTrib 000001 (o 410/410999 da NF-e é "não onerosa" e NÃO serve aqui — achado 24/09/2026:
   // CT-e saía com a mesma classificação da NF-e e com alíquotas zeradas). Só um "410" salvo
-  // explicitamente em Parâmetros → CT-e mantém o 410. Em 2026 (ano de teste, LC 214/2025 art. 343)
-  // as alíquotas são fixas: IBS UF 0,10%, IBS Município 0,00%, CBS 0,90% — valem mesmo que o
-  // cadastro esteja vazio/zerado. Simples/MEI seguem dispensados; só "nao" explícito desliga.
+  // explicitamente em Parâmetros → CT-e mantém o 410. As alíquotas vêm da tabela nacional por vigência
+  // (Seção 476; em 2026 o ano de teste da lei vale mesmo sem a tabela). Simples/MEI seguem dispensados;
+  // só "nao" explícito desliga.
   if (confg.ibs_cbs_ativo !== "nao" && !["1", "2", "4"].includes(String(emitente.crt))) {
     const cst = (confg.ibs_cbs_cst === "410" ? "410" : "000") as "000" | "410";
     const cclass = String(confg.ibs_cbs_cclasstrib || (cst === "410" ? "410999" : "000001")).replace(/\D/g, "");
-    const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : NaN; };
-    const ano2026=(inputBase.data_emissao || new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Cuiaba"}).format(new Date())).startsWith("2026-");
-    const ibsUf = ano2026 ? 0.10 : num(confg.ibs_uf_aliq), ibsMun = ano2026 ? 0 : num(confg.ibs_mun_aliq), cbs = ano2026 ? 0.90 : num(confg.cbs_aliq);
+    // Alíquotas: tabela nacional por vigência (Seção 476) — iguais para todos; Parâmetros → CT-e define CST/cClassTrib
+    const dataCte=(inputBase.data_emissao || new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Cuiaba"}).format(new Date())).slice(0,10);
+    let aliqNac;
+    try { aliqNac = exigirAliquotaNaData(await lerAliquotasIbsCbs(sb()), dataCte); }
+    catch (e) { return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: (e as Error).message }; }
+    const ibsUf = aliqNac.ibs_uf_aliq, ibsMun = aliqNac.ibs_mun_aliq, cbs = aliqNac.cbs_aliq;
     if ((cclass.length !== 6 || !cclass.startsWith(cst)) || (cst === "000" && [ibsUf,ibsMun,cbs].some(v=>!Number.isFinite(v)||v<0||v>100))) {
-      return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: "IBS/CBS ativo em Parâmetros → CT-e, mas faltam dados: informe cClassTrib (6 dígitos) e as alíquotas de IBS (UF e Município) e CBS — ou desative o destaque. Confirme os valores com o contador." };
+      return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: "IBS/CBS ativo em Parâmetros → CT-e, mas o cClassTrib está inválido: informe 6 dígitos começando pelo CST — ou desative o destaque. Confirme com o contador." };
     }
     ibscbs = { cst, cclasstrib: cclass, ibsUfAliq: cst === "000" ? ibsUf : 0, ibsMunAliq: cst === "000" ? ibsMun : 0, cbsAliq: cst === "000" ? cbs : 0 };
   }
@@ -426,7 +430,7 @@ export async function emitirCTe(
   // grupo quando isso foi checado, mas a NT 2025.001 prevê validação desde 05/01/2026: nunca deixar
   // passar em silêncio. Não bloqueia (não trava a operação), mas o aviso aparece pra quem emitiu.
   const avisoIbsCbs = (!ibscbs && !["1", "2", "4"].includes(String(emitente.crt)))
-    ? "IBS/CBS NÃO foi destacado neste CT-e. Emitente Lucro Presumido/Real é obrigado desde 05/01/2026 (LC 214/2025, NT 2025.001). Configure em Parâmetros → CT-e → \"Destacar IBS/CBS no CT-e\" (confirme as alíquotas com o contador)."
+    ? "IBS/CBS NÃO foi destacado neste CT-e. Emitente Lucro Presumido/Real é obrigado desde 05/01/2026 (LC 214/2025, NT 2025.001). Configure em Parâmetros → CT-e → \"Destacar IBS/CBS no CT-e\" (as alíquotas vêm da tabela nacional)."
     : undefined;
   buildCTe({...inputBase,emitente,ibscbs});
   if (options.previa) {

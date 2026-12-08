@@ -2,6 +2,7 @@
 import { salvarCadastroFiscal } from "../../../lib/fiscal/cadastros";
 import { grupoDoNcm, ncmsDoPadraoAgro, PADRAO_AGRO } from "../../../lib/fiscal/ncm-padrao";
 import { lerPaginas } from "../../../lib/paginar";
+import { lerAliquotasIbsCbs, aliquotaNaData, dataBR, type AliquotaIbsCbs } from "../../../lib/fiscal/ibs-cbs-aliquotas";
 import VerificarCertificado from "../../../components/fiscal/VerificarCertificado";
 import { OperationalButton, OperationalFilters, OperationalGrid } from "../../../components/OperationalUI";
 import SelectField from "../../../components/SelectField";
@@ -203,14 +204,11 @@ const CTE_BASE_FIELDS: FieldDef[] = [
     options: ["00","40","41","51"],
     labels: ["00 – Tributação normal (com ICMS)","40 – Isenta","41 – Não tributada","51 – Diferimento (ICMS diferido)"] },
   // IBS/CBS (Reforma Tributária, LC 214/2025 · NT 2025.001) — obrigatório no CT-e de emitente
-  // Lucro Presumido/Real desde 05/01/2026 (Simples/MEI dispensados). 2026 é ano de transição:
-  // sugestão da lei p/ o destaque = CBS 0,9% e IBS 0,1% — CONFIRME com o contador antes de ativar.
+  // Lucro Presumido/Real desde 05/01/2026 (Simples/MEI dispensados). As alíquotas não ficam aqui:
+  // vêm da tabela nacional por vigência (Gestão Arato → Alíquotas IBS/CBS, Seção 476).
   { key: "ibs_cbs_ativo",       label: "Contribuinte de IBS/CBS? (CT-e)", type: "select", options: ["nao","sim"], labels: ["Não — não contribuinte: o CT-e sai sem IBS/CBS","Sim — contribuinte: destaca IBS/CBS (obrigatório no CRT 3)"] },
   { key: "ibs_cbs_cst",         label: "CST do IBS/CBS",            type: "select", options: ["000","410"], labels: ["000 – Tributação integral (padrão do frete)","410 – Imunidade / não incidência (sem valores)"] },
   { key: "ibs_cbs_cclasstrib",  label: "cClassTrib (6 dígitos)",    type: "text",   placeholder: "000001" },
-  { key: "ibs_uf_aliq",         label: "IBS – alíquota UF (%)",     type: "text",   placeholder: "0.10" },
-  { key: "ibs_mun_aliq",        label: "IBS – alíquota Município (%)", type: "text", placeholder: "0.00" },
-  { key: "cbs_aliq",            label: "CBS – alíquota (%)",        type: "text",   placeholder: "0.90" },
 ];
 
 const CTE_CERT_FIELDS: FieldDef[] = [
@@ -404,6 +402,19 @@ const NCM_MODAL_VAZIO: Omit<NcmTributacao, "id"> = {
 // ─── Componente principal ─────────────────────────────────────────────────────
 function ParametrosSistemaContent() {
   const { fazendaId, contaId, setLogoCliente } = useAuth();
+  // Alíquotas de IBS/CBS: tabela nacional (Seção 476). O NCM guarda só CST, cClassTrib e redução.
+  const [aliqNac, setAliqNac] = useState<AliquotaIbsCbs | null>(null);
+  useEffect(() => {
+    lerAliquotasIbsCbs(supabase).then(b => {
+      try { setAliqNac(aliquotaNaData(b.linhas, new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba" }).format(new Date()))); } catch { setAliqNac(null); }
+    }).catch(() => setAliqNac(null));
+  }, []);
+  const somaNac = aliqNac ? aliqNac.ibs_uf_aliq + aliqNac.ibs_mun_aliq + aliqNac.cbs_aliq : 0;
+  const aliqNacionalBox = (v: number | undefined) => (
+    <div title={aliqNac ? `Tabela nacional — ${aliqNac.fonte} (desde ${dataBR(aliqNac.vigencia_inicio)})` : "Sem alíquota nacional vigente hoje"} style={{ padding: "7px 10px", borderRadius: 6, border: "0.5px solid var(--border)", background: "var(--bg-page)", fontSize: 13, color: "#1A4870" }}>
+      {v == null ? "—" : `${v.toFixed(2)}%`}
+    </div>
+  );
   const searchParams = useSearchParams();
   const [aba, setAba] = useState(() => searchParams.get("aba") ?? "aparencia");
 
@@ -1674,7 +1685,7 @@ function ParametrosSistemaContent() {
             <tbody>
               {ncms.map(n => {
                 const efetiva = (n.icms_aliq * n.icms_base_reduzida_pct / 100);
-                const ibsCbsTotal = n.ibs_estadual_aliq + n.ibs_municipal_aliq + n.cbs_aliq;
+                const ibsCbsTotal = somaNac;
                 const ibsCbsEfetivo = ibsCbsTotal * (1 - n.ibs_cbs_reducao_pct / 100);
                 const interno = cstColor(n.icms_cst_interno);
                 const externo = cstColor(n.icms_cst_externo);
@@ -1701,7 +1712,7 @@ function ParametrosSistemaContent() {
                     </td>
                     <td style={{ padding: "8px 10px" }}>
                       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                        <span style={{ fontSize: 11, color: "var(--text-3)" }}>Padrão: {ibsCbsTotal.toFixed(1)}%</span>
+                        <span style={{ fontSize: 11, color: "var(--text-3)" }}>Nacional: {ibsCbsTotal.toFixed(2)}%</span>
                         <span style={{ fontSize: 11, fontWeight: 600, color: n.ibs_cbs_reducao_pct > 0 ? "#C9921B" : "var(--text-2)" }}>
                           {n.ibs_cbs_reducao_pct > 0 ? `−${n.ibs_cbs_reducao_pct}% → ` : ""}{ibsCbsEfetivo.toFixed(2)}%
                         </span>
@@ -2454,16 +2465,16 @@ function ParametrosSistemaContent() {
 
             <div data-arato-dialog-body="true" style={{ marginBottom: 16 }}>{secHeader("IBS / CBS — Reforma Tributária (LC 214/2025)")}</div>
             <div data-arato-dialog-body="true" style={{ background: "#FBF3E0", border: "0.5px solid #C9921B", borderRadius: 6, padding: "8px 12px", marginBottom: 12, fontSize: 11, color: "#7A5A12" }}>
-              Taxas finais (vigência plena a partir de 2033). Em 2026 são aplicadas taxas-teste menores. Produtos agropecuários têm redução de 60%.
-              IBS/CBS = 0% para exportações (CFOP 7xxx) — imunidade constitucional.
+              As alíquotas de IBS e CBS são nacionais e vêm da tabela da equipe Raccolto (mudam por vigência, iguais para todos). Aqui você define só a redução, o CST e a classificação deste NCM.
+              Produtos agropecuários in natura e insumos do Anexo IX têm redução de 60%. IBS/CBS = 0% para exportações (CFOP 7xxx) — imunidade constitucional.
             </div>
             <div data-arato-dialog-body="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", gap: "14px 20px", marginBottom: 20 }}>
-              {campo("IBS Estadual %", num(modalNcm.ibs_estadual_aliq ?? 0, v => setModalNcm(p => ({ ...p!, ibs_estadual_aliq: v === "" ? 0 : Number(v) || 0 }))))}
-              {campo("IBS Municipal %", num(modalNcm.ibs_municipal_aliq ?? 0, v => setModalNcm(p => ({ ...p!, ibs_municipal_aliq: v === "" ? 0 : Number(v) || 0 }))))}
-              {campo("CBS %", num(modalNcm.cbs_aliq ?? 0, v => setModalNcm(p => ({ ...p!, cbs_aliq: v === "" ? 0 : Number(v) || 0 }))))}
+              {campo("IBS Estadual %", aliqNacionalBox(aliqNac?.ibs_uf_aliq))}
+              {campo("IBS Municipal %", aliqNacionalBox(aliqNac?.ibs_mun_aliq))}
+              {campo("CBS %", aliqNacionalBox(aliqNac?.cbs_aliq))}
               {campo("Redução %", sel({ value: String(modalNcm.ibs_cbs_reducao_pct ?? 0), onChange: e => setModalNcm(p => ({ ...p!, ibs_cbs_reducao_pct: parseFloat(e.target.value) })), children: [["0","0% — sem redução"],["60","60% — produção rural (agro)"],["100","100% — zero (exportação/cesta básica)"]].map(([v,l]) => <option key={v} value={v}>{l}</option>) as React.ReactNode }))}
               {campo("Efetiva IBS+CBS", <div style={{ padding: "7px 10px", borderRadius: 6, border: "0.5px solid var(--border)", background: "var(--bg-page)", fontSize: 13, fontWeight: 700, color: "#C9921B" }}>
-                {(((modalNcm.ibs_estadual_aliq ?? 0) + (modalNcm.ibs_municipal_aliq ?? 0) + (modalNcm.cbs_aliq ?? 0)) * (1 - (modalNcm.ibs_cbs_reducao_pct ?? 0) / 100)).toFixed(2)}%
+                {(somaNac * (1 - (modalNcm.ibs_cbs_reducao_pct ?? 0) / 100)).toFixed(2)}%
               </div>)}
             </div>
             <div data-arato-dialog-body="true" style={{ background: "#FCEBEB", border: "0.5px solid #E24B4A50", borderRadius: 6, padding: "8px 12px", marginBottom: 12, fontSize: 11, color: "#791F1F" }}>
