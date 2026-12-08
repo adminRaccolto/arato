@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.08-a",
+    data: "08/12/2026",
+    titulo: "Estoque de Grãos sem soma em dobro e produção real no BI",
+    modulos: ["Comercialização", "Estoque", "BI"],
+    itens: [
+      { tipo: "correcao", texto: "O Estoque de Grãos somava a colheita e também os romaneios dela, e o saldo aparecia em dobro. Agora a colheita que tem romaneios confirmados entra só pelos romaneios; colheita sem romaneio continua entrando pelo total dela. O mesmo vale para a aba Movimentações." },
+      { tipo: "correcao", texto: "O BI não carregava as colheitas (pedia ao banco campos com nome errado) e mostrava a produção real zerada. Agora mostra as sacas colhidas e a produtividade real por ciclo." },
+    ],
+    onde: "Comercial & Logística → Relatórios → Estoque de Grãos",
+  },
+  {
     versao: "2026.12.06-d",
     data: "06/12/2026",
     titulo: "Finalizar Colheita fecha a colheita de verdade",

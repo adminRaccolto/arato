@@ -5,7 +5,17 @@ import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import { useState, useEffect, useCallback } from "react";
 import TopNav from "../../../components/TopNav";
 import { useAuth } from "../../../components/AuthProvider";
-import { listarCiclosDoCliente } from "../../../lib/db";
+import { listarCiclosDoCliente, listarRomaneiosConfirmadosDasColheitas } from "../../../lib/db";
+import { romaneioContaNaColheita } from "../../../lib/colheita/totais";
+
+// Colheita que tem romaneio de entrada confirmado já está somada pelos romaneios: desde a Seção 474 o total_sacas dela
+// é a soma desses romaneios. Contar os dois dobrava o estoque (achado 08/12/2026, conta DEMO). Colheita sem romaneio
+// (App Campo, legado) continua entrando pelo total dela.
+async function colheitasJaNosRomaneios(colheitaIds: string[]): Promise<Set<string>> {
+  if (!colheitaIds.length) return new Set();
+  const roms = await listarRomaneiosConfirmadosDasColheitas(colheitaIds);
+  return new Set(roms.filter(romaneioContaNaColheita).map(r => r.colheita_id).filter((x): x is string => !!x));
+}
 import { supabase } from "../../../lib/supabase";
 import { listarFazendasDaConta } from "../../../lib/db";
 
@@ -208,7 +218,7 @@ export default function EstoqueGraosPage() {
       : [];
 
     const colQ = supabase.from("colheitas")
-      .select("produto, deposito_id, total_sacas, total_kg_classificado")
+      .select("id, produto, deposito_id, total_sacas, total_kg_classificado")
       .eq("fazenda_id", fazAtiva)
       .eq("status_campo", "aprovado");
     if (cicloIds.length) colQ.in("ciclo_id", cicloIds);
@@ -237,7 +247,9 @@ export default function EstoqueGraosPage() {
 
     const mapa: Record<string, PosicaoRow> = {};
 
+    const jaNosRomaneios = await colheitasJaNosRomaneios((colheitas ?? []).map(c => c.id));
     for (const col of (colheitas ?? [])) {
+      if (jaNosRomaneios.has(col.id)) continue;
       const prod = col.produto ?? "Grão";
       const k = key(prod, col.deposito_id);
       if (!mapa[k]) mapa[k] = { produto: prod, deposito_id: col.deposito_id, deposito_nome: depNome(col.deposito_id), tipo_deposito: depTipo(col.deposito_id), entradas_sc: 0, quebra_sc: 0, saidas_sc: 0, saldo_sc: 0, saldo_kg: 0 };
@@ -332,7 +344,9 @@ export default function EstoqueGraosPage() {
         .eq("fazenda_id", fazAtiva).eq("status_campo", "aprovado").order("data_colheita", { ascending: false }).limit(200);
       if (cicloIds.length) q.in("ciclo_id", cicloIds);
       const { data: cols } = await q;
+      const jaNosRomaneios = await colheitasJaNosRomaneios((cols ?? []).map(c => c.id));
       for (const c of (cols ?? [])) {
+        if (jaNosRomaneios.has(c.id)) continue;
         const prod = c.produto ?? "Grão";
         if (fProduto && !prod.toLowerCase().includes(fProduto.toLowerCase())) continue;
         resultado.push({ id: c.id, data: c.data_colheita, produto: prod, deposito: depNome(c.deposito_id), tipo: "entrada", origem: "colheita", sacas: c.total_sacas ?? 0, kg: c.total_kg_classificado ?? 0, ciclo: cicloLabel(c.ciclo_id) });

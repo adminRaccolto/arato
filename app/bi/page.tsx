@@ -421,7 +421,8 @@ export default function BI() {
       listarAnosSafra(fazendaId).then(data => ({ data })),
       supabase.from("ciclos").select("id,fazenda_id,ano_safra_id,cultura,descricao,preco_esperado_sc,produtividade_esperada_sc_ha,area_plantada_ha,produto_agricola_id").in("fazenda_id", fids),
       supabase.from("plantios").select("id,fazenda_id,ciclo_id,area_ha,produtividade_esperada").in("fazenda_id", fids).eq("status_campo", "aprovado"),
-      supabase.from("colheitas").select("id,fazenda_id,ciclo_id,area_ha,sacas_liquidas,peso_liquido_kg").in("fazenda_id", fids).eq("status_campo", "aprovado"),
+      // sacas_liquidas/peso_liquido_kg não existem em colheitas: a consulta falhava calada e a produção real saía 0 (08/12/2026)
+      supabase.from("colheitas").select("id,fazenda_id,ciclo_id,area_ha,sacas_liquidas:total_sacas,peso_liquido_kg:total_kg_bruto").in("fazenda_id", fids).eq("status_campo", "aprovado"),
       supabase.from("arrendamento_pagamentos").select("id,arrendamento_id,fazenda_id,ano_safra_id,sacas_previstas,commodity,status").in("fazenda_id", fids),
       supabase.from("arrendamentos").select("id,fazenda_id,produto_agricola_id,produto_agricola_id_milho").in("fazenda_id", fids),
       // Todos os lançamentos, de 1.000 em 1.000 (o banco devolve no máximo 1.000 por consulta: antes o BI via só parte deles)
