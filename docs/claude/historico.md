@@ -709,3 +709,11 @@ de 2026 — a NF-e de 2027 sairia com CBS 0,9%). Simulador `/ibs` tinha CBS 7,6�
 Feito: Seção 476, `lib/fiscal/ibs-cbs-aliquotas.ts` (+ testes), `app/admin/ibs-cbs`, NF-e/CT-e ligados à tabela, Parâmetros
 mostrando a alíquota nacional (só leitura), simulador corrigido. Ver `arquitetura.md` (Alíquotas IBS/CBS).
 
+### Sessão de 08 de dezembro de 2026 — Vencimentos de CAR, CCIR, ITR e NIRF no Início
+
+Pedido do dono: vencimentos dos documentos rurais na tela de resumo (Início). Entraram no Quadro de Avisos já existente
+(`components/painel/QuadroAvisos.tsx`, mesma régua das CND: vencido / 15 / 30 dias), regras em `lib/fazendas/documentos-rurais.ts`
+(+ testes): CAR/NIRF cancelados fora, ITR pago fora, CCIR só do exercício mais recente; sem data → contador no rodapé.
+NIRF não tinha vencimento: **Seção 477** (`fazenda_nirfs.vencimento`) + campo na aba NIRF de Cadastros → Fazendas
+(o salvar só envia o campo quando foi preenchido, para não quebrar antes da migration).
+

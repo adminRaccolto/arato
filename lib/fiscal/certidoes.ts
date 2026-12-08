@@ -59,8 +59,9 @@ export function ehSubstituida(c: Certidao, todas: Certidao[]): boolean {
 }
 
 export type Aviso = {
-  id: string; tipo: "cnd" | "certificado"; produtorId: string | null; produtor: string; titulo: string;
+  id: string; tipo: "cnd" | "certificado" | "documento_rural"; produtorId: string | null; produtor: string; titulo: string;
   validade: string; dias: number; situacao: SituacaoVenc;
+  sigla?: string;            // documento rural: CAR, CCIR, ITR ou NIRF (rótulo do quadro)
 };
 
 export type CertificadoA1 = { produtor_id?: string | null; produtor_nome?: string | null; cpf_cnpj?: string | null; data_vencimento?: string | null };

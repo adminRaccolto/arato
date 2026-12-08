@@ -24191,3 +24191,11 @@ SELECT * FROM (VALUES
 ) v
 WHERE NOT EXISTS (SELECT 1 FROM ibs_cbs_aliquotas);
 NOTIFY pgrst, 'reload schema';
+
+-- =============================================================================
+-- Seção 477 — Vencimento do NIRF (08/12/2026)
+-- CAR, CCIR e ITR já tinham vencimento; o NIRF não. Com ele, os quatro documentos da fazenda entram no
+-- Quadro de Avisos da tela inicial (vencidos e a vencer em até 30 dias). Preenchido em Cadastros → Fazendas → NIRF.
+-- =============================================================================
+ALTER TABLE fazenda_nirfs ADD COLUMN IF NOT EXISTS vencimento date;
+NOTIFY pgrst, 'reload schema';

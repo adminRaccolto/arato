@@ -353,7 +353,7 @@ function CadastrosInner() {
   const [editFaz, setEditFaz]         = useState<FazendaDB | null>(null);
   const [tabFaz, setTabFaz]           = useState<"geral"|"matriculas"|"cars"|"nirfs"|"itrs"|"ccirs"|"arrendamentos">("geral");
   type FazCar  = { _key: string; id?: string; numero: string; status: string; area_ha: string; vencimento: string; observacao: string; mats_vinculadas: string[] };
-  type FazNirf = { _key: string; id?: string; numero: string; situacao: string; area_ha: string; observacao: string; mats_vinculadas: string[] };
+  type FazNirf = { _key: string; id?: string; numero: string; situacao: string; area_ha: string; vencimento: string; vencimento_salvo: string; observacao: string; mats_vinculadas: string[] };
   type FazItr  = { _key: string; id?: string; exercicio: string; numero_declaracao: string; nirf_numero: string; vencimento: string; area_tributavel_ha: string; valor_apurado: string; status_pagamento: string; observacao: string; mats_vinculadas: string[] };
   type FazCcir = { _key: string; id?: string; numero: string; exercicio: string; vencimento: string; area_ha: string; modulo_fiscal: string; situacao: string; observacao: string; mats_vinculadas: string[] };
   const [fazCars,  setFazCars]  = useState<FazCar[]>([]);
@@ -1410,6 +1410,7 @@ function CadastrosInner() {
           _key: String(n.id), id: String(n.id),
           numero: String(n.numero ?? ""), situacao: String(n.situacao ?? "ativo"),
           area_ha: String(n.area_ha ?? ""), observacao: String(n.observacao ?? ""),
+          vencimento: String(n.vencimento ?? ""), vencimento_salvo: String(n.vencimento ?? ""),
           mats_vinculadas: ((n.nirf_matriculas as Array<{ matricula_id: string }>) ?? []).map((m) => m.matricula_id),
         })));
       } catch { setFazNirfs([]); }
@@ -1589,7 +1590,9 @@ function CadastrosInner() {
     const keptNirfIds  = new Set(fazNirfs.filter(n => n.id).map(n => n.id as string));
     for (const eid of existNirfIds) { if (!keptNirfIds.has(eid)) await supabase.from("fazenda_nirfs").delete().eq("id", eid); }
     for (const n of fazNirfs) {
-      const payload = { fazenda_id: fazId, numero: n.numero.trim(), situacao: n.situacao, area_ha: n.area_ha ? Number(n.area_ha) : null, observacao: n.observacao || null };
+      // vencimento (Seção 477) só vai ao banco quando o usuário mexeu nele — antes da migration o salvar não quebra
+      const payload = { fazenda_id: fazId, numero: n.numero.trim(), situacao: n.situacao, area_ha: n.area_ha ? Number(n.area_ha) : null, observacao: n.observacao || null,
+        ...(n.vencimento || n.vencimento_salvo ? { vencimento: n.vencimento || null } : {}) };
       let nirfId = n.id;
       if (n.id) {
         const { error: upErr } = await supabase.from("fazenda_nirfs").update(payload).eq("id", n.id);
@@ -8049,7 +8052,7 @@ function CadastrosInner() {
                 <div style={{ fontSize: 12, color: "var(--text-2)", marginBottom: 14 }}>NIRF — Número do Imóvel na Receita Federal. Uma fazenda pode ter múltiplos NIRFs quando há glebas registradas separadamente. Cada NIRF pode ser vinculado a uma ou mais Matrículas.</div>
                 <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
                   <OperationalButton data-arato-button="primary" style={{ padding: "7px 16px", background: "#111111", color: "#fff", border: "none", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                    onClick={() => setFazNirfs(p => [...p, { _key: `new_${Date.now()}`, numero: "", situacao: "ativo", area_ha: "", observacao: "", mats_vinculadas: [] }])}>
+                    onClick={() => setFazNirfs(p => [...p, { _key: `new_${Date.now()}`, numero: "", situacao: "ativo", area_ha: "", vencimento: "", vencimento_salvo: "", observacao: "", mats_vinculadas: [] }])}>
                     + Adicionar NIRF
                   </OperationalButton>
                 </div>
@@ -8071,7 +8074,7 @@ function CadastrosInner() {
                           <OperationalButton data-arato-button="danger" style={{ padding: "3px 10px", background: "#E24B4A", color: "#fff", border: "none", borderRadius: 6, fontSize: 11, cursor: "pointer" }}
                             onClick={() => setFazNirfs(p => p.filter((_,j) => j !== ni))}>Remover</OperationalButton>
                         </div>
-                        <div data-arato-fields="true" style={{ padding: "14px 16px", display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 12 }}>
+                        <div data-arato-fields="true" style={{ padding: "14px 16px", display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 12 }}>
                           <div>
                             <label data-arato-label="true" style={lbl}>Número do NIRF *</label>
                             <input style={inp} value={n.numero} placeholder="Ex: 1234567" onChange={e => setFazNirfs(p => p.map((x,j) => j===ni ? {...x,numero:e.target.value} : x))} />
@@ -8087,6 +8090,10 @@ function CadastrosInner() {
                           <div>
                             <label data-arato-label="true" style={lbl}>Área declarada (ha)</label>
                             <InputNumerico style={inp} decimais={4} value={n.area_ha} placeholder="0,0000" onChange={v => setFazNirfs(p => p.map((x,j) => j===ni ? {...x,area_ha:v} : x))} />
+                          </div>
+                          <div>
+                            <label data-arato-label="true" style={lbl}>Vencimento</label>
+                            <InputData style={inp} type="date" value={n.vencimento} onChange={e => setFazNirfs(p => p.map((x,j) => j===ni ? {...x,vencimento:e.target.value} : x))} />
                           </div>
                           <div style={{ gridColumn: "1/-1" }}>
                             <label data-arato-label="true" style={lbl}>Matrículas vinculadas a este NIRF</label>

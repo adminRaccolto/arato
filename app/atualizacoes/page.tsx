@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.08-c",
+    data: "08/12/2026",
+    titulo: "Vencimentos de CAR, CCIR, ITR e NIRF no Quadro de Avisos",
+    modulos: ["Início", "Cadastros"],
+    itens: [
+      { tipo: "novo", texto: "O Quadro de Avisos da tela Início agora também mostra os documentos das fazendas — CAR, CCIR, ITR e NIRF — vencidos ou que vencem em até 30 dias, com o nome da fazenda e a data. Clicar leva a Cadastros → Fazendas." },
+      { tipo: "melhoria", texto: "O NIRF ganhou o campo Vencimento (Cadastros → Fazendas → Editar → aba NIRF), como CAR, ITR e CCIR já tinham." },
+      { tipo: "melhoria", texto: "Não entram no quadro: CAR e NIRF cancelados, ITR já pago e CCIR de exercício anterior. Documentos sem vencimento aparecem num contador no rodapé do quadro, com link para completar." },
+    ],
+    onde: "Início → Quadro de Avisos",
+  },
+  {
     versao: "2026.12.08-b",
     data: "08/12/2026",
     titulo: "Alíquotas de IBS/CBS de 2027 numa tabela nacional",
