@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.09-a",
+    data: "09/12/2026",
+    titulo: "Suporte remoto com RustDesk 1.5.5",
+    modulos: ["Ajuda"],
+    itens: [
+      { tipo: "melhoria", texto: "O download do suporte remoto agora instala o RustDesk 1.5.5, já apontando para o servidor da Raccolto. Quem tem a versão antiga e vê o aviso \"Uma nova versão de RustDesk está disponível\" pode só fechar o aviso no X — o acesso continua funcionando. Para atualizar, baixe de novo pelo Arato; não use o botão Baixar do próprio RustDesk, que traz a versão comum sem o servidor da Raccolto." },
+    ],
+    onde: "Ajuda → Suporte Remoto",
+  },
+  {
     versao: "2026.12.08-c",
     data: "08/12/2026",
     titulo: "Vencimentos de CAR, CCIR, ITR e NIRF no Quadro de Avisos",

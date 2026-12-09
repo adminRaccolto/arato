@@ -1003,6 +1003,7 @@ Valores saem como número (somáveis), negativos em vermelho.
 - Windows: o botão Baixar suporte remoto entrega o arquivo já configurado. O nome longo começando por rustdesk-host= é o que liga ao servidor; não renomeie. Basta abrir e passar ao atendente o ID e a senha que aparecem.
 - Mac: escolha o botão do seu tipo de Mac (chip Apple ou Intel), instale, autorize Gravação de Tela e Acessibilidade, clique em Copiar configuração no Arato e, nas configurações do RustDesk, vá em Rede → Desbloquear → ícone Importar configuração do servidor. O rodapé deve mostrar Pronto.
 - O acesso só ocorre com o ID e a senha informados por você, e você pode desconectar a qualquer momento.
+- Aviso "Uma nova versão de RustDesk está disponível" (quadro rosa com botão Baixar): não é erro; o acesso continua funcionando se o rodapé mostra Pronto. Feche o aviso no X. Não use o botão Baixar do RustDesk — ele traz a versão comum, sem o servidor da Raccolto. Para atualizar, baixe de novo em Ajuda → Suporte Remoto (hoje entrega o RustDesk 1.5.5).
 
 **Janelas (popups):** janelas (modais) não fecham ao clicar no fundo escurecido; fecham só pelos botões da própria janela (Cancelar, Fechar, Salvar). Menus de contexto e listas suspensas fecham ao clicar fora.
 

@@ -3,7 +3,7 @@
 // (o RustDesk lê host e key do nome: src/custom_server.rs). A vírgula final protege contra o "(1)" que o Windows
 // acrescenta quando o arquivo é baixado duas vezes. No Mac não existe esse recurso: o cliente importa a configuração
 // copiada (mesmo formato do botão Exportar do RustDesk: base64 do JSON, invertido).
-export const RUSTDESK_VERSAO = "1.5.0";
+export const RUSTDESK_VERSAO = "1.5.5";
 export const SERVIDOR_SUPORTE = "suporte.arato.agr.br";
 export const CHAVE_SUPORTE = "u6FuYoV6uHX2oWlWm7ZcNpcFQknuqbR18eeBKj7kXgw=";
 
