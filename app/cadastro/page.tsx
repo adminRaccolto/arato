@@ -72,6 +72,8 @@ function CadastroInner() {
     if (form.senha !== form.confirmaSenha) e.confirmaSenha = "Senhas não conferem";
     const cpfLimpo = form.cpf_cnpj.replace(/\D/g, "");
     if (cpfLimpo.length !== 11 && cpfLimpo.length !== 14) e.cpf_cnpj = "CPF (11 dígitos) ou CNPJ (14 dígitos)";
+    const telLimpo = form.telefone.replace(/\D/g, "");
+    if (telLimpo.length !== 10 && telLimpo.length !== 11) e.telefone = "Telefone com DDD obrigatório";
     if (!form.nome_fazenda.trim()) e.nome_fazenda = "Nome da fazenda obrigatório";
     return e;
   }
@@ -270,11 +272,11 @@ function CadastroInner() {
                     maxLength={18}
                     placeholder="000.000.000-00" style={inputStyle(!!erros.cpf_cnpj)} />
                 </Campo>
-                <Campo label="Telefone / WhatsApp">
+                <Campo label="Telefone / WhatsApp *" erro={erros.telefone}>
                   <input value={form.telefone}
                     onChange={e => setF("telefone", mascaraTelefone(e.target.value))}
                     maxLength={15}
-                    placeholder="(66) 99999-9999" style={inputStyle(false)} />
+                    placeholder="(66) 99999-9999" style={inputStyle(!!erros.telefone)} />
                 </Campo>
               </div>
 

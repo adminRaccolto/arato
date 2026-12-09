@@ -114,14 +114,14 @@ export async function POST(req: NextRequest) {
   // ── Criar trial ────────────────────────────────────────────────────────────
   if (action === "trial") {
     const { nome, email, cpf_cnpj, telefone, nome_fazenda, cidade, estado, plano_id, senha, utm_source, utm_medium, utm_campaign } = body as {
-      nome: string; email: string; cpf_cnpj: string; telefone?: string;
+      nome: string; email: string; cpf_cnpj: string; telefone: string;
       nome_fazenda: string; cidade?: string; estado?: string;
       plano_id?: PlanoId; senha?: string;
       utm_source?: string; utm_medium?: string; utm_campaign?: string;
     };
 
-    if (!nome || !email || !cpf_cnpj || !nome_fazenda) {
-      return NextResponse.json({ ok: false, error: "nome, email, cpf_cnpj e nome_fazenda são obrigatórios" }, { status: 400, headers: cors(req) });
+    if (!nome || !email || !cpf_cnpj || !telefone || !nome_fazenda) {
+      return NextResponse.json({ ok: false, error: "nome, email, cpf_cnpj, telefone e nome_fazenda são obrigatórios" }, { status: 400, headers: cors(req) });
     }
 
     const planoId: PlanoId = plano_id ?? "gestao";

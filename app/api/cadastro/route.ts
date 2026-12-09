@@ -8,7 +8,7 @@ import { PLANOS_DEFAULT } from "../../../lib/planos";
 
 // API de cadastro self-service
 // POST /api/cadastro
-// Body: { nome, email, senha, cpf_cnpj, telefone, nome_fazenda, cidade, estado, plano_id }
+// Body: { nome, email, senha, cpf_cnpj, telefone (obrigatório), nome_fazenda, cidade, estado, plano_id }
 
 const sb = () =>
   createClient(
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { nome, email, senha, cpf_cnpj, telefone, nome_fazenda, cidade, estado, plano_id: planoInformado, fluxo } = body as {
       nome: string; email: string; senha: string;
-      cpf_cnpj: string; telefone?: string;
+      cpf_cnpj: string; telefone: string;
       nome_fazenda: string; cidade?: string; estado?: string;
       plano_id?: PlanoId;
       fluxo?: string;
@@ -31,6 +31,10 @@ export async function POST(req: Request) {
     const plano_id = testeDireto ? "gestao" : planoInformado;
     if (!nome || !email || !senha || !cpf_cnpj || !nome_fazenda || !plano_id) {
       return NextResponse.json({ error: "Campos obrigatórios faltando" }, { status: 400 });
+    }
+    const telefoneDigitos = typeof telefone === "string" ? telefone.replace(/\D/g, "") : "";
+    if (telefoneDigitos.length !== 10 && telefoneDigitos.length !== 11) {
+      return NextResponse.json({ error: "Informe o telefone com DDD." }, { status: 400 });
     }
 
     const plano = PLANOS_DEFAULT[plano_id];
