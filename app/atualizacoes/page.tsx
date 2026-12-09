@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.09-b",
+    data: "09/12/2026",
+    titulo: "Adiantamento a fornecedor pertence ao cliente, não à fazenda",
+    modulos: ["Financeiro", "Fiscal"],
+    itens: [
+      { tipo: "correcao", texto: "O adiantamento a fornecedor ficava preso à fazenda em que foi lançado. Agora pertence ao cliente: aparece para todos os usuários do cliente, o aviso \"Adiantamentos deste fornecedor\" na entrada da NF aparece em NF de qualquer fazenda do cliente e o crédito pode ser usado na baixa do CP de qualquer fazenda. A fazenda continua sendo só a do título no Contas a Pagar (LCDPR)." },
+      { tipo: "melhoria", texto: "O pedido de compra ligado ao adiantamento precisa ser do mesmo cliente — antes precisava ser da mesma fazenda." },
+    ],
+    onde: "Financeiro → Adiantamentos a Fornecedores",
+  },
+  {
     versao: "2026.12.09-a",
     data: "09/12/2026",
     titulo: "Suporte remoto com RustDesk 1.5.5",

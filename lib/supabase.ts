@@ -2562,7 +2562,8 @@ export type ConfiguracaoAutomacao = {
 // ── Adiantamento a Fornecedores ───────────────────────────────
 export type AdiantamentoFornecedor = {
   id: string;
-  fazenda_id: string;
+  conta_id?: string | null;     // cliente dono do adiantamento (Seção 478) — escopo de listagem e acesso
+  fazenda_id: string;           // só a fazenda do título no CP (LCDPR/SPED)
   pessoa_id?: string;           // FK pessoas — fornecedor
   descricao: string;
   nr_documento?: string;        // nº pedido, contrato, recibo

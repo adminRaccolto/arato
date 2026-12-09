@@ -26,6 +26,7 @@
 - Arquitetura — LCDPR reconstruído (leiaute 1.3)
 - Arquitetura — Previsão de Gastos
 - Arquitetura — Alíquotas IBS/CBS (tabela nacional)
+- Arquitetura — Adiantamento a fornecedor por cliente
 
 ## Arquitetura importante — ciclos vs safras
 _Origem: Sessão 12 — 16 de abril de 2026_
@@ -224,3 +225,11 @@ _Origem: sessão de 08 de dezembro de 2026_
   `ibs_uf_aliq`/`ibs_mun_aliq`/`cbs_aliq` da config do CT-e ficaram sem uso na emissão.
 - Duas linhas vigentes na mesma data são erro de cadastro (a API recusa sobreposição).
 - 2027–2028: CBS = referência − 0,1 ponto; IBS 0,05% + 0,05%. Linha semeada com a referência do TCU (11,3%) — trocar se o Senado fixar outra.
+
+## Arquitetura — Adiantamento a fornecedor por cliente
+_Origem: sessão de 09 de dezembro de 2026_
+- `adiantamentos_fornecedor.conta_id` e `adiantamentos_aplicacoes.conta_id` (Seção 478), preenchidos por gatilho a partir da
+  fazenda. Escopo de listagem (`listar_creditos_fornecedor_conta`), aviso na NF, créditos na baixa do CP
+  (`adiantamentos_disponiveis_cp`) e RLS = conta. `fazenda_id` = só a fazenda do título no CP (LCDPR/SPED).
+- Pedido ligado: mesmo cliente (não mais mesma fazenda).
+

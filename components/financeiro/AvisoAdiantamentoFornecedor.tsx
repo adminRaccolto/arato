@@ -1,21 +1,27 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { useAuth } from "../AuthProvider";
 
 /** Informação na entrada da NF; a compensação é feita no CP, com validação do pagamento. */
 export default function AvisoAdiantamentoFornecedor({ fazendaId, pessoaId, pedidoId }: { fazendaId?: string | null; pessoaId?: string | null; pedidoId?: string | null }) {
   type Linha = { id: string; descricao: string; moeda: string; saldo: number; credito: number | null; pedido: string | null };
-  const chave = JSON.stringify([fazendaId, pessoaId, pedidoId]);
+  // Adiantamento é do cliente (Seção 478): procura em todas as fazendas da conta, não só na da NF
+  const { contaId } = useAuth();
+  const chave = JSON.stringify([contaId, fazendaId, pessoaId, pedidoId]);
   const [consulta, setConsulta] = useState<{ chave: string; linhas: Linha[]; erro: string } | null>(null);
   const linhas = consulta?.chave === chave ? consulta.linhas : [];
   const erro = consulta?.chave === chave ? consulta.erro : "";
   useEffect(() => {
     let ativo = true;
-    if (!fazendaId || !pessoaId) return;
+    if ((!contaId && !fazendaId) || !pessoaId) return;
     void (async () => {
-      const { data, error } = await supabase.from("adiantamentos_fornecedor")
+      const consultar = (campo: "conta_id" | "fazenda_id", valor: string) => supabase.from("adiantamentos_fornecedor")
         .select("id,descricao,moeda,valor,valor_aplicado,pedido_compra_id")
-        .eq("fazenda_id", fazendaId).eq("pessoa_id", pessoaId).in("status", ["em_aberto", "parcial"]);
+        .eq(campo, valor).eq("pessoa_id", pessoaId).in("status", ["em_aberto", "parcial"]);
+      let { data, error } = contaId ? await consultar("conta_id", contaId) : await consultar("fazenda_id", fazendaId!);
+      // Antes da Seção 478 a coluna conta_id não existe: vale a fazenda da NF
+      if (error?.code === "42703" && fazendaId) ({ data, error } = await consultar("fazenda_id", fazendaId));
       if (error) throw error;
       const itens = await Promise.all((data ?? []).map(async a => {
         const { data: credito, error } = await supabase.rpc("adiantamento_credito_pago", { p_adi: a.id });
@@ -25,7 +31,7 @@ export default function AvisoAdiantamentoFornecedor({ fazendaId, pessoaId, pedid
       if (ativo) setConsulta({ chave, linhas: itens.filter(a => a.saldo > 0.005), erro: "" });
     })().catch(() => { if (ativo) setConsulta({ chave, linhas: [], erro: "Não foi possível conferir os adiantamentos deste fornecedor. Consulte Financeiro → Adiantamentos antes de pagar." }); });
     return () => { ativo = false; };
-  }, [fazendaId, pessoaId, pedidoId, chave]);
+  }, [contaId, fazendaId, pessoaId, pedidoId, chave]);
   if (!linhas.length && !erro) return null;
   const fmt = (v: number, moeda: string) => v.toLocaleString("pt-BR", { style: "currency", currency: moeda });
   return <div role="status" style={{ margin: "8px 0", padding: "8px 12px", border: "1px solid #DAC382", borderRadius: 8, background: "#FFF9E9", color: "#73501A", fontSize: 12 }}>

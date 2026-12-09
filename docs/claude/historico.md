@@ -717,3 +717,10 @@ Pedido do dono: vencimentos dos documentos rurais na tela de resumo (Início). E
 NIRF não tinha vencimento: **Seção 477** (`fazenda_nirfs.vencimento`) + campo na aba NIRF de Cadastros → Fazendas
 (o salvar só envia o campo quando foi preenchido, para não quebrar antes da migration).
 
+### Sessão de 09 de dezembro de 2026 — Adiantamento a fornecedor por conta_id
+
+Dono: "os adiantamentos de fornecedor estão ficando vinculados à fazenda em vez de cliente". A tabela só tinha fazenda_id;
+a tela já somava as fazendas da conta, mas o aviso da NF (`AvisoAdiantamentoFornecedor`) filtrava pela fazenda da NF, a RLS
+era por fazenda e o pedido tinha de ser da mesma fazenda. Seção 478 (conta_id + gatilho + backfill de 22 adiantamentos e
+10 aplicações, funções e RLS por conta); código com fallback por fazenda enquanto a seção não roda.
+

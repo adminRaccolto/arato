@@ -7135,8 +7135,14 @@ export async function listarAdiantamentos(fazenda_id: string): Promise<Adiantame
   return carregarPagamentosAdiantamentos(supabase, (data ?? []) as AdiantamentoFornecedor[]);
 }
 
-/** Adiantamentos do cliente (todas as fazendas da conta). A fazenda do adiantamento é só a do título no CP, não um filtro. */
-export async function listarAdiantamentosDaConta(fazendaIds: string[]): Promise<AdiantamentoFornecedor[]> {
+/** Adiantamentos do cliente (conta_id, Seção 478). A fazenda do adiantamento é só a do título no CP, não um filtro.
+ *  Sem a Seção 478 (função ausente), soma as fazendas da conta como antes. */
+export async function listarAdiantamentosDaConta(fazendaIds: string[], contaId?: string | null): Promise<AdiantamentoFornecedor[]> {
+  if (contaId) {
+    const { data, error } = await supabase.rpc("listar_creditos_fornecedor_conta", { p_conta: contaId });
+    if (!error) return carregarPagamentosAdiantamentos(supabase, (data ?? []) as AdiantamentoFornecedor[]);
+    if (error.code !== "PGRST202") throw new Error(error.message);
+  }
   const ids = [...new Set(fazendaIds.filter(Boolean))];
   const listas = await Promise.all(ids.map(id => listarAdiantamentos(id)));
   return listas.flat().sort((a, b) => String(b.data_emissao ?? "").localeCompare(String(a.data_emissao ?? "")) || String(a.id).localeCompare(String(b.id)));

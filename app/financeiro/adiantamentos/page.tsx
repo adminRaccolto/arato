@@ -89,7 +89,7 @@ export default function AdiantamentosPage() {
   }, [fazendaId, contaId]);
   const idsConta = fazendasConta.length ? fazendasConta.map(f => f.id) : (fazendaIds.length ? fazendaIds : fazendaId ? [fazendaId] : []);
   const fazRef = fazendaId || idsConta[0] || ""; // só para achar a conta nas listas de apoio
-  const recarregar = () => listarAdiantamentosDaConta(idsConta);
+  const recarregar = () => listarAdiantamentosDaConta(idsConta, contaId);
 
   const [adiantamentos, setAdiantamentos] = useState<AdiantamentoFornecedor[]>([]);
   const [pessoas, setPessoas]             = useState<Pessoa[]>([]);
@@ -138,7 +138,7 @@ export default function AdiantamentosPage() {
     if (!fazRef || !idsConta.length) return;
     setCarregando(true);
     Promise.all([
-      listarAdiantamentosDaConta(idsConta),
+      listarAdiantamentosDaConta(idsConta, contaId),
       listarPessoasDaConta(fazRef),
       listarContas(idsConta),
       listarAnosSafra(fazRef),
@@ -148,7 +148,7 @@ export default function AdiantamentosPage() {
     // Lista de apoio: sem ela o adiantamento continua funcionando, só sem o vínculo opcional
     listarPedidosCompraRelDaConta(fazRef).then(setPedidos).catch(() => setPedidos([]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazRef, idsConta.join(",")]);
+  }, [fazRef, idsConta.join(","), contaId]);
 
   // ── Pedido de compra (opcional) ───────────────────────────────
   const rotuloPedido = (p: RelPedidoCompra) => `${p.nr_pedido || `#${p.numero ?? "—"}`} — ${p.fornecedor_nome ?? "sem fornecedor"} — ${p.moeda === "USD" ? "US$ " : "R$ "}${(p.total_financeiro ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

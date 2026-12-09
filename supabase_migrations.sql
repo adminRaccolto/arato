@@ -24199,3 +24199,123 @@ NOTIFY pgrst, 'reload schema';
 -- =============================================================================
 ALTER TABLE fazenda_nirfs ADD COLUMN IF NOT EXISTS vencimento date;
 NOTIFY pgrst, 'reload schema';
+
+
+-- =============================================================================
+-- Seção 478 — Adiantamento a fornecedor pertence ao cliente (conta_id), não à fazenda (09/12/2026)
+-- Pedido do dono: o adiantamento ficava preso à fazenda (só fazenda_id). Agora tem conta_id (cliente), preenchido
+-- sozinho pela fazenda; a fazenda continua só como a do título no CP (LCDPR/SPED). Listagem, aviso na NF, créditos
+-- disponíveis na baixa do CP e regra de acesso passam a usar o cliente. O pedido ligado precisa ser do mesmo
+-- cliente (antes: da mesma fazenda).
+-- =============================================================================
+ALTER TABLE adiantamentos_fornecedor ADD COLUMN IF NOT EXISTS conta_id uuid REFERENCES contas(id);
+ALTER TABLE adiantamentos_aplicacoes ADD COLUMN IF NOT EXISTS conta_id uuid REFERENCES contas(id);
+CREATE INDEX IF NOT EXISTS idx_adiant_forn_conta ON adiantamentos_fornecedor(conta_id);
+CREATE INDEX IF NOT EXISTS idx_adiant_aplic_conta ON adiantamentos_aplicacoes(conta_id);
+
+CREATE OR REPLACE FUNCTION public.fn_adiantamento_conta() RETURNS trigger
+LANGUAGE plpgsql SET search_path=public AS $$
+BEGIN
+  IF NEW.conta_id IS NULL OR (TG_OP = 'UPDATE' AND NEW.fazenda_id IS DISTINCT FROM OLD.fazenda_id) THEN
+    SELECT f.conta_id INTO NEW.conta_id FROM fazendas f WHERE f.id = NEW.fazenda_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+-- "trg_adiantamento_conta" roda antes de "trg_validar_vinculo_adiantamento" (ordem alfabética), que já usa o conta_id
+DROP TRIGGER IF EXISTS trg_adiantamento_conta ON adiantamentos_fornecedor;
+CREATE TRIGGER trg_adiantamento_conta BEFORE INSERT OR UPDATE ON adiantamentos_fornecedor
+  FOR EACH ROW EXECUTE FUNCTION public.fn_adiantamento_conta();
+DROP TRIGGER IF EXISTS trg_adiantamento_aplic_conta ON adiantamentos_aplicacoes;
+CREATE TRIGGER trg_adiantamento_aplic_conta BEFORE INSERT OR UPDATE ON adiantamentos_aplicacoes
+  FOR EACH ROW EXECUTE FUNCTION public.fn_adiantamento_conta();
+
+-- Backfill (só preenche o vazio). A validação de vínculo fica desligada só durante o preenchimento: ela barra
+-- qualquer UPDATE em adiantamento cancelado que já teve crédito usado, e aqui nada além do conta_id muda.
+ALTER TABLE adiantamentos_fornecedor DISABLE TRIGGER trg_validar_vinculo_adiantamento;
+UPDATE adiantamentos_fornecedor a SET conta_id = f.conta_id FROM fazendas f WHERE f.id = a.fazenda_id AND a.conta_id IS NULL;
+ALTER TABLE adiantamentos_fornecedor ENABLE TRIGGER trg_validar_vinculo_adiantamento;
+ALTER TABLE adiantamentos_aplicacoes DISABLE TRIGGER trg_validar_aplicacao_fornecedor;
+UPDATE adiantamentos_aplicacoes a SET conta_id = f.conta_id FROM fazendas f WHERE f.id = a.fazenda_id AND a.conta_id IS NULL;
+ALTER TABLE adiantamentos_aplicacoes ENABLE TRIGGER trg_validar_aplicacao_fornecedor;
+
+CREATE OR REPLACE FUNCTION public.fn_validar_vinculo_adiantamento() RETURNS trigger
+LANGUAGE plpgsql SET search_path=public AS $$
+DECLARE v_pedido pedidos_compra%ROWTYPE; v_doc_a text; v_doc_p text;
+BEGIN
+  IF TG_OP='INSERT' AND NEW.valor_aplicado <> 0 THEN RAISE EXCEPTION 'Novo adiantamento não pode ter crédito já aplicado.'; END IF;
+  IF TG_OP='UPDATE' AND OLD.valor_aplicado > 0 AND (
+    NEW.pedido_compra_id IS DISTINCT FROM OLD.pedido_compra_id OR NEW.pessoa_id IS DISTINCT FROM OLD.pessoa_id
+    OR NEW.moeda IS DISTINCT FROM OLD.moeda OR NEW.valor IS DISTINCT FROM OLD.valor OR NEW.lancamento_id IS DISTINCT FROM OLD.lancamento_id OR NEW.status='cancelado') THEN
+    RAISE EXCEPTION 'Adiantamento já utilizado: estorne as compensações antes de alterar o vínculo, valor ou cancelar.';
+  END IF;
+  IF TG_OP='UPDATE' AND NEW.valor_aplicado IS DISTINCT FROM OLD.valor_aplicado
+     AND current_setting('arato.aplicando_adiantamento',true) IS DISTINCT FROM '1' THEN
+    RAISE EXCEPTION 'O saldo aplicado só pode ser alterado pela compensação financeira.';
+  END IF;
+  IF NEW.pedido_compra_id IS NOT NULL THEN
+    SELECT * INTO v_pedido FROM pedidos_compra WHERE id=NEW.pedido_compra_id;
+    IF NOT EXISTS (SELECT 1 FROM fazendas fp WHERE fp.id = v_pedido.fazenda_id AND fp.conta_id = NEW.conta_id) THEN
+      RAISE EXCEPTION 'Pedido e adiantamento devem ser do mesmo cliente.'; END IF;
+    SELECT regexp_replace(cpf_cnpj,'[^0-9]','','g') INTO v_doc_a FROM pessoas WHERE id=NEW.pessoa_id;
+    SELECT regexp_replace(cpf_cnpj,'[^0-9]','','g') INTO v_doc_p FROM pessoas WHERE id=v_pedido.fornecedor_id;
+    IF NEW.pessoa_id IS NULL OR (NEW.pessoa_id IS DISTINCT FROM v_pedido.fornecedor_id
+      AND NOT (coalesce(length(v_doc_a),0) IN (11,14) AND v_doc_a=v_doc_p)) THEN
+      RAISE EXCEPTION 'O fornecedor do adiantamento deve ser o fornecedor do pedido.';
+    END IF;
+  END IF;
+  IF NEW.lancamento_id IS NOT NULL AND (TG_OP='INSERT' OR NEW.lancamento_id IS DISTINCT FROM OLD.lancamento_id OR NEW.pedido_compra_id IS DISTINCT FROM OLD.pedido_compra_id) THEN
+    UPDATE lancamentos SET pedido_compra_id=NEW.pedido_compra_id,categoria='Adiantamento a Fornecedores'
+      WHERE id=NEW.lancamento_id OR titulo_origem_id=NEW.lancamento_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.adiantamentos_disponiveis_cp(p_cp uuid) RETURNS SETOF jsonb
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$
+  SELECT to_jsonb(a) || jsonb_build_object('credito_disponivel', public.adiantamento_credito_pago(a.id), 'pedido_numero', p.nr_pedido)
+  FROM lancamentos c
+  JOIN fazendas fc ON fc.id = c.fazenda_id
+  JOIN adiantamentos_fornecedor a ON a.conta_id = fc.conta_id
+  JOIN pessoas pa ON pa.id = a.pessoa_id
+  JOIN pessoas pc ON pc.id = c.pessoa_id
+  LEFT JOIN nf_entradas n ON n.id = c.nf_entrada_id
+  LEFT JOIN pedidos_compra p ON p.id = a.pedido_compra_id
+  WHERE c.id = p_cp AND c.tipo = 'pagar' AND c.status IN ('em_aberto','vencido','vencendo','parcial')
+    AND coalesce(c.natureza,'real') <> 'previsao'
+    AND NOT (coalesce(c.origem_lancamento,'manual') = 'pedido_compra' AND c.nf_entrada_id IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM adiantamentos_fornecedor x WHERE x.lancamento_id IN (c.id,c.titulo_origem_id))
+    AND a.status IN ('em_aberto','parcial') AND a.moeda = coalesce(c.moeda,'BRL')
+    AND (a.pessoa_id = c.pessoa_id OR (
+      length(regexp_replace(pa.cpf_cnpj,'[^0-9]','','g')) IN (11,14)
+      AND regexp_replace(pa.cpf_cnpj,'[^0-9]','','g') = regexp_replace(pc.cpf_cnpj,'[^0-9]','','g')))
+    AND (a.pedido_compra_id IS NULL OR a.pedido_compra_id = coalesce(c.pedido_compra_id,n.pedido_compra_id))
+    AND public.adiantamento_credito_pago(a.id) > 0.005
+  ORDER BY a.data_emissao, a.id;
+$$;
+
+-- Lista do cliente inteiro (tela Financeiro → Adiantamentos)
+CREATE OR REPLACE FUNCTION public.listar_creditos_fornecedor_conta(p_conta uuid)
+RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public AS $$
+  SELECT to_jsonb(a) || jsonb_build_object('credito_disponivel',public.adiantamento_credito_pago(a.id),'pedido_numero',p.nr_pedido)
+  FROM adiantamentos_fornecedor a LEFT JOIN pedidos_compra p ON p.id=a.pedido_compra_id
+  WHERE a.conta_id = p_conta
+  ORDER BY a.data_emissao DESC,a.id;
+$$;
+REVOKE ALL ON FUNCTION public.listar_creditos_fornecedor_conta(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.listar_creditos_fornecedor_conta(uuid) TO authenticated,service_role;
+
+-- Acesso pelo cliente do usuário (antes: pelas fazendas)
+DROP POLICY IF EXISTS "adiant_select" ON adiantamentos_fornecedor;
+CREATE POLICY "adiant_select" ON adiantamentos_fornecedor FOR ALL
+  USING (conta_id IN (SELECT p.conta_id FROM perfis p WHERE p.user_id = auth.uid())
+      OR fazenda_id IN (SELECT f.id FROM fazendas f JOIN perfis p ON p.conta_id = f.conta_id WHERE p.user_id = auth.uid())
+      OR EXISTS (SELECT 1 FROM perfis WHERE user_id = auth.uid() AND role LIKE 'raccotlo%'));
+DROP POLICY IF EXISTS "adiant_aplic_select" ON adiantamentos_aplicacoes;
+CREATE POLICY "adiant_aplic_select" ON adiantamentos_aplicacoes FOR ALL
+  USING (conta_id IN (SELECT p.conta_id FROM perfis p WHERE p.user_id = auth.uid())
+      OR fazenda_id IN (SELECT f.id FROM fazendas f JOIN perfis p ON p.conta_id = f.conta_id WHERE p.user_id = auth.uid())
+      OR EXISTS (SELECT 1 FROM perfis WHERE user_id = auth.uid() AND role LIKE 'raccotlo%'));
+
+NOTIFY pgrst, 'reload schema';
