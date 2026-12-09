@@ -2,7 +2,6 @@ import { hojeLocal } from "../../../lib/data-local";
 import { after, NextResponse } from "next/server";
 import { destinoCrmArato, enviarOportunidadeTeste } from "../../../lib/gestao/oportunidades";
 import { createClient } from "../../../lib/supabase-servidor";
-import { criarCliente, criarCobranca, buscarPixQrCode } from "../../../lib/asaas";
 import type { PlanoId } from "../../../lib/planos";
 import { PLANOS_DEFAULT } from "../../../lib/planos";
 
@@ -182,7 +181,7 @@ export async function POST(req: Request) {
     const trialFim = fim;
     const preco = plano.preco_mensal;
 
-    const { data: assinatura } = await supabase
+    await supabase
       .from("assinaturas")
       .insert({
         conta_id: conta.id,
@@ -193,73 +192,9 @@ export async function POST(req: Request) {
         data_inicio: hojeLocal(),
         trial_fim: trialFimLocal,
         data_proximo_pagamento: trialFimLocal,
-      })
-      .select()
-      .single();
+      });
 
-    // 8. Cria cliente no Asaas e primeira cobrança (pós-trial)
-    let asaasCustomerId: string | null = null;
-    let invoiceUrl: string | null = null;
-    let pixPayload: string | null = null;
-    let asaasError: string | null = null;
-
-    try {
-      if (process.env.ASAAS_API_KEY) {
-        const customer = await criarCliente({
-          name: nome,
-          email,
-          cpfCnpj: cpf_cnpj.replace(/\D/g, ""),
-          mobilePhone: telefone?.replace(/\D/g, ""),
-          city: cidade,
-          state: estado,
-        });
-        asaasCustomerId = customer.id;
-
-        // Cobrança PIX vence no fim do trial
-        const vencimento = trialFimLocal;
-        const pagamento = await criarCobranca({
-          customer: customer.id,
-          billingType: "PIX",
-          value: preco,
-          dueDate: vencimento,
-          description: `Arato ${plano.nome} — Mensal`,
-          externalReference: conta.id,
-        });
-
-        // Busca QR code PIX
-        try {
-          const pix = await buscarPixQrCode(pagamento.id);
-          pixPayload = pix.payload;
-        } catch { /* QR code pode demorar alguns segundos para gerar */ }
-
-        invoiceUrl = pagamento.invoiceUrl ?? null;
-
-        // Salva IDs Asaas na assinatura
-        if (assinatura) {
-          await supabase.from("assinaturas").update({
-            asaas_customer_id: customer.id,
-          }).eq("id", assinatura.id);
-        }
-
-        // Salva pagamento no banco
-        await supabase.from("pagamentos").insert({
-          assinatura_id: assinatura?.id ?? null,
-          conta_id: conta.id,
-          valor: preco,
-          status: "pendente",
-          data_vencimento: vencimento,
-          metodo_pagamento: "pix",
-          asaas_payment_id: pagamento.id,
-          asaas_invoice_url: invoiceUrl,
-          descricao: `Arato ${plano.nome} — 1ª mensalidade`,
-        });
-      }
-    } catch (err) {
-      asaasError = String(err);
-      console.error("[cadastro] Asaas error (não fatal):", asaasError);
-    }
-
-    // 9. Notifica Raccolto por e-mail (via Resend)
+    // 8. Notifica Raccolto por e-mail (via Resend)
     try {
       if (process.env.RESEND_API_KEY) {
         await fetch("https://api.resend.com/emails", {
@@ -291,9 +226,8 @@ export async function POST(req: Request) {
       fazenda_id: fazenda?.id ?? null,
       trial_dias: plano.trial_dias,
       trial_fim: trialFimLocal,
-      invoice_url: invoiceUrl,
-      pix_payload: pixPayload,
-      asaas_error: asaasError,
+      invoice_url: null,
+      pix_payload: null,
     });
 
   } catch (err) {

@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.09-c",
+    data: "09/12/2026",
+    titulo: "Cobranças da assinatura do Arato",
+    modulos: ["Assinatura", "Faturamento"],
+    itens: [
+      { tipo: "melhoria", texto: "O cadastro de teste e a área de pagamentos do Arato deixaram de gerar novas cobranças pelo Asaas. Consulte os links de cobranças já emitidas na área de pagamentos. Para novas cobranças, entre em contato com a equipe financeira pelos canais disponíveis na tela." },
+    ],
+    onde: "Arato → Pagamentos",
+  },
+  {
     versao: "2026.12.09-b",
     data: "09/12/2026",
     titulo: "Adiantamento a fornecedor pertence ao cliente, não à fazenda",

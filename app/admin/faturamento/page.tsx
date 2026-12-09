@@ -491,9 +491,6 @@ function AbaPagamentos({ contas }: { contas: ContaSimples[] }) {
 function AbaCobPendentes({ contas }: { contas: ContaSimples[] }) {
   const [lista, setLista] = useState<Pagamento[]>([]);
   const [loading, setLoading] = useState(true);
-  const [cobrando, setCobrando] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
-
   const carregar = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase
@@ -511,22 +508,6 @@ function AbaCobPendentes({ contas }: { contas: ContaSimples[] }) {
   }, []);
 
   useEffect(() => { carregar(); }, [carregar]);
-
-  async function cobrarAsaas(p: Pagamento) {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Cobrar asaas)", perigo: false }))) return;
-    setCobrando(p.id); setMsg(null);
-    try {
-      const res = await fetch("/api/asaas/cobrar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pagamento_id: p.id, conta_id: p.conta_id, valor: p.valor }),
-      });
-      if (res.ok) setMsg({ tipo: "ok", texto: "Cobrança enviada ao Asaas com sucesso." });
-      else setMsg({ tipo: "erro", texto: "Erro ao enviar cobrança. Verifique o Asaas." });
-    } catch {
-      setMsg({ tipo: "erro", texto: "Erro de conexão." });
-    } finally { setCobrando(null); }
-  }
 
   // Agrupar por conta
   const porConta: Record<string, { nome: string; pagamentos: Pagamento[] }> = {};
@@ -554,16 +535,6 @@ function AbaCobPendentes({ contas }: { contas: ContaSimples[] }) {
           <div style={{ fontSize: 22, fontWeight: 800, color: "#E24B4A" }}>{lista.filter(p => p.status === "vencido").length}</div>
         </div>
       </div>
-
-      {msg && (
-        <div style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 12,
-          background: msg.tipo === "ok" ? "#F0FDF4" : "#FEF2F2",
-          color: msg.tipo === "ok" ? "#16A34A" : "#991B1B",
-          border: `0.5px solid ${msg.tipo === "ok" ? "#16A34A40" : "#E24B4A40"}`,
-        }}>
-          {msg.texto}
-        </div>
-      )}
 
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
         <button data-arato-button="secondary" style={{ ...btnSecondary, padding: "7px 14px", fontSize: 12 }} onClick={carregar}>↺ Atualizar</button>
@@ -615,13 +586,12 @@ function AbaCobPendentes({ contas }: { contas: ContaSimples[] }) {
                         {p.descricao ?? "—"}
                       </td>
                       <td style={{ padding: "10px 14px", textAlign: "right" }}>
-                        <button data-arato-button="primary"
-                          onClick={() => cobrarAsaas(p)}
-                          disabled={cobrando === p.id}
-                          style={{ padding: "4px 12px", border: "0.5px solid #0B1E35", borderRadius: 6, background: "#0B1E35", cursor: "pointer", fontSize: 11, color: "#fff", fontWeight: 600 }}
-                        >
-                          {cobrando === p.id ? "…" : "Cobrar via Asaas"}
-                        </button>
+                        {p.asaas_invoice_url?.startsWith("https://") ? (
+                          <a href={p.asaas_invoice_url} target="_blank" rel="noopener noreferrer"
+                            style={{ color: "var(--text-2)", fontSize: 12, fontWeight: 600, textDecoration: "underline" }}>
+                            Ver cobrança emitida
+                          </a>
+                        ) : "—"}
                       </td>
                     </tr>
                   );

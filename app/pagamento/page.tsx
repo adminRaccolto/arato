@@ -1,7 +1,5 @@
 "use client";
-import { confirmarAcao } from "../../components/ConfirmarAcao";
-import { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../components/AuthProvider";
 import { PLANOS_DEFAULT, fmtPreco } from "../../lib/planos";
@@ -14,9 +12,7 @@ type Pagamento = {
   data_vencimento: string;
   data_pagamento: string | null;
   metodo_pagamento: string | null;
-  asaas_payment_id: string | null;
   asaas_invoice_url: string | null;
-  asaas_pix_qrcode: string | null;
   descricao: string | null;
 };
 
@@ -28,7 +24,6 @@ type Assinatura = {
   periodo: string;
   trial_fim: string | null;
   data_proximo_pagamento: string | null;
-  asaas_customer_id: string | null;
 };
 
 function fmtDate(s: string | null) {
@@ -37,19 +32,12 @@ function fmtDate(s: string | null) {
   return `${d}/${m}/${y}`;
 }
 
-function PagamentoInner() {
-  const { contaId, fazendaId, contaStatus, inadimplente } = useAuth();
-  const params = useSearchParams();
+export default function PagamentoPage() {
+  const { contaId, contaStatus, inadimplente } = useAuth();
 
   const [assinatura,    setAssinatura]    = useState<Assinatura | null>(null);
   const [pagamentos,    setPagamentos]    = useState<Pagamento[]>([]);
   const [carregando,    setCarregando]    = useState(true);
-  const [metodoPag,     setMetodoPag]     = useState<"pix" | "boleto">("pix");
-  const [gerandoPag,    setGerandoPag]    = useState(false);
-  const [novoPag,       setNovoPag]       = useState<{ url?: string; pix?: string; valor?: number } | null>(null);
-  const [pixCopiado,    setPixCopiado]    = useState(false);
-  const [erro,          setErro]          = useState("");
-
   useEffect(() => {
     if (!contaId) return;
     (async () => {
@@ -78,43 +66,6 @@ function PagamentoInner() {
       setCarregando(false);
     })();
   }, [contaId]);
-
-  async function gerarPagamento() {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Gerar pagamento)", perigo: false }))) return;
-    if (!assinatura?.asaas_customer_id) {
-      setErro("Configure o método de pagamento entrando em contato com o suporte.");
-      return;
-    }
-    setGerandoPag(true);
-    setErro("");
-    try {
-      const res = await fetch("/api/asaas/cobrar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conta_id: contaId,
-          assinatura_id: assinatura.id,
-          asaas_customer_id: assinatura.asaas_customer_id,
-          billingType: metodoPag === "pix" ? "PIX" : "BOLETO",
-          valor: assinatura.preco,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro ao gerar cobrança");
-      setNovoPag({ url: data.invoice_url, pix: data.pix_payload, valor: assinatura.preco });
-    } catch (e) {
-      setErro(String(e));
-    } finally {
-      setGerandoPag(false);
-    }
-  }
-
-  async function copiarPix() {
-    if (!novoPag?.pix) return;
-    await navigator.clipboard.writeText(novoPag.pix);
-    setPixCopiado(true);
-    setTimeout(() => setPixCopiado(false), 2500);
-  }
 
   const plano = assinatura ? PLANOS_DEFAULT[assinatura.plano_id as PlanoId] : null;
   const totalDevido = pagamentos.reduce((s, p) => s + p.valor, 0);
@@ -155,7 +106,7 @@ function PagamentoInner() {
               <div>
                 <div style={{ fontWeight: 700, color: "#991B1B", marginBottom: 4 }}>Acesso suspenso por inadimplência</div>
                 <div style={{ fontSize: 12, color: "#B91C1C", lineHeight: 1.6 }}>
-                  Regularize o pagamento abaixo para restaurar o acesso completo ao Arato imediatamente.
+                  Consulte as cobranças em aberto. Se precisar de uma nova cobrança, fale com a equipe financeira.
                 </div>
               </div>
             </div>
@@ -234,74 +185,6 @@ function PagamentoInner() {
             </div>
           )}
 
-          {/* Gerar nova cobrança */}
-          {assinatura && pagamentos.length === 0 && (
-            <div style={{ background: "var(--bg-card)", borderRadius: 12, border: "0.5px solid var(--border)", padding: "20px 24px", marginBottom: 20 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#0B1E35", marginBottom: 4 }}>Gerar cobrança</div>
-              <div style={{ fontSize: 12, color: "#666", marginBottom: 16 }}>
-                Escolha o método de pagamento para gerar uma cobrança avulsa.
-              </div>
-
-              {/* Método */}
-              <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-                {([["pix", "PIX", "Instantâneo"], ["boleto", "Boleto", "1-3 dias úteis"]] as const).map(([key, label, desc]) => (
-                  <div
-                    key={key}
-                    onClick={() => setMetodoPag(key)}
-                    style={{
-                      flex: 1, padding: "12px 14px", borderRadius: 10, cursor: "pointer",
-                      border: `1.5px solid ${metodoPag === key ? "#111111" : "var(--border)"}`,
-                      background: metodoPag === key ? "#E8E8E8" : "var(--bg-card)",
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: 14, color: "#0B1E35" }}>{label}</div>
-                    <div style={{ fontSize: 11, color: "#666", marginTop: 2 }}>{desc}</div>
-                  </div>
-                ))}
-              </div>
-
-              {erro && <div style={{ color: "#E24B4A", fontSize: 12, marginBottom: 12 }}>{erro}</div>}
-
-              {novoPag ? (
-                <div>
-                  {novoPag.pix ? (
-                    <>
-                      <div style={{ background: "var(--bg-page)", borderRadius: 8, padding: "10px 12px", fontSize: 11, fontFamily: "monospace", wordBreak: "break-all", marginBottom: 10 }}>
-                        {novoPag.pix}
-                      </div>
-                      <button data-arato-button="toggle" onClick={copiarPix} style={{
-                        width: "100%", padding: "12px 0",
-                        background: pixCopiado ? "#16A34A" : "#111111",
-                        color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer",
-                      }}>
-                        {pixCopiado ? "✓ Copiado!" : "Copiar código PIX"}
-                      </button>
-                    </>
-                  ) : novoPag.url ? (
-                    <a href={novoPag.url} target="_blank" rel="noreferrer" style={{
-                      display: "block", textAlign: "center", padding: "12px 0",
-                      background: "#111111", color: "#fff", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none",
-                    }}>
-                      Acessar link de pagamento →
-                    </a>
-                  ) : null}
-                  <div style={{ fontSize: 11, color: "#16A34A", textAlign: "center", marginTop: 8 }}>
-                    ✓ Acesso restaurado automaticamente após confirmação
-                  </div>
-                </div>
-              ) : (
-                <button data-arato-button="toggle" onClick={gerarPagamento} disabled={gerandoPag} style={{
-                  width: "100%", padding: "12px 0",
-                  background: gerandoPag ? "#9BB5CC" : "#111111",
-                  color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700,
-                  cursor: gerandoPag ? "not-allowed" : "pointer",
-                }}>
-                  {gerandoPag ? "Gerando cobrança…" : `Gerar ${metodoPag === "pix" ? "PIX" : "Boleto"} — ${fmtPreco(assinatura.preco)}`}
-                </button>
-              )}
-            </div>
-          )}
-
           {/* Suporte */}
           <div style={{ background: "var(--bg-card)", borderRadius: 12, border: "0.5px solid var(--border)", padding: "16px 20px" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: "#0B1E35", marginBottom: 8 }}>Precisa de ajuda?</div>
@@ -345,8 +228,4 @@ function PagamentoInner() {
       </div>
     </div>
   );
-}
-
-export default function PagamentoPage() {
-  return <Suspense><PagamentoInner /></Suspense>;
 }

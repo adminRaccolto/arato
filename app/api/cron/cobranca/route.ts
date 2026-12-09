@@ -3,13 +3,11 @@
 // Ações:
 //   1. Assinaturas trial expiradas → marcar inadimplente na conta
 //   2. Pagamentos vencidos há +3 dias → marcar conta inadimplente
-//   3. Contas ativas sem assinatura recente → verificar
-//   4. Gerar próximas cobranças (D-3 antes do vencimento) via Asaas
+//   3. Avisar sobre cobranças legadas já emitidas
 
 import { hojeLocal } from "../../../../lib/data-local";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase-servidor";
-import { criarCobranca, buscarPixQrCode } from "../../../../lib/asaas";
 
 const CNPJ_EMITENTE = "49578526000142"; // Raccolto Consultoria — emissora das faturas
 
@@ -82,7 +80,7 @@ export async function GET(req: NextRequest) {
   // ─── 1. Trials expirados → inadimplente ─────────────────────────────────
   const { data: trialsExpirados } = await supabase
     .from("assinaturas")
-    .select("id, conta_id, plano_id, preco, asaas_customer_id")
+    .select("id, conta_id")
     .eq("status", "trial")
     .lt("trial_fim", hoje());
 
@@ -103,45 +101,8 @@ export async function GET(req: NextRequest) {
       await supabase.from("assinaturas").update({ status: "inadimplente" }).eq("id", ass.id);
       await marcarInadimplenciaLegada(supabase, ass.conta_id);
 
-      // Gera cobrança no Asaas se tiver customer
-      if (ass.asaas_customer_id && process.env.ASAAS_API_KEY) {
-        try {
-          const venc = addDias(3);
-          const pag = await criarCobranca({
-            customer: ass.asaas_customer_id,
-            billingType: "PIX",
-            value: ass.preco,
-            dueDate: venc,
-            description: `Arato — Mensalidade (trial expirado)`,
-            externalReference: ass.conta_id,
-          });
+      log.push(`[trial-exp] ${ass.conta_id} → período de teste encerrado`);
 
-          let pixQrCode: string | null = null;
-          try {
-            const pix = await buscarPixQrCode(pag.id);
-            pixQrCode = pix.payload;
-          } catch { /* QR code pode demorar */ }
-
-          await supabase.from("pagamentos").insert({
-            assinatura_id: ass.id,
-            conta_id: ass.conta_id,
-            valor: ass.preco,
-            status: "pendente",
-            data_vencimento: venc,
-            metodo_pagamento: "pix",
-            asaas_payment_id: pag.id,
-            asaas_invoice_url: pag.invoiceUrl,
-            asaas_pix_qrcode: pixQrCode,
-            descricao: `Arato — 1ª mensalidade após trial`,
-          });
-
-          log.push(`[trial-exp] ${ass.conta_id} → inadimplente, cobrança ${pag.id}`);
-        } catch (e) {
-          log.push(`[trial-exp] ${ass.conta_id} → erro Asaas: ${e}`);
-        }
-      } else {
-        log.push(`[trial-exp] ${ass.conta_id} → inadimplente (sem Asaas)`);
-      }
     }
   }
 
@@ -163,63 +124,7 @@ export async function GET(req: NextRequest) {
     log.push(`[vencido] pagamento ${p.id} → conta ${p.conta_id} inadimplente`);
   }
 
-  // ─── 3. Gerar próximas cobranças (D-3) ───────────────────────────────────
-  const emTresDias = addDias(3);
-  const { data: assParaCobrar } = await supabase
-    .from("assinaturas")
-    .select("id, conta_id, plano_id, preco, asaas_customer_id, data_proximo_pagamento")
-    .eq("status", "ativa")
-    .eq("data_proximo_pagamento", emTresDias);
-
-  for (const ass of assParaCobrar ?? []) {
-    if (geridasPorContrato.has(ass.conta_id)) continue;
-    if (idsProBono.has(ass.conta_id)) { log.push(`[D-3] ${ass.conta_id} → pro bono, ignorado`); continue; }
-    // Verifica se já existe cobrança para este período
-    const { data: existe } = await supabase
-      .from("pagamentos")
-      .select("id")
-      .eq("assinatura_id", ass.id)
-      .eq("data_vencimento", ass.data_proximo_pagamento!)
-      .maybeSingle();
-
-    if (!existe && ass.asaas_customer_id && process.env.ASAAS_API_KEY) {
-      try {
-        const pag = await criarCobranca({
-          customer: ass.asaas_customer_id,
-          billingType: "PIX",
-          value: ass.preco,
-          dueDate: ass.data_proximo_pagamento!,
-          description: `Arato — Mensalidade`,
-          externalReference: ass.conta_id,
-        });
-
-        let pixQrCode: string | null = null;
-        try {
-          const pix = await buscarPixQrCode(pag.id);
-          pixQrCode = pix.payload;
-        } catch { /* ok */ }
-
-        await supabase.from("pagamentos").insert({
-          assinatura_id: ass.id,
-          conta_id: ass.conta_id,
-          valor: ass.preco,
-          status: "pendente",
-          data_vencimento: ass.data_proximo_pagamento!,
-          metodo_pagamento: "pix",
-          asaas_payment_id: pag.id,
-          asaas_invoice_url: pag.invoiceUrl,
-          asaas_pix_qrcode: pixQrCode,
-          descricao: `Arato — Mensalidade`,
-        });
-
-        log.push(`[D-3] ${ass.conta_id} → cobrança ${pag.id} gerada`);
-      } catch (e) {
-        log.push(`[D-3] ${ass.conta_id} → erro: ${e}`);
-      }
-    }
-  }
-
-  // ─── 4. Enviar alertas de pagamento por e-mail ───────────────────────────
+  // ─── 3. Enviar alertas de pagamento por e-mail ───────────────────────────
   if (process.env.RESEND_API_KEY) {
     // Pagamentos vencendo HOJE
     const { data: pagHoje } = await supabase
@@ -254,12 +159,12 @@ ${c.asaas_pix_qrcode ? `<p>Ou use o PIX copia e cola:<br><code style="background
     console.error("[cron/cobranca] erros encontrados:", log.filter(l => l.includes("erro")));
   }
 
-  // ─── 5. Registrar no log ─────────────────────────────────────────────────
+  // ─── 4. Registrar no log ─────────────────────────────────────────────────
   try {
     await supabase.from("logs_sistema").insert({
       tipo: "cron_cobranca",
-      descricao: `Cron cobrança: ${trialsExpirados?.length ?? 0} trials exp, ${pagsVencidos?.length ?? 0} vencidos, ${assParaCobrar?.length ?? 0} D-3`,
-      dados: { log, emTresDias, hoje: hoje() },
+      descricao: `Cron cobrança: ${trialsExpirados?.length ?? 0} trials exp, ${pagsVencidos?.length ?? 0} vencidos`,
+      dados: { log, hoje: hoje() },
       created_at: new Date().toISOString(),
     });
   } catch { /* tabela pode não existir */ }

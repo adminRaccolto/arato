@@ -52,9 +52,8 @@ function CadastroInner() {
   const [loading, setLoading] = useState(false);
   const [resultado, setResultado] = useState<{
     ok: boolean; conta_id?: string; trial_dias?: number; trial_fim?: string;
-    invoice_url?: string | null; pix_payload?: string | null; error?: string;
+    error?: string;
   } | null>(null);
-  const [pixCopiado, setPixCopiado] = useState(false);
 
   const p = PLANOS_DEFAULT[plano];
   const c = COR_PLANO[plano];
@@ -98,14 +97,6 @@ function CadastroInner() {
       setErros({ geral: "Erro de conexão. Tente novamente." });
     } finally {
       setLoading(false);
-    }
-  }
-
-  function copiarPix() {
-    if (resultado?.pix_payload) {
-      navigator.clipboard.writeText(resultado.pix_payload);
-      setPixCopiado(true);
-      setTimeout(() => setPixCopiado(false), 3000);
     }
   }
 
@@ -320,7 +311,7 @@ function CadastroInner() {
           </form>
         )}
 
-        {/* ── PASSO 3 — Confirmação / PIX ── */}
+        {/* ── PASSO 3 — Confirmação ── */}
         {step === 3 && resultado?.ok && (
           <div>
             <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -334,41 +325,6 @@ function CadastroInner() {
               </p>
             </div>
 
-            {!testeDireto && (resultado.pix_payload ? (
-              <div data-arato-statistic="action" style={{ background: "var(--bg-card)", border: "0.5px solid var(--border-table)", borderRadius: 12, padding: "20px 24px", marginBottom: 20 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                  <span style={{ fontSize: 20 }}>💳</span>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: "#0D0D0D" }}>Primeira mensalidade — PIX</div>
-                    <div style={{ fontSize: 12, color: "#666" }}>Vence ao final do trial · {fmtPreco(p.preco_mensal)}/mês</div>
-                  </div>
-                </div>
-                <div style={{ background: "var(--bg-page)", borderRadius: 8, padding: "10px 12px", fontSize: 11, fontFamily: "monospace", color: "#333", wordBreak: "break-all", marginBottom: 10, lineHeight: 1.5 }}>
-                  {resultado.pix_payload}
-                </div>
-                <button data-arato-button="toggle" onClick={copiarPix} style={{
-                  width: "100%", padding: "10px 0",
-                  background: pixCopiado ? "#16A34A" : "#111111",
-                  color: "#fff", border: "none", borderRadius: 8,
-                  fontSize: 13, fontWeight: 700, cursor: "pointer",
-                }}>
-                  {pixCopiado ? "✓ Copiado!" : "Copiar código PIX"}
-                </button>
-              </div>
-            ) : resultado.invoice_url ? (
-              <div style={{ background: "var(--bg-card)", border: "0.5px solid var(--border-table)", borderRadius: 12, padding: "20px 24px", marginBottom: 20 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#0D0D0D", marginBottom: 8 }}>Link de pagamento</div>
-                <a href={resultado.invoice_url} target="_blank" rel="noreferrer"
-                  style={{ display: "block", textAlign: "center", padding: "10px 0", background: "#111111", color: "#fff", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
-                  Acessar link de pagamento →
-                </a>
-              </div>
-            ) : (
-              <div style={{ background: "#FFF9F0", border: "0.5px solid #C9921B", borderRadius: 10, padding: "14px 16px", marginBottom: 20, fontSize: 13, color: "#92400E" }}>
-                O link de pagamento será enviado por e-mail para <strong>{form.email}</strong>.
-              </div>
-            ))}
-
             <div style={{ background: "#F0F7FF", border: "0.5px solid #E8E8E8", borderRadius: 10, padding: "14px 16px", marginBottom: 24, fontSize: 13, color: "#111111" }}>
               <strong>O que acontece agora?</strong>
               <ul style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: 1.8, color: "var(--text-2)" }}>
@@ -381,7 +337,7 @@ function CadastroInner() {
                 ) : (
                   <>
                     <li>Você tem <strong>{resultado.trial_dias} dias</strong> para usar o Arato.</li>
-                    <li>Ao final do teste, o pagamento ativa a assinatura automaticamente.</li>
+                    <li>Ao final do teste, fale com a equipe do Arato para contratar.</li>
                     <li>Nossa equipe entrará em contato para ajudar na implantação.</li>
                   </>
                 )}
