@@ -36,6 +36,7 @@ const NAV: NavItem[] = [
   { type: "link",    id: "parceiros", label: "Parceiros BPO",          icon: "🤝", path: "/admin/parceiros" },
   { type: "link",    id: "logs",      label: "Logs do Sistema",        icon: "📋", path: "/admin/logs"     },
   { type: "divider", label: "Sistema" },
+  { type: "link",    id: "bot-whatsapp", label: "Bot IA — WhatsApp",   icon: "💬", path: "/admin/bot-whatsapp" },
   { type: "link",    id: "identidade",label: "Identidade Arato",       icon: "🎨", path: "/admin/identidade" },
   { type: "link",    id: "manual",    label: "Manual & Docs",          icon: "📖", path: "/admin/manual"   },
 ];

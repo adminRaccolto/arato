@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.10-b",
+    data: "10/12/2026",
+    titulo: "Bot IA — WhatsApp passa para a Gestão Arato",
+    modulos: ["Gestão Arato", "Configurações"],
+    itens: [
+      { tipo: "melhoria", texto: "A tela do Bot IA (conexão do WhatsApp, QR Code, webhook e testes) saiu de Configurações e agora fica na Gestão Arato. O bot usa um único número e uma única chave de IA para todos os clientes, então a tela não depende do cliente aberto. O endereço antigo leva automaticamente para o novo." },
+    ],
+    onde: "Gestão Arato → Bot IA — WhatsApp",
+  },
+  {
     versao: "2026.12.10-a",
     data: "10/12/2026",
     titulo: "Pedido de compra volta de Entregue quando a NF é estornada",

@@ -724,3 +724,19 @@ a tela já somava as fazendas da conta, mas o aviso da NF (`AvisoAdiantamentoFor
 era por fazenda e o pedido tinha de ser da mesma fazenda. Seção 478 (conta_id + gatilho + backfill de 22 adiantamentos e
 10 aplicações, funções e RLS por conta); código com fallback por fazenda enquanto a seção não roda.
 
+
+### Sessão de 10 de dezembro de 2026 — Pedido de compra volta de Entregue após estorno da NF
+
+Dono: pedido continuava Entregue com a NF estornada. O estorno já desligava e recalculava; o furo era salvar de novo a NF
+pendente (religava o pedido sem recalcular — caso 207556). `criarNfEntrada`/`atualizarNfEntrada` (`lib/db.ts`) agora
+recalculam o pedido antigo e o novo sempre que a NF é ligada, trocada, desligada ou volta a pendente; NF ligada ainda não
+processada mantém as entregas manuais (`decidirEntregaPedido`). Dados: 207556 (Habio/SIPCAM) e PNH007 (Ogliari/CJ Selecta)
+ficaram Entregue/Parcial só com NF pendente — backup em `backup/pedidos-207556-PNH007-2026-12-10.json`, correção aguardando o dono.
+Outros 4 divergentes (29435, 519, 499, 77160) são quantidade de NF × pedido, caso a caso.
+
+### Sessão de 10 de dezembro de 2026 — Bot IA — WhatsApp para a Gestão Arato
+
+Dono: a configuração do Bot ficava em Configurações (seção Raccolto) dentro de cada cliente. A tela é global — uma instância
+Evolution, uma chave de IA, lista de usuários de todos os clientes — então foi para `app/admin/bot-whatsapp` (item na faixa
+"Sistema" da Gestão Arato); `/configuracoes/bot` só redireciona. Dono pediu mover **só o Bot**: Log do Sistema e Manual do
+Proprietário continuam também em Configurações.

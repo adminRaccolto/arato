@@ -106,7 +106,7 @@ export const MODULOS: ModuloDef[] = [
   m("usuarios",           "Usuários & Permissões",             "Configurações", CRUD, GESTAO_PERF),
   m("logs",               "Log do Sistema",                    "Configurações", VER_EXPORTAR, [], { contratavel: false, permissao: false }),
   m("auditoria",          "Auditoria (conferências do sistema)", "Configurações", ["visualizar"], TODOS, { contratavel: false }),
-  m("conf_raccotlo",      "🔒 Gestão Raccolto (WhatsApp Bot / Integrações / Backup / Importação)", "Configurações", VER_EDITAR, [], { exclusivoRaccolto: true, contratavel: false }),
+  m("conf_raccotlo",      "🔒 Gestão Raccolto (Integrações / Backup / Importação)", "Configurações", VER_EDITAR, [], { exclusivoRaccolto: true, contratavel: false }),
   // ── Recursos de plano sem tela própria de permissão ──
   m("configuracoes",    "Configurações",                "Sistema",    ["visualizar"], TODOS, { permissao: false, contratavel: false }),
   m("automacoes",       "Automações",                   "Sistema",    ["visualizar"], PERF, { permissao: false }),
