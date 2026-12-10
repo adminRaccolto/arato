@@ -60,3 +60,13 @@ test("todas as NFs processadas cobrindo o pedido: Entregue", () => {
   });
   assert.equal(r?.status, "entregue");
 });
+
+test("NF estornada e religada ao pedido ainda pendente (caso 207556): entregas à mão continuam valendo", () => {
+  const r = decidirEntregaPedido({
+    itens: [item("a", 1000, 1000)], nfsVinculadas: [{ id: "nf1", status: "pendente" }], nfItens: [],
+    entregasManuais: [{ item_id: "a", quantidade_entregue: 250 }], perdeuNf: false,
+  });
+  assert.ok(r);
+  assert.equal(r.entregue.get("a"), 250);
+  assert.equal(r.status, "parcialmente_entregue");
+});

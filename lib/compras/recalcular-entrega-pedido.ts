@@ -32,9 +32,10 @@ export function decidirEntregaPedido(args: {
 }): { entregue: Map<string, number>; status: "entregue" | "parcialmente_entregue" | "aprovado" } | null {
   const { itens, nfsVinculadas, nfItens, entregasManuais, perdeuNf } = args;
   if (!itens.length) return null;
-  if (!nfsVinculadas.length) {
-    if (!perdeuNf) return null;
-    // Saiu a última NF: o que fica entregue é só o que foi registrado à mão no pedido
+  if (!nfsQueContamComoEntrega(nfsVinculadas).length) {
+    if (!nfsVinculadas.length && !perdeuNf) return null;
+    // Nenhuma NF processada (saiu a última, ou as ligadas estão pendentes/estornadas): o que fica entregue é só o que
+    // foi registrado à mão no pedido
     const entregue = new Map<string, number>(itens.map(it => [it.id, 0]));
     for (const e of entregasManuais) {
       if (e.item_id && entregue.has(e.item_id)) entregue.set(e.item_id, (entregue.get(e.item_id) ?? 0) + Number(e.quantidade_entregue ?? 0));
@@ -75,7 +76,7 @@ export async function recalcularEntregaPedido(sb: SupabaseClient, pedido_id: str
     nfItens = (data ?? []) as ItemNf[];
   }
   let entregasManuais: EntregaManual[] = [];
-  if (!nfsVinculadas.length) {
+  if (!nfIds.length) {
     const { data, error } = await sb.from("pedidos_compra_entregas").select("item_id, quantidade_entregue").eq("pedido_id", pedido_id);
     if (error) throw new Error(`Erro ao ler entregas do pedido: ${error.message}`);
     entregasManuais = (data ?? []) as EntregaManual[];

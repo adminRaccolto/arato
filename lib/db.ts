@@ -2834,11 +2834,22 @@ export async function listarNfEntradasPorFazendas(fazenda_ids: string[]): Promis
 export async function criarNfEntrada(n: Omit<NfEntrada, "id" | "created_at">): Promise<NfEntrada> {
   const { data, error } = await supabase.from("nf_entradas").insert(n).select().single();
   if (error) throw error;
+  if (n.pedido_compra_id) await recalcularEntregaPedidoFiscal(n.pedido_compra_id);
   return data;
 }
 export async function atualizarNfEntrada(id: string, n: Partial<NfEntrada>): Promise<void> {
+  // Status do pedido segue as NFs ligadas a ele. Caso real 04→10/12/2026 (pedido 207556): a NF foi estornada e, ao ser
+  // salva de novo ainda pendente, voltou a ser ligada ao pedido sem recálculo — o pedido ficou "Entregue" sem NF
+  // processada. Trocar/ligar/desligar o pedido ou tirar a NF de "processada" recalcula o pedido antigo e o novo.
+  const mexePedido = "pedido_compra_id" in n || (n.status !== undefined && n.status !== "processada");
+  const antes = mexePedido ? (await supabase.from("nf_entradas").select("pedido_compra_id").eq("id", id).maybeSingle()).data : null;
   const { error } = await supabase.from("nf_entradas").update(n).eq("id", id);
   if (error) throw error;
+  if (!mexePedido) return;
+  const pedidoAntes = (antes?.pedido_compra_id as string | null | undefined) ?? null;
+  const pedidoDepois = "pedido_compra_id" in n ? (n.pedido_compra_id ?? null) : pedidoAntes;
+  if (pedidoAntes && pedidoAntes !== pedidoDepois) await recalcularEntregaPedidoFiscal(pedidoAntes, { perdeuNf: true });
+  if (pedidoDepois) await recalcularEntregaPedidoFiscal(pedidoDepois);
 }
 export async function listarNfEntradaItens(nf_entrada_id: string): Promise<NfEntradaItem[]> {
   const { data, error } = await supabase.from("nf_entrada_itens").select("*").eq("nf_entrada_id", nf_entrada_id).order("created_at");
