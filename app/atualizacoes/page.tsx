@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.10-a",
+    data: "10/12/2026",
+    titulo: "Pedido de compra volta de Entregue quando a NF é estornada",
+    modulos: ["Compras", "Fiscal"],
+    itens: [
+      { tipo: "correcao", texto: "Depois de estornar a NF, ao salvar a nota de novo (ainda pendente) ela voltava a ser ligada ao pedido sem refazer a entrega, e o pedido continuava Entregue. Agora, sempre que uma NF é ligada, trocada de pedido, desligada ou volta para pendente, o pedido refaz a quantidade entregue e o status: sem NF processada volta para Aprovado, com parte entregue fica Parcial." },
+      { tipo: "melhoria", texto: "Pedido cuja NF ligada ainda não foi processada mantém as entregas registradas à mão, em vez de zerar." },
+    ],
+    onde: "Compras → Pedido de Compras",
+  },
+  {
     versao: "2026.12.09-c",
     data: "09/12/2026",
     titulo: "Cobranças da assinatura do Arato",
