@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-j",
+    data: "11/12/2026",
+    titulo: "Valor Unitário da NF não junta mais os números",
+    modulos: ["Documentos Fiscais", "Geral"],
+    itens: [
+      { tipo: "correcao", texto: "NF de Fornecedor, passo 2: o Valor Unitário juntava o que se digitava com o que já estava no campo (ex.: \"20.032,50\") e ignorava a vírgula. Agora a digitação é natural, como na Quantidade: digite 32,50 e fica R$ 32,50." },
+      { tipo: "melhoria", texto: "Em todo o sistema, ao clicar num campo de valor ou de quantidade, o conteúdo fica selecionado: o que você digitar substitui o valor, sem precisar apagar antes." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Notas de Fornecedores (e todos os campos de valor)",
+  },
+  {
     versao: "2026.12.11-h",
     data: "11/12/2026",
     titulo: "Novos planos do Arato",

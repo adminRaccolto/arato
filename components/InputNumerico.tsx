@@ -58,6 +58,7 @@ export default function InputNumerico({
   onChange,
   onBlur,
   onFocus,
+  onMouseUp,
   decimais = 2,
   placeholder,
   ...props
@@ -72,6 +73,7 @@ export default function InputNumerico({
   }, [value, decimais]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    acabouDeFocar.current = false;
     const masked = formatar(e.target.value, decimais);
     setDisplay(masked);
     onChange(parseDisplay(masked, decimais));
@@ -84,9 +86,20 @@ export default function InputNumerico({
     onBlur?.(e);
   }
 
+  // Ao entrar no campo, o conteúdo fica selecionado: digitar substitui o valor em vez de juntar com ele
+  // (Valor Unitário da NF vinha "20.032,50" — Aula 24, 11/12/2026). O mouseup logo depois do clique desfaria a
+  // seleção no Chrome/Safari; por isso ele é ignorado uma vez.
+  const acabouDeFocar = useRef(false);
   function handleFocus(e: React.FocusEvent<HTMLInputElement>) {
     focused.current = true;
+    acabouDeFocar.current = true;
+    e.currentTarget.select();
     onFocus?.(e);
+  }
+
+  function handleMouseUp(e: React.MouseEvent<HTMLInputElement>) {
+    if (acabouDeFocar.current) { acabouDeFocar.current = false; e.preventDefault(); }
+    onMouseUp?.(e);
   }
 
   const ph = placeholder ?? (decimais === 0 ? "0" : `0,${"0".repeat(decimais)}`);
@@ -100,6 +113,7 @@ export default function InputNumerico({
       onChange={handleChange}
       onBlur={handleBlur}
       onFocus={handleFocus}
+      onMouseUp={handleMouseUp}
       placeholder={ph}
     />
   );

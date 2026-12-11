@@ -60,7 +60,6 @@ import { useAuth } from "../AuthProvider";
 import type { NfEntrada, NfEntradaItem, Insumo, Deposito, BombaCombustivel, Pessoa, CentroCusto, RegraClassificacao, OperacaoGerencial, Maquina, AnoSafra, Ciclo, ProdutorIE, PedidoCompraItem } from "../../lib/supabase";
 import { supabase } from "../../lib/supabase";
 import { tipoMaquinaDaDescricao, aquisicaoParaAtualizar } from "../../lib/maquinas/da-nf";
-import InputMonetario from "../InputMonetario";
 import InputNumerico from "../InputNumerico";
 import SelectBusca from "../SelectBusca";
 import { estornarNfComConfirmacao } from "../../lib/fiscal/estornar-nf-cliente";
@@ -3834,7 +3833,7 @@ export default function ModalNf({
                                   {fmtUnit(it.vunit_nf)}
                                 </div>
                               ) : (
-                                <InputMonetario decimais={5} value={it.vunit_nf || ""} onChange={v => setItem(it.key, { vunit_nf: v, valor_unitario: v })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
+                                <InputNumerico decimais={5} value={it.vunit_nf || ""} onChange={v => { const n = parseFloat(v) || 0; setItem(it.key, { vunit_nf: n, valor_unitario: n }); }} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                               )}
                             </div>
 
@@ -3913,7 +3912,7 @@ export default function ModalNf({
                               <InputNumerico decimais={3} value={it.quantidade || ""} onChange={v => setItem(it.key, { quantidade: parseFloat(v)||0, qtd_nf: parseFloat(v)||0 })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px" }}>
-                              <InputMonetario decimais={5} value={it.valor_unitario || ""} onChange={v => setItem(it.key, { valor_unitario: v, vunit_nf: v })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
+                              <InputNumerico decimais={5} value={it.valor_unitario || ""} onChange={v => { const n = parseFloat(v) || 0; setItem(it.key, { valor_unitario: n, vunit_nf: n }); }} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px", fontSize: 12, fontWeight: 600, color: "var(--text-1)" }}>
                               {fmtBRL(it.valor_total)}
@@ -3943,7 +3942,7 @@ export default function ModalNf({
                               <InputNumerico decimais={3} value={it.quantidade || ""} onChange={v => setItem(it.key, { quantidade: parseFloat(v)||0, qtd_nf: parseFloat(v)||0 })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px" }}>
-                              <InputMonetario decimais={5} value={it.valor_unitario || ""} onChange={v => setItem(it.key, { valor_unitario: v, vunit_nf: v })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
+                              <InputNumerico decimais={5} value={it.valor_unitario || ""} onChange={v => { const n = parseFloat(v) || 0; setItem(it.key, { valor_unitario: n, vunit_nf: n }); }} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px", fontSize: 12, fontWeight: 600, color: "var(--text-1)" }}>
                               {fmtBRL(it.valor_total)}
@@ -4016,7 +4015,7 @@ export default function ModalNf({
                               <InputNumerico decimais={3} value={it.quantidade || ""} onChange={v => setItem(it.key, { quantidade: parseFloat(v)||0, qtd_nf: parseFloat(v)||0 })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px" }}>
-                              <InputMonetario decimais={5} value={it.valor_unitario || ""} onChange={v => setItem(it.key, { valor_unitario: v, vunit_nf: v })} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
+                              <InputNumerico decimais={5} value={it.valor_unitario || ""} onChange={v => { const n = parseFloat(v) || 0; setItem(it.key, { valor_unitario: n, vunit_nf: n }); }} style={{ ...inp, fontSize: 12, padding: "5px 8px" }} />
                             </div>
                             <div style={{ padding: "6px 8px", fontSize: 12, fontWeight: 600, color: "var(--text-1)" }}>
                               {fmtBRL(it.valor_total)}

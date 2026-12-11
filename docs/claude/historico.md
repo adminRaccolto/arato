@@ -834,3 +834,12 @@ Pedido do dono: baixar o XML das NF-e no grid de Notas de Fornecedores. Rota nov
 (adm-zip) com SEM-XML.txt das sem arquivo; até 500 por vez. Grid: botão XML na coluna Status (NF com chave de 44
 dígitos; coluna 150 → 190 px) e ⬇ XML na barra de seleção. Conferido no banco: as 40 NFs mais recentes com chave têm o
 XML no Storage (nenhuma com xml_content).
+
+### Sessão de 11 de dezembro de 2026 — Valor Unitário da NF juntava os números
+
+Relato da Aula 24: o Valor Unitário do passo 2 "já vem com conteúdo e junta com o que se digita" ("20.032,50"). Causa:
+`InputMonetario` é máscara de caixa registradora (dígitos entram pela direita, vírgula ignorada) e com `decimais={5}`
+qualquer conteúdo no campo vira prefixo do que se digita. ModalNf: os 4 campos de valor unitário passaram para
+`InputNumerico decimais={5}` (digitação natural, esquerda→direita, vírgula respeitada). `InputMonetario` e
+`InputNumerico` (todo o sistema) selecionam o conteúdo ao receber foco (mouseup seguinte ignorado uma vez, senão o
+Chrome/Safari desfaz a seleção) — digitar substitui. Não testado em navegador.

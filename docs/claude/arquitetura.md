@@ -269,3 +269,10 @@ títulos) já foram feitos. Ao escrever uma exclusão em cascata, conferir cada 
 ModalNf, "Próximo: Itens →": se a nota tem pedido vinculado e nenhum item preenchido, o passo 2 recebe as linhas do
 pedido com saldo (quantidade − qtd_cancelada − qtd_entregue), com `insumo_id`, `pedido_item_id` e preço líquido do
 desconto. Nota com itens (XML, SIEG, leitor ou digitados) nunca é sobrescrita.
+
+### Valor com mais de 2 casas: InputNumerico, não InputMonetario
+
+`InputMonetario` é máscara de caixa registradora (dígitos entram pela direita, vírgula ignorada): serve para moeda com
+2 casas. Preço unitário com 4–6 casas usa `InputNumerico decimais={n}` (digitação natural, retorna string → parseFloat).
+Os dois selecionam o conteúdo ao receber foco (11/12/2026).
+

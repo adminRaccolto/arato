@@ -35,7 +35,7 @@ function valorParaDisplay(v: number | string | undefined | null, dec = 2): strin
   return n > 0 ? formatar(n, dec) : "";
 }
 
-export default function InputMonetario({ value, onChange, onBlur, onFocus, decimais = 2, ...props }: Props) {
+export default function InputMonetario({ value, onChange, onBlur, onFocus, onMouseUp, decimais = 2, ...props }: Props) {
   const focused = useRef(false);
   const [display, setDisplay] = useState(() => valorParaDisplay(value, decimais));
 
@@ -46,6 +46,7 @@ export default function InputMonetario({ value, onChange, onBlur, onFocus, decim
   }, [value, decimais]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    acabouDeFocar.current = false;
     const masked = aplicarMascara(e.target.value, decimais);
     setDisplay(masked);
     onChange(desformatar(masked));
@@ -56,9 +57,20 @@ export default function InputMonetario({ value, onChange, onBlur, onFocus, decim
     onBlur?.(e);
   }
 
+  // Ao entrar no campo, o conteúdo fica selecionado: digitar substitui o valor em vez de juntar com ele
+  // (Valor Unitário da NF vinha "20.032,50" — Aula 24, 11/12/2026). O mouseup logo depois do clique desfaria a
+  // seleção no Chrome/Safari; por isso ele é ignorado uma vez.
+  const acabouDeFocar = useRef(false);
   function handleFocus(e: React.FocusEvent<HTMLInputElement>) {
     focused.current = true;
+    acabouDeFocar.current = true;
+    e.currentTarget.select();
     onFocus?.(e);
+  }
+
+  function handleMouseUp(e: React.MouseEvent<HTMLInputElement>) {
+    if (acabouDeFocar.current) { acabouDeFocar.current = false; e.preventDefault(); }
+    onMouseUp?.(e);
   }
 
   return (
@@ -70,6 +82,7 @@ export default function InputMonetario({ value, onChange, onBlur, onFocus, decim
       onChange={handleChange}
       onBlur={handleBlur}
       onFocus={handleFocus}
+      onMouseUp={handleMouseUp}
       placeholder={props.placeholder ?? (decimais === 4 ? "0,0000" : "0,00")}
     />
   );
