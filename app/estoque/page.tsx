@@ -2761,8 +2761,8 @@ export default function Estoque() {
             {/* Operador — sempre visível, nunca editável */}
             <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "var(--bg-card)", borderRadius: 8, border: "0.5px solid var(--border)" }}>
               <span style={{ fontSize: 11, color: "var(--text-3)" }}>Operador:</span>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)" }}>{nomeUsuario ?? "—"}</span>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 4 }}>({emailUsuario ?? ""})</span>
+              {/* Só o nome: o e-mail aparecia em prints e gravações (sem nome no perfil, nomeUsuario já é o e-mail) */}
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)" }}>{nomeUsuario && !nomeUsuario.includes("@") ? nomeUsuario : "Usuário conectado"}</span>
             </div>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
               <OperationalButton data-arato-button="secondary" style={btnR} onClick={() => setModalMov(false)}>Cancelar</OperationalButton>

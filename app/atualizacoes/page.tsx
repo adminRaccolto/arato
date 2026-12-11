@@ -7,6 +7,19 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-c",
+    data: "11/12/2026",
+    titulo: "Abastecimentos na lista, saldo inicial na fazenda certa e operador sem e-mail",
+    modulos: ["Produção", "Estoque", "Cadastros"],
+    itens: [
+      { tipo: "correcao", texto: "Abastecimento de Máquinas: o abastecimento gravava e baixava o estoque, mas a lista seguia em \"0 registros\" para parte dos usuários. A lista agora é lida pelo servidor e mostra os abastecimentos de todas as fazendas do cliente." },
+      { tipo: "correcao", texto: "O Estoque atual informado ao cadastrar um item entra na fazenda do depósito padrão escolhido. Antes caía na fazenda do contexto e a operação feita na outra fazenda deixava o saldo dela negativo. Os 4 saldos iniciais lançados assim foram acertados." },
+      { tipo: "melhoria", texto: "No cadastro de item de cliente com mais de uma fazenda, o depósito mostra o nome da fazenda. Item com estoque inicial e sem depósito (ou combustível) pede a Fazenda do saldo inicial." },
+      { tipo: "melhoria", texto: "A janela de movimentação e ajuste de estoque mostra só o nome do operador, sem o e-mail (atenção em prints e gravações)." },
+    ],
+    onde: "Produção → Abastecimento de Máquinas · Cadastros → Catálogo de Insumos · Comercial & Logística → Posição de Insumos",
+  },
+  {
     versao: "2026.12.11-b",
     data: "11/12/2026",
     titulo: "MDF-e emitido pelo produtor pessoa física",

@@ -242,3 +242,16 @@ Toda tabela de dados do cliente usa uma regra só, `FOR ALL TO authenticated`, c
 `rls_sou_raccotlo() OR EXISTS (SELECT 1 FROM mae m WHERE m.id = filha.fk)`. Não usar `JOIN perfis p ON p.conta_id`
 nem `role = 'raccotlo'` exato: deixam de fora raccotlo_gestor/seletor e BPO. As três tabelas da lavoura que tinham
 ficado no padrão antigo (pragas, recomendações, tratamento de sementes) foram alinhadas na Seção 479 (11/12/2026).
+
+### Lista que a tela grava pelo servidor também se lê pelo servidor
+
+Se a gravação de uma tela passa por rota com service_role (porque o insert pelo navegador batia em RLS com a sessão
+vencida), a leitura da lista dessa tela também precisa passar por rota com `exigirAcessoFazendas` + service_role.
+Pelo navegador, sessão vencida não dá erro na leitura: volta lista vazia, e o usuário vê "grava mas não aparece".
+Exemplo: Abastecimento (`/api/campo/abastecimento-acao` grava, `/api/estoque/abastecimentos-lista` lê — 11/12/2026).
+
+### Saldo inicial do item vai para a fazenda do depósito
+
+O gatilho `fn_insumos_saldo_inicial` (Seção 365, corrigido na 480) lança o `estoque_inicial` na fazenda do
+`deposito_id` do item; sem depósito, na `insumos.fazenda_id`. Em Cadastros, item novo com saldo grava `fazenda_id` = a
+fazenda do depósito ou a "Fazenda do saldo inicial" perguntada (cliente com mais de uma fazenda), nunca só a do contexto.

@@ -774,3 +774,17 @@ CPF; travavam a lista de Parâmetros → MDF-e, o seletor da tela e os dados do 
 - Descarga só com NF-e (antes falhava sempre — vinha só do CT-e): informado na tela (`documentos[].descarga_ibge`) →
   `<entrega>`/`<enderDest>` do XML no Storage (`lib/mdfe/descarga-nfe.ts`) → `dest_cidade/dest_uf` + `ibgeDoMunicipio`.
 - Não testado na SEFAZ: primeiro MDF-e de produtor deve ir em homologação.
+
+### Sessão de 11 de dezembro de 2026 — Abastecimentos, saldo inicial por fazenda e operador sem e-mail
+
+Relatório de aula (conta Raccolto):
+- Abastecimento de Máquinas mostrava "0 registros" com o lançamento gravado (o de hoje estava no banco, Boa Esperança,
+  e a mesma consulta com service_role trazia). A gravação já ia pelo servidor (`abastecimento-acao`) por causa de RLS
+  com sessão vencida; a leitura ficava no navegador e voltava vazia sem erro. Nova rota
+  `app/api/estoque/abastecimentos-lista` (exigirAcessoFazendas + `buscarAbastecimentos`), usada pela tela.
+- Saldo inicial do cadastro do item caía na fazenda do contexto (Raccolto) mesmo com depósito da Boa Esperança →
+  Adubo/Calcário/Herbicida/Semente negativos lá. Seção 480: gatilho usa a fazenda do depósito e acerta as 4 entradas
+  (todas da conta Raccolto; backup `backup/estoque-inicial-fazenda-deposito-2026-12-11.json`). Cadastros: depósito com
+  "· Fazenda" e campo "Fazenda do saldo inicial" quando há mais de uma fazenda e não há depósito (sempre no combustível).
+  Diesel S10 Exemplo (sem depósito, 10.000 L na Raccolto) não foi mexido: não há como saber a fazenda.
+- Janela de movimentação/ajuste do estoque: rodapé Operador só com o nome (sem e-mail; sem nome → "Usuário conectado").

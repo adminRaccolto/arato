@@ -526,6 +526,25 @@ function CadastrosInner() {
     deposito_id: "", bomba_id: "", principio_ativo_id: "",
     cultura_id: "", ncm: "", numero_serie: "", foto_url: "",
   });
+  // Saldo inicial de item novo: entra no estoque da fazenda do depósito escolhido. Sem depósito (ou combustível, que não
+  // tem depósito) e com mais de uma fazenda no cliente, a tela pergunta a fazenda — antes caía sempre na fazenda do
+  // contexto e a operação feita na outra fazenda deixava o saldo dela negativo (relatório de aula, 11/12/2026).
+  const [fFazSaldo, setFFazSaldo] = useState("");
+  const rotuloDeposito = (d: Deposito) => fazendas.length > 1 ? `${d.nome} · ${fazendas.find(f => f.id === d.fazenda_id)?.nome ?? ""}` : d.nome;
+  const pedeFazendaSaldo = (semDeposito = false) => !editIns && fazendas.length > 1 && (parseFloat(fIns.estoque) || 0) > 0 && (semDeposito || !fIns.deposito_id);
+  const fazendaDoItemNovo = (semDeposito = false) =>
+    (!semDeposito && depositos.find(d => d.id === fIns.deposito_id)?.fazenda_id) || (pedeFazendaSaldo(semDeposito) ? fFazSaldo : "") || fazIdEff!;
+  const faltaFazendaSaldo = (semDeposito = false) => pedeFazendaSaldo(semDeposito) && !fFazSaldo;
+  const campoFazendaSaldo = (semDeposito = false) => pedeFazendaSaldo(semDeposito) ? (
+    <div>
+      <label data-arato-label="true" style={lbl}>Fazenda do saldo inicial *</label>
+      <SelectField style={inp} value={fFazSaldo} onChange={e => setFFazSaldo(e.target.value)}>
+        <option value="">— Selecione —</option>
+        {fazendas.map(f => <option key={f.id} value={f.id}>{f.nome}</option>)}
+      </SelectField>
+      <div style={{ fontSize: 10, color: "#666", marginTop: 3 }}>O cliente tem mais de uma fazenda: o saldo informado entra no estoque desta{semDeposito ? "" : " (ou escolha um depósito padrão)"}.</div>
+    </div>
+  ) : null;
   const [fotoItUploading, setFotoItUploading] = useState(false);
 
   // ── Tabelas Auxiliares ──
@@ -3764,16 +3783,17 @@ function CadastrosInner() {
                 deposito_id: ins.deposito_id ?? "", bomba_id: "", principio_ativo_id: "",
                 numero_serie: "", foto_url: "",
               } : { nome: "", categoria: cat, subgrupo: "", cultura_id: "", ncm: "", unidade: defaultUnit as Insumo["unidade"], fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setModalIns(true);
+              setFFazSaldo(""); setModalIns(true);
             };
 
             const salvarCombLubri = async () => {
               if (!fIns.nome.trim()) { setErroModal("Preencha: Nome"); return; }
+              if (faltaFazendaSaldo()) { setErroModal("Escolha a fazenda do saldo inicial (ou um depósito padrão)."); return; }
               setErroModal("");
               setSalvando(true);
               try {
                 const payload: Omit<Insumo,"id"|"created_at"> = {
-                  fazenda_id:     (fazIdEff)!,
+                  fazenda_id:     editIns ? (fazIdEff)! : fazendaDoItemNovo(),
                   nome:           fIns.nome.trim(),
                   categoria:      fIns.categoria,
                   subgrupo:       fIns.subgrupo || undefined,
@@ -4020,6 +4040,7 @@ function CadastrosInner() {
                             <InputMonetario style={inp} value={fIns.estoque} onChange={v => setFIns(p => ({ ...p, estoque: String(v) }))} />
                           )}
                         </div>
+                        {campoFazendaSaldo()}
                         <div>
                           <label data-arato-label="true" style={lbl}>Estoque mínimo (alerta)</label>
                           <InputMonetario style={inp} value={fIns.estoque_minimo} onChange={v => setFIns(p => ({ ...p, estoque_minimo: String(v) }))} />
@@ -4031,7 +4052,7 @@ function CadastrosInner() {
                         <div>
                           <label data-arato-label="true" style={lbl}>Depósito padrão</label>
                           <SelectBusca style={inp} value={fIns.deposito_id} onChange={v => setFIns(p => ({ ...p, deposito_id: v }))}
-                            placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: d.nome }))} />
+                            placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: rotuloDeposito(d) }))} />
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 20 }}>
@@ -4898,18 +4919,19 @@ function CadastrosInner() {
                 principio_ativo_id: ins.principio_ativo_id ?? "",
                 numero_serie: "", foto_url: "",
               } : { nome: "", categoria: "defensivo", subgrupo: "", cultura_id: "", ncm: "", unidade: "L", fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setModalIns(true);
+              setFFazSaldo(""); setModalIns(true);
             };
 
             const salvarIns = async () => {
               if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar ins)", perigo: false }))) return;
               if (!fIns.nome.trim()) { setErroModal("Preencha: Nome"); return; }
+              if (faltaFazendaSaldo(fIns.categoria === "combustivel")) { setErroModal("Escolha a fazenda do saldo inicial (ou um depósito padrão)."); return; }
               setErroModal("");
               setSalvando(true);
               try {
                 const isComb = fIns.categoria === "combustivel";
                 const payload: Omit<Insumo, "id" | "created_at"> = {
-                  fazenda_id:          (fazIdEff)!,
+                  fazenda_id:          editIns ? (fazIdEff)! : fazendaDoItemNovo(isComb),
                   nome:                fIns.nome.trim(),
                   categoria:           fIns.categoria,
                   subgrupo:            fIns.subgrupo || undefined,
@@ -5216,7 +5238,7 @@ function CadastrosInner() {
                         <div>
                           <label data-arato-label="true" style={lbl}>Depósito padrão</label>
                           <SelectBusca style={inp} value={fIns.deposito_id} onChange={v => setFIns(p => ({ ...p, deposito_id: v }))}
-                            placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: d.nome }))} />
+                            placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: rotuloDeposito(d) }))} />
                         </div>
                       )}
                       {/* Estoque atual — bloqueado em edição */}
@@ -5231,6 +5253,7 @@ function CadastrosInner() {
                           <InputMonetario style={inp} min="0" value={fIns.estoque} onChange={v => setFIns(p => ({ ...p, estoque: String(v) }))} />
                         )}
                       </div>
+                      {campoFazendaSaldo(isComb)}
                       {/* Estoque mínimo */}
                       <div>
                         <label data-arato-label="true" style={lbl}>Estoque mínimo (alerta)</label>
@@ -5334,7 +5357,7 @@ function CadastrosInner() {
                 lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "",
                 numero_serie: "", foto_url: "",
               });
-              setModalIns(true);
+              setFFazSaldo(""); setModalIns(true);
             };
 
             const salvarProd = async () => {
@@ -5346,12 +5369,13 @@ function CadastrosInner() {
               const ncmFinal = (fIns.ncm.trim() || culturasList.find(c => c.id === fIns.cultura_id)?.ncm || ncmPadraoDoProduto(fIns.nome)?.ncm || "").trim();
               if (ncmFinal.replace(/\D/g, "").length !== 8) erros.push("NCM (8 dígitos)");
               if (erros.length) { setErroModal(`Preencha: ${erros.join(", ")}`); return; }
+              if (faltaFazendaSaldo()) { setErroModal("Escolha a fazenda do saldo inicial (ou um depósito padrão)."); return; }
               setErroModal("");
               setSalvando(true);
               try {
                 const cultSel = culturasList.find(c => c.id === fIns.cultura_id);
                 const payload: Omit<Insumo, "id" | "created_at"> = {
-                  fazenda_id: (fazIdEff)!, nome: fIns.nome.trim(),
+                  fazenda_id: editIns ? (fazIdEff)! : fazendaDoItemNovo(), nome: fIns.nome.trim(),
                   categoria: "produto_agricola",
                   subgrupo: (cultSel?.nome ?? fIns.subgrupo) || undefined,
                   cultura_id: fIns.cultura_id || undefined,
@@ -5571,12 +5595,13 @@ function CadastrosInner() {
                       <div>
                         <label data-arato-label="true" style={lbl}>Depósito / Armazém padrão</label>
                         <SelectBusca style={inp} value={fIns.deposito_id} onChange={v => setFIns(p => ({ ...p, deposito_id: v }))}
-                          placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: d.nome }))} />
+                          placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: rotuloDeposito(d) }))} />
                       </div>
                       <div>
                         <label data-arato-label="true" style={lbl}>Estoque atual</label>
                         <InputNumerico style={inp} decimais={3} value={fIns.estoque} onChange={v => setFIns(p => ({ ...p, estoque: v }))} />
                       </div>
+                      {campoFazendaSaldo()}
                       <div>
                         <label data-arato-label="true" style={lbl}>Valor unitário (R$/{fIns.unidade})</label>
                         <InputMonetario style={inp} value={fIns.valor_unitario} onChange={v => setFIns(p => ({ ...p, valor_unitario: String(v) }))} />
@@ -5640,16 +5665,17 @@ function CadastrosInner() {
                 deposito_id: ins.deposito_id ?? "", bomba_id: ins.bomba_id ?? "", principio_ativo_id: "",
                 numero_serie: ins.numero_serie ?? "", foto_url: ins.foto_url ?? "",
               } : { nome: "", categoria: "geral" as Insumo["categoria"], subgrupo: "", cultura_id: "", ncm: "", unidade: "un", fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setModalIns(true);
+              setFFazSaldo(""); setModalIns(true);
             };
 
             const salvarIt = async () => {
               if (!fIns.nome.trim()) { setErroModal("Preencha: Nome"); return; }
+              if (faltaFazendaSaldo()) { setErroModal("Escolha a fazenda do saldo inicial (ou um depósito padrão)."); return; }
               setErroModal("");
               setSalvando(true);
               try {
                 const payload: Omit<Insumo, "id" | "created_at"> = {
-                  fazenda_id: (fazIdEff)!, nome: fIns.nome.trim(),
+                  fazenda_id: editIns ? (fazIdEff)! : fazendaDoItemNovo(), nome: fIns.nome.trim(),
                   categoria: fIns.categoria,
                   subgrupo: fIns.subgrupo || undefined,
                   unidade: fIns.unidade,
@@ -5807,6 +5833,7 @@ function CadastrosInner() {
                         <label data-arato-label="true" style={lbl}>Estoque atual</label>
                         <InputNumerico style={inp} decimais={3} value={fIns.estoque} onChange={v => setFIns(p => ({ ...p, estoque: v }))} />
                       </div>
+                      {campoFazendaSaldo()}
                       <div>
                         <label data-arato-label="true" style={lbl}>Estoque mínimo</label>
                         <InputNumerico style={inp} decimais={3} value={fIns.estoque_minimo} onChange={v => setFIns(p => ({ ...p, estoque_minimo: v }))} />
@@ -5818,7 +5845,7 @@ function CadastrosInner() {
                       <div>
                         <label data-arato-label="true" style={lbl}>Depósito padrão</label>
                         <SelectBusca style={inp} value={fIns.deposito_id} onChange={v => setFIns(p => ({ ...p, deposito_id: v }))}
-                          placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: d.nome }))} />
+                          placeholder="— Selecione —" options={depositos.filter(d => d.ativo).map(d => ({ value: d.id, label: rotuloDeposito(d) }))} />
                       </div>
                       {fIns.subgrupo === "Peças e Manutenção" && (
                         <>

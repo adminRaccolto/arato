@@ -24372,3 +24372,38 @@ SELECT tablename, policyname FROM pg_policies
  ORDER BY 1, 2;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 480 — Saldo inicial do item entra na fazenda do depósito escolhido (11/12/2026)
+-- O "Estoque atual" informado ao cadastrar o item gera a entrada de "estoque_inicial" (Seção 365), mas na fazenda
+-- do item (a do contexto), mesmo com o depósito padrão em outra fazenda do cliente. A operação feita na fazenda do
+-- depósito baixava de lá e o saldo dela ficava negativo (ex.: Adubo/Calcário/Herbicida/Semente na Boa Esperança).
+-- Agora: com depósito, a entrada vai para a fazenda do depósito; sem depósito, para a fazenda do item (a tela de
+-- Cadastros passa a perguntar a fazenda quando o cliente tem mais de uma).
+-- Acerta também as entradas já gravadas assim (4, todas da conta Raccolto — cópia em
+-- backup/estoque-inicial-fazenda-deposito-2026-12-11.json). O saldo consolidado do item não muda.
+CREATE OR REPLACE FUNCTION fn_insumos_saldo_inicial() RETURNS trigger AS $$
+DECLARE v_fazenda uuid;
+BEGIN
+  IF coalesce(NEW.estoque, 0) <> 0 THEN
+    SELECT d.fazenda_id INTO v_fazenda FROM depositos d WHERE d.id = NEW.deposito_id;
+    INSERT INTO movimentacoes_estoque (insumo_id, fazenda_id, deposito_id, tipo, quantidade, data, motivo, origem, observacao, auto, valor_unitario)
+    VALUES (NEW.id, coalesce(v_fazenda, NEW.fazenda_id), NEW.deposito_id, CASE WHEN NEW.estoque > 0 THEN 'entrada' ELSE 'saida' END, abs(NEW.estoque),
+            current_date, 'estoque_inicial', 'cadastro', 'Saldo inicial informado no cadastro do item', true, coalesce(NEW.custo_medio, NEW.valor_unitario));
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+UPDATE movimentacoes_estoque m
+   SET fazenda_id = d.fazenda_id
+  FROM depositos d
+ WHERE d.id = m.deposito_id
+   AND m.motivo = 'estoque_inicial'
+   AND m.fazenda_id IS DISTINCT FROM d.fazenda_id;
+
+-- Conferência: deve voltar 0
+SELECT count(*) AS estoque_inicial_fora_da_fazenda_do_deposito
+  FROM movimentacoes_estoque m JOIN depositos d ON d.id = m.deposito_id
+ WHERE m.motivo = 'estoque_inicial' AND m.fazenda_id IS DISTINCT FROM d.fazenda_id;
+
+NOTIFY pgrst, 'reload schema';

@@ -6,7 +6,6 @@ import SelectField from "../../../components/SelectField";
 import InputData from "../../../components/InputData";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { buscarAbastecimentos } from "../../../lib/estoque/abastecimentos-leitura";
 import TopNav from "../../../components/TopNav";
 import { useAuth } from "../../../components/AuthProvider";
 import { supabase } from "../../../lib/supabase";
@@ -136,8 +135,15 @@ export default function AbastecimentoPage() {
       .order("nome");
     if (erroInsumos) throw erroInsumos;
 
-    // Histórico de abastecimentos
-    const hist = await buscarAbastecimentos<Record<string, unknown>>(supabase, idsConta, filtroMes, filtroBomba);
+    // Histórico de abastecimentos — lido pelo servidor: pelo navegador, com a sessão vencida, a RLS devolvia lista
+    // vazia sem erro (o lançamento gravava pela rota do servidor e a tela ficava em "0 registros")
+    const resHist = await fetch("/api/estoque/abastecimentos-lista", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fazenda_ids: idsConta, mes: filtroMes, bomba_id: filtroBomba || undefined }),
+    });
+    const jsonHist = await resHist.json().catch(() => ({})) as { ok?: boolean; data?: Record<string, unknown>[]; error?: string };
+    if (!resHist.ok || !jsonHist.ok) throw new Error(jsonHist.error || "Não foi possível carregar os abastecimentos.");
+    const hist = jsonHist.data ?? [];
 
     const normalizado: Abastecimento[] = (hist ?? []).map((r: Record<string, unknown>) => {
       const ciclo = r.ciclos as Record<string, string> | null;
