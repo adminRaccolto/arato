@@ -825,3 +825,12 @@ foram apagados a pedido (backup `backup/nf-rascunhos-1234-raccolto-2026-12-11.js
   com o JS antigo. Não reproduzido em navegador. Acrescentada faixa azul no passo 2 com o resultado (n linhas trazidas /
   pedido sem saldo / sem itens / falha de leitura) para o próximo teste dizer o que aconteceu. A exclusão (🗑) funcionou:
   o rascunho 04a93eaa saiu.
+
+### Sessão de 11 de dezembro de 2026 — Baixar XML das NF-e de fornecedores
+
+Pedido do dono: baixar o XML das NF-e no grid de Notas de Fornecedores. Rota nova `POST /api/fiscal/xml-nf-entrada`
+`{ids}` (exigirAcessoRegistros + service_role): xml_content da NF, senão Storage (`xml_storage_path`,
+`nfs-sieg/{fazenda}/{chave}.xml`, `{fazenda}/nfe_entradas/{chave}.xml`). 1 nota → .xml (nome = chave); várias → .zip
+(adm-zip) com SEM-XML.txt das sem arquivo; até 500 por vez. Grid: botão XML na coluna Status (NF com chave de 44
+dígitos; coluna 150 → 190 px) e ⬇ XML na barra de seleção. Conferido no banco: as 40 NFs mais recentes com chave têm o
+XML no Storage (nenhuma com xml_content).

@@ -443,6 +443,32 @@ export default function DocumentosFiscaisPage() {
     else abrirPopover(d, window.innerWidth / 2, 120);
   }
 
+  // Baixar o XML das NF-e de fornecedor: uma nota → .xml; várias → .zip (notas sem XML listadas em SEM-XML.txt)
+  const [baixandoXml, setBaixandoXml] = useState(false);
+  async function baixarXmls(lista: RelDocFiscal[]) {
+    const nfs = lista.filter(l => l.tipo_doc === "NF" && l.origem_tabela === "nf_entradas");
+    if (!nfs.length) { alert("Selecione NF de Produtos (NF-e) para baixar o XML. NFS e CT-e não entram aqui."); return; }
+    setBaixandoXml(true);
+    try {
+      const res = await fetch("/api/fiscal/xml-nf-entrada", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: nfs.map(n => n.id) }),
+      });
+      if (!res.ok) { const j = await res.json().catch(() => ({})) as { error?: string }; alert(j.error ?? `Não foi possível baixar o XML (erro ${res.status}).`); return; }
+      const blob = await res.blob();
+      const nome = res.headers.get("X-Arquivo") || (nfs.length === 1 ? "nfe.xml" : "xml-nfe.zip");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = nome;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const semXml = Number(res.headers.get("X-Sem-Xml") || 0);
+      if (semXml > 0) alert(`${semXml} nota${semXml > 1 ? "s" : ""} sem XML guardado no Arato (lançada${semXml > 1 ? "s" : ""} à mão). A lista está no arquivo SEM-XML.txt dentro do ZIP.`);
+    } finally {
+      setBaixandoXml(false);
+    }
+  }
+
   // Excluir NF de Produtos ainda não processada (rascunho): nada de estoque nem título a desfazer.
   // Mesma rota da ficha da NF (🗑 Excluir), que também recalcula a entrega do pedido ligado.
   async function excluirNfsPendentes(lista: RelDocFiscal[]) {
@@ -754,6 +780,13 @@ export default function DocumentosFiscaisPage() {
                   Abrir
                 </OperationalButton>
               )}
+              {sel.some(l => l.tipo_doc === "NF" && l.origem_tabela === "nf_entradas") && (
+                <OperationalButton data-arato-button="secondary" disabled={baixandoXml} onClick={() => baixarXmls(sel)}
+                  title="Baixa o XML das NF-e selecionadas (uma nota: .xml; várias: .zip)"
+                  style={{ padding: "6px 16px", background: "transparent", color: "#fff", border: "0.5px solid rgba(255,255,255,0.5)", borderRadius: 8, fontWeight: 600, fontSize: 12, cursor: baixandoXml ? "wait" : "pointer" }}>
+                  {baixandoXml ? "Baixando…" : "⬇ XML"}
+                </OperationalButton>
+              )}
               {selPendentesNf.length > 0 && (
                 <OperationalButton data-arato-button="danger" onClick={() => excluirNfsPendentes(selPendentesNf)}
                   style={{ padding: "6px 16px", background: "transparent", color: "#FCA5A5", border: "0.5px solid #FCA5A5", borderRadius: 8, fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
@@ -834,7 +867,7 @@ export default function DocumentosFiscaisPage() {
               <col style={{ width: "14%" }} /> {/* Operação NF — flex */}
               <col style={{ width: 96 }} />    {/* Parcelamento */}
               <col style={{ width: 110 }} />   {/* Valor */}
-              <col style={{ width: 150 }} />   {/* Status + Abrir/Excluir da NF */}
+              <col style={{ width: 190 }} />   {/* Status + Abrir/XML/Excluir da NF */}
             </colgroup>
             <thead>
               <tr style={{ background: "#F4F6FA", position: "sticky", top: 0, zIndex: 1 }}>
@@ -952,6 +985,12 @@ export default function DocumentosFiscaisPage() {
                         <button type="button" onClick={e => { e.stopPropagation(); setPopover(null); abrirDocumento(d); }} title="Abrir a NF"
                           style={{ marginLeft: 6, padding: "1px 7px", fontSize: 10, fontWeight: 600, borderRadius: 6, border: "0.5px solid #1A4870", background: "#D5E8F5", color: "#0B2D50", cursor: "pointer" }}>
                           Abrir
+                        </button>
+                      )}
+                      {d.tipo_doc === "NF" && d.origem_tabela === "nf_entradas" && (d.chave ?? "").replace(/\D/g, "").length === 44 && (
+                        <button type="button" disabled={baixandoXml} onClick={e => { e.stopPropagation(); void baixarXmls([d]); }} title="Baixar o XML desta NF-e"
+                          style={{ marginLeft: 4, padding: "1px 6px", fontSize: 10, fontWeight: 600, borderRadius: 6, border: "0.5px solid #1A4870", background: "#fff", color: "#1A4870", cursor: baixandoXml ? "wait" : "pointer" }}>
+                          XML
                         </button>
                       )}
                       {d.tipo_doc === "NF" && d.status_normalizado === "pendente" && (

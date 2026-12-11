@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-g",
+    data: "11/12/2026",
+    titulo: "Baixar o XML das NF-e de fornecedores pela lista",
+    modulos: ["Documentos Fiscais"],
+    itens: [
+      { tipo: "novidade", texto: "Notas de Fornecedores: botão XML na coluna Status de cada NF-e (com chave de acesso) baixa o arquivo .xml da nota, nomeado pela chave." },
+      { tipo: "novidade", texto: "Marque várias notas e clique em ⬇ XML na barra escura: vem um .zip com os XMLs. Nota lançada à mão, sem XML guardado, não entra; o ZIP traz a lista delas em SEM-XML.txt." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-f",
     data: "11/12/2026",
     titulo: "Excluir NF voltou a funcionar e nota manual traz os itens do pedido",
