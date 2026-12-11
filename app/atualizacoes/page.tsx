@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-f",
+    data: "11/12/2026",
+    titulo: "Excluir NF voltou a funcionar e nota manual traz os itens do pedido",
+    modulos: ["Documentos Fiscais"],
+    itens: [
+      { tipo: "correcao", texto: "Excluir NF (🗑 na lista ou no passo 2 da ficha) dava erro no servidor (\"pendencias_fiscais.nf_entrada_id does not exist\") e a nota ficava. Agora a nota é excluída. Conferido: nenhuma nota processada ficou sem estoque ou sem título por causa do erro." },
+      { tipo: "melhoria", texto: "Nota manual vinculada a Pedido de Compra: ao clicar em Próximo: Itens, o passo 2 já vem com as linhas do pedido que faltam entregar (produto do catálogo, quantidade em aberto e preço do pedido). Confira e ajuste à nota real. Nota com XML ou com itens já digitados não muda." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-e",
     data: "11/12/2026",
     titulo: "Excluir NF pendente de outra fazenda e botão Abrir na linha",

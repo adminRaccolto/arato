@@ -2563,6 +2563,36 @@ export default function ModalNf({
     }));
   }
 
+  // Nota sem itens (manual) vinculada a pedido: o passo 2 já vem com as linhas do pedido que faltam entregar
+  // (saldo = pedida − cancelada − entregue), cada uma ligada à sua linha (pedido_item_id) e ao insumo do pedido.
+  // Antes o vínculo só preenchia fornecedor/safra/vencimento e o passo 2 abria com "0 item(s)" (Aula 24, 11/12/2026).
+  // Nota com itens (XML, SIEG, leitor ou já digitados) nunca é tocada.
+  async function trazerItensDoPedido() {
+    if (!cab.pedido_compra_id) return;
+    if (itens.some(i => i.descricao_nf.trim() || i.insumo_id || i.valor_total)) return;
+    const linhas = await listarPedidoCompraItens(cab.pedido_compra_id).catch(() => [] as PedidoCompraItem[]);
+    const novos = linhas.flatMap(l => {
+      const saldo = arred2(Number(l.quantidade ?? 0) - Number(l.qtd_cancelada ?? 0) - Number(l.qtd_entregue ?? 0));
+      if (saldo <= 0) return [];
+      const vunit = Math.max(0, Number(l.valor_unitario ?? 0) - Number(l.desconto_unitario ?? 0));
+      return [{
+        ...ITEM_VAZIO(),
+        descricao_nf:    l.nome_item ?? "",
+        unidade_nf:      l.unidade || "UN",
+        qtd_nf:          saldo,
+        vunit_nf:        vunit,
+        valor_total:     arred2(saldo * vunit),
+        quantidade:      saldo,
+        valor_unitario:  vunit,
+        insumo_id:       l.insumo_id ?? "",
+        pedido_item_id:  l.id,
+        centro_custo_id: tipo !== "insumos" ? (l.centro_custo_id ?? "") : "",
+        tipo_apropiacao: tipoAprpDefault(tipo),
+      }];
+    });
+    if (novos.length) setItens(novos);
+  }
+
   // ── Atualizar item ─────────────────────────────────────────
   const setItem = (key: string, patch: Partial<ItemRascunho>) => {
     setItens(prev => prev.map(it => {
@@ -3468,7 +3498,9 @@ export default function ModalNf({
                       }
                       setErr("");
                       const nf = await salvarRascunho();
-                      if (nf) setEtapa("itens");
+                      if (!nf) return;
+                      await trazerItensDoPedido();
+                      setEtapa("itens");
                     }}>
                       {viewOnly ? "Ver Itens →" : "Próximo: Itens →"}
                     </button>

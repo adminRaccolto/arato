@@ -118,7 +118,8 @@ export async function POST(req: NextRequest) {
     // Só quando a NF tinha título: .eq("lancamento_id", "") quebrava (uuid inválido) e a exclusão parava no meio,
     // depois de já ter apagado estoque e títulos — a NF ficava "processada" sem nada.
     if (nfRow?.lancamento_id) await falharSeErro(sb.from("pendencias_fiscais").delete().eq("lancamento_id", nfRow.lancamento_id), "excluir pendencias_fiscais");
-    await falharSeErro(sb.from("pendencias_fiscais").delete().eq("nf_entrada_id", nf_id), "excluir pendencias_fiscais");
+    // pendencias_fiscais não tem nf_entrada_id (só lancamento_id/movimentacao_id/abastecimento_id): o filtro antigo por
+    // nf_entrada_id era engolido até 14/10; com falharSeErro passou a derrubar toda exclusão com HTTP 500 (Aula 24, 11/12/2026).
     // 7. Itens da NF
     await falharSeErro(sb.from("nf_entrada_itens").delete().eq("nf_entrada_id", nf_id), "excluir nf_entrada_itens");
     // 8. Registro da NF

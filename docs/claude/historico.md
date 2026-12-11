@@ -812,3 +812,10 @@ foram apagados a pedido (backup `backup/nf-rascunhos-1234-raccolto-2026-12-11.js
   Clique simples na linha "não faz nada" não reproduzido (sem sessão de navegador).
   Anotados no relatório, não feitos: itens do pedido não vêm para o passo 2; Valor Unitário junta com o conteúdo
   ("20.032,50"); "Consumir previsão" lista salários com nome de funcionário.
+- Terceira rodada (mesmo dia): excluir dava HTTP 500 "column pendencias_fiscais.nf_entrada_id does not exist". A tabela
+  nunca teve essa coluna; o filtro era engolido até 907eb8cb (14/10, falharSeErro) e desde então derrubava toda exclusão
+  de NF pela rota — depois de já desfazer estoque e títulos. Removido. Auditoria: 330 NFs processadas sem lancamento_id,
+  nenhuma com item de insumo sem movimentação → nenhuma ficou pela metade. Itens do pedido: o vínculo nunca trazia
+  linhas (só fornecedor/safra/vencimento; as linhas eram só para conferir associação de XML). Agora "Próximo: Itens →"
+  em nota sem itens com pedido preenche as linhas com saldo (pedida − cancelada − entregue), insumo, pedido_item_id e
+  preço líquido de desconto. Rascunho nº 1234 de 16h17 UTC (04a93eaa) ficou para o dono excluir pela 🗑 após o deploy.

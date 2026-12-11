@@ -255,3 +255,17 @@ Exemplo: Abastecimento (`/api/campo/abastecimento-acao` grava, `/api/estoque/aba
 O gatilho `fn_insumos_saldo_inicial` (Seção 365, corrigido na 480) lança o `estoque_inicial` na fazenda do
 `deposito_id` do item; sem depósito, na `insumos.fazenda_id`. Em Cadastros, item novo com saldo grava `fazenda_id` = a
 fazenda do depósito ou a "Fazenda do saldo inicial" perguntada (cliente com mais de uma fazenda), nunca só a do contexto.
+
+### Filtro em coluna inexistente: com falharSeErro, a exclusão inteira cai
+
+PostgREST recusa `.eq("coluna_que_nao_existe", …)` com 42703. Enquanto o erro era ignorado, o passo "não fazia nada";
+desde `falharSeErro` (14/10) ele derruba a rota no meio — e numa exclusão em cascata os passos anteriores (estoque,
+títulos) já foram feitos. Ao escrever uma exclusão em cascata, conferir cada par tabela/coluna no banco (select
+`coluna` limit 1 com service role). Caso: `/api/compras/excluir-nf` filtrava `pendencias_fiscais.nf_entrada_id`
+(a tabela só tem `lancamento_id`, `movimentacao_id`, `abastecimento_id`) — corrigido 11/12/2026.
+
+### Nota manual com pedido traz as linhas do pedido
+
+ModalNf, "Próximo: Itens →": se a nota tem pedido vinculado e nenhum item preenchido, o passo 2 recebe as linhas do
+pedido com saldo (quantidade − qtd_cancelada − qtd_entregue), com `insumo_id`, `pedido_item_id` e preço líquido do
+desconto. Nota com itens (XML, SIEG, leitor ou digitados) nunca é sobrescrita.
