@@ -1257,10 +1257,12 @@ export default function ModalNf({
         const { data } = await supabase.from("nf_entradas").select("id, numero, status, origem, chave_acesso, emitente_cnpj, serie, fazenda_id").eq("chave_acesso", chaveNova).neq("status", "cancelada").limit(3);
         jaExiste = data ?? [];
       }
-      if (!jaExiste.length && cab.numero && cnpjNovo.length >= 11) {
-        const { data } = await supabase.from("nf_entradas").select("id, numero, status, origem, chave_acesso, emitente_cnpj, serie, fazenda_id").eq("numero", cab.numero).neq("status", "cancelada").limit(50);
+      // Fornecedor sem CNPJ no cadastro (nota manual): compara pelo fornecedor escolhido (pessoa_id). Antes a conferência
+      // era pulada e "Próximo: Itens" de novo na mesma nota criava outra pendente igual (Aula 24, 11/12/2026).
+      if (!jaExiste.length && cab.numero && (cnpjNovo.length >= 11 || cab.pessoa_id)) {
+        const { data } = await supabase.from("nf_entradas").select("id, numero, status, origem, chave_acesso, emitente_cnpj, serie, fazenda_id, pessoa_id").eq("numero", cab.numero).neq("status", "cancelada").limit(50);
         jaExiste = (data ?? []).filter(x =>
-          (x.emitente_cnpj ?? "").replace(/\D/g, "") === cnpjNovo
+          (cnpjNovo.length >= 11 ? (x.emitente_cnpj ?? "").replace(/\D/g, "") === cnpjNovo : x.pessoa_id === cab.pessoa_id)
           && (x.serie ?? "") === (cab.serie ?? "")
           && (chaveNova.length !== 44 || (x.chave_acesso ?? "").replace(/\D/g, "").length !== 44));
       }

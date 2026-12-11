@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-d",
+    data: "11/12/2026",
+    titulo: "Notas de Fornecedores: abrir e excluir nota pendente pela lista",
+    modulos: ["Documentos Fiscais"],
+    itens: [
+      { tipo: "melhoria", texto: "Duplo clique na linha abre a nota. Com uma nota marcada, a barra escura tem Abrir; com notas pendentes marcadas, 🗑 Excluir pendente. O resumo da nota pendente (clique na linha) ganhou 🗑 Excluir rascunho." },
+      { tipo: "correcao", texto: "Nota manual de fornecedor sem CNPJ no cadastro podia ser gravada duas vezes com o mesmo número (\"Próximo: Itens\" de novo). Agora o sistema compara pelo fornecedor escolhido e oferece abrir a existente." },
+      { tipo: "correcao", texto: "Coluna Parcelamento: nota lançada à mão com boleto (ou outra forma a prazo) aparecia \"à vista\". Agora mostra a forma de pagamento lançada." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-c",
     data: "11/12/2026",
     titulo: "Abastecimentos na lista, saldo inicial na fazenda certa e operador sem e-mail",

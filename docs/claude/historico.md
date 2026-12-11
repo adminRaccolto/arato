@@ -788,3 +788,17 @@ Relatório de aula (conta Raccolto):
   "· Fazenda" e campo "Fazenda do saldo inicial" quando há mais de uma fazenda e não há depósito (sempre no combustível).
   Diesel S10 Exemplo (sem depósito, 10.000 L na Raccolto) não foi mexido: não há como saber a fazenda.
 - Janela de movimentação/ajuste do estoque: rodapé Operador só com o nome (sem e-mail; sem nome → "Usuário conectado").
+
+### Sessão de 11 de dezembro de 2026 — Notas de Fornecedores: nota pendente pela lista (Aula 24)
+
+Relatório: "Próximo: Itens →" gravou duas NF nº 1234 (Agro Insumos Exemplo, R$ 6.500, pedido #645) e a lista não abria
+nem excluía nota pendente. Conferido: sem itens, sem CP, sem previsão (a chamada de previsões ao abrir a ficha é só a
+leitura das abertas; consumo só ao processar). O título de R$ 6.500 do dia é o do próprio pedido #645. Os 2 rascunhos
+foram apagados a pedido (backup `backup/nf-rascunhos-1234-raccolto-2026-12-11.json`); pedido segue Aprovado.
+- Lista (`app/fiscal/documentos`): duplo clique abre; barra de seleção com Abrir (1 marcada) e 🗑 Excluir pendente;
+  resumo da pendente com 🗑 Excluir rascunho (rota `/api/compras/excluir-nf`, que recalcula a entrega do pedido).
+  O clique simples já abria o resumo no código; não reproduzi o "nada acontece" (sem login de teste) — o duplo clique e a
+  barra não dependem do resumo.
+- Duplicidade (ModalNf): fornecedor sem CNPJ pulava a conferência; agora compara por `pessoa_id` + número + série.
+- Parcelamento: Seção 481 leva `forma_pagamento` para `rel_documentos_fiscais`; sem duplicatas no XML, a lista mostra
+  a forma lançada. CNPJ da AGB na lista: é a coluna Emitente, comportamento normal (dono borra nas gravações).

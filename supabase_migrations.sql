@@ -24407,3 +24407,62 @@ SELECT count(*) AS estoque_inicial_fora_da_fazenda_do_deposito
  WHERE m.motivo = 'estoque_inicial' AND m.fazenda_id IS DISTINCT FROM d.fazenda_id;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 481 — Documentos Fiscais: Parcelamento da nota manual pela forma de pagamento (11/12/2026)
+-- A coluna Parcelamento lia só as duplicatas do XML; nota lançada à mão com boleto aparecia "à vista".
+-- rel_documentos_fiscais passa a ter forma_pagamento (copiada de nf_entradas pela mesma função de sempre).
+ALTER TABLE rel_documentos_fiscais ADD COLUMN IF NOT EXISTS forma_pagamento text;
+
+CREATE OR REPLACE FUNCTION fn_recalc_rel_doc_fiscal_nf(p_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v          nf_entradas%ROWTYPE;
+  v_conta_id uuid;
+  v_status_norm text;
+BEGIN
+  SELECT * INTO v FROM nf_entradas WHERE id = p_id;
+  IF NOT FOUND THEN
+    DELETE FROM rel_documentos_fiscais WHERE id = p_id AND origem_tabela = 'nf_entradas';
+    RETURN;
+  END IF;
+  SELECT conta_id INTO v_conta_id FROM fazendas WHERE id = v.fazenda_id;
+  -- NF de compra devolvida por inteiro: continua 'processada' em nf_entradas (estoque/custos/relatórios), mas o grid
+  -- de Documentos Fiscais mostra "Devolvida"
+  v_status_norm := CASE
+    WHEN v.status = 'processada' AND v.devolucao_situacao = 'total' THEN 'devolvida'
+    WHEN v.status = 'cancelada' THEN 'cancelada' WHEN v.status = 'processada' THEN 'processada'
+    WHEN v.status = 'transferencia' THEN 'transferencia' ELSE 'pendente' END;
+
+  INSERT INTO rel_documentos_fiscais (
+    id, origem_tabela, tipo_doc, fazenda_id, conta_id, numero, serie, chave, data_doc,
+    participante_nome, participante_cnpj, valor_total, status_origem, status_normalizado,
+    cfop, natureza_operacao, observacao, lancamento_id, created_at, updated_at,
+    destinatario_nome, destinatario_cnpj, data_entrada, tipo_entrada, origem_doc,
+    duplicatas_xml, processado_por, forma_pagamento
+  ) VALUES (
+    v.id, 'nf_entradas', 'NF', v.fazenda_id, v_conta_id, v.numero, v.serie, v.chave_acesso, v.data_emissao,
+    v.emitente_nome, v.emitente_cnpj, v.valor_total, v.status, v_status_norm,
+    v.cfop, v.natureza, v.observacao, v.lancamento_id, v.created_at, now(),
+    v.nome_destinatario, v.cnpj_destino, v.data_entrada, v.tipo_entrada, v.origem,
+    to_jsonb(v.duplicatas_xml), v.processado_por, v.forma_pagamento
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    origem_tabela = EXCLUDED.origem_tabela, tipo_doc = EXCLUDED.tipo_doc, fazenda_id = EXCLUDED.fazenda_id,
+    conta_id = EXCLUDED.conta_id, numero = EXCLUDED.numero, serie = EXCLUDED.serie, chave = EXCLUDED.chave,
+    data_doc = EXCLUDED.data_doc, participante_nome = EXCLUDED.participante_nome, participante_cnpj = EXCLUDED.participante_cnpj,
+    valor_total = EXCLUDED.valor_total, status_origem = EXCLUDED.status_origem, status_normalizado = EXCLUDED.status_normalizado,
+    cfop = EXCLUDED.cfop, natureza_operacao = EXCLUDED.natureza_operacao, observacao = EXCLUDED.observacao,
+    lancamento_id = EXCLUDED.lancamento_id, created_at = EXCLUDED.created_at, updated_at = now(),
+    destinatario_nome = EXCLUDED.destinatario_nome, destinatario_cnpj = EXCLUDED.destinatario_cnpj,
+    data_entrada = EXCLUDED.data_entrada, tipo_entrada = EXCLUDED.tipo_entrada, origem_doc = EXCLUDED.origem_doc,
+    duplicatas_xml = EXCLUDED.duplicatas_xml, processado_por = EXCLUDED.processado_por,
+    forma_pagamento = EXCLUDED.forma_pagamento;
+END;
+$$;
+
+UPDATE rel_documentos_fiscais r SET forma_pagamento = n.forma_pagamento
+  FROM nf_entradas n
+ WHERE n.id = r.id AND r.origem_tabela = 'nf_entradas' AND r.forma_pagamento IS DISTINCT FROM n.forma_pagamento;
+
+NOTIFY pgrst, 'reload schema';

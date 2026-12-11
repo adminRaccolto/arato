@@ -80,6 +80,7 @@ type RelDocFiscal = {
   origem_doc: string | null;
   duplicatas_xml: { numero: string; data_vencimento: string; valor: number }[] | null;
   processado_por: string | null;
+  forma_pagamento?: string | null; // Seção 481 — nota manual sem duplicatas no XML
 };
 
 const TIPO_ENTRADA_META: Record<string, { bg: string; cl: string; label: string }> = {
@@ -434,6 +435,35 @@ export default function DocumentosFiscaisPage() {
     }
   }
 
+  // Abrir a NF direto (duplo clique / barra de seleção), sem depender do painel da linha
+  function abrirDocumento(d: RelDocFiscal) {
+    if (d.origem_tabela === "cte_entradas") { setCteEntradaId(d.id); return; }
+    if (d.tipo_doc === "NF") setModalNf({ id: d.id });
+    else if (d.tipo_doc === "NFS") setModalNfs({ id: d.id, viewOnly: d.status_normalizado !== "pendente" });
+    else abrirPopover(d, window.innerWidth / 2, 120);
+  }
+
+  // Excluir NF de Produtos ainda não processada (rascunho): nada de estoque nem título a desfazer.
+  // Mesma rota da ficha da NF (🗑 Excluir), que também recalcula a entrega do pedido ligado.
+  async function excluirNfsPendentes(lista: RelDocFiscal[]) {
+    const pend = lista.filter(l => l.tipo_doc === "NF" && l.status_normalizado === "pendente");
+    if (!pend.length) { alert("Só NF de Produtos pendente (não processada) pode ser excluída por aqui. NF processada: abra e use Estornar."); return; }
+    const nomes = pend.slice(0, 5).map(l => `nº ${l.numero ?? "—"} — ${l.participante_nome ?? "sem emitente"}`).join("\n");
+    if (!(await confirmarAcao({ titulo: `Excluir ${pend.length} NF pendente${pend.length > 1 ? "s" : ""}?`, mensagem: `${nomes}${pend.length > 5 ? "\n…" : ""}\n\nAinda não processadas: nenhum estoque nem título a desfazer.`, perigo: true }))) return;
+    const falhas: string[] = [];
+    for (const l of pend) {
+      const res = await fetch("/api/compras/excluir-nf", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nf_id: l.id, fazenda_id: l.fazenda_id }),
+      });
+      if (!res.ok) { const j = await res.json().catch(() => ({})) as { error?: string }; falhas.push(`nº ${l.numero ?? "—"}: ${j.error ?? `erro ${res.status}`}`); }
+    }
+    setPopover(null);
+    setSelecionados(new Set());
+    await carregar();
+    if (falhas.length) alert(`Não foi possível excluir:\n${falhas.join("\n")}`);
+  }
+
   async function estornarNfGrid(d: RelDocFiscal) {
     const ok = confirm(
       `Estornar NF ${d.numero}?\n\n` +
@@ -718,6 +748,18 @@ export default function DocumentosFiscaisPage() {
               >
                 ⚡ Processar em lote
               </OperationalButton>
+              {sel.length === 1 && (
+                <OperationalButton data-arato-button="secondary" onClick={() => abrirDocumento(sel[0])}
+                  style={{ padding: "6px 16px", background: "transparent", color: "#fff", border: "0.5px solid rgba(255,255,255,0.5)", borderRadius: 8, fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  Abrir
+                </OperationalButton>
+              )}
+              {selPendentesNf.length > 0 && (
+                <OperationalButton data-arato-button="danger" onClick={() => excluirNfsPendentes(selPendentesNf)}
+                  style={{ padding: "6px 16px", background: "transparent", color: "#FCA5A5", border: "0.5px solid #FCA5A5", borderRadius: 8, fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  🗑 Excluir pendente{selPendentesNf.length > 1 ? `s (${selPendentesNf.length})` : ""}
+                </OperationalButton>
+              )}
               <OperationalButton data-arato-button="secondary"
                 onClick={async () => {
                   // Imprime os DANFEs das NFs selecionadas (um PDF único, um diálogo de impressão).
@@ -834,6 +876,12 @@ export default function DocumentosFiscaisPage() {
                       if ((e.target as HTMLElement).closest("button,input,select,a")) return;
                       abrirPopover(d, e.clientX, e.clientY);
                     }}
+                    onDoubleClick={e => {
+                      if ((e.target as HTMLElement).closest("button,input,select,a")) return;
+                      setPopover(null);
+                      abrirDocumento(d);
+                    }}
+                    title="Clique: resumo e ações · Duplo clique: abrir"
                     style={{ borderBottom: "0.5px solid #F0F2F7", background: selecionados.has(d.id) ? "#F2F2F2" : undefined, cursor: "pointer" }}>
                     <td style={{ padding: "7px 10px" }} onClick={e => e.stopPropagation()}>
                       {d.tipo_doc === "NF" && (
@@ -882,7 +930,12 @@ export default function DocumentosFiscaisPage() {
                     <td style={{ padding: "7px 10px" }}>
                       {(() => {
                         const dups = d.duplicatas_xml ?? [];
-                        if (dups.length === 0) return <span style={{ fontSize: 11, color: "#888" }}>à vista</span>;
+                        if (dups.length === 0) {
+                          // Nota manual: sem duplicatas no XML, vale a forma de pagamento lançada (antes boleto aparecia "à vista")
+                          const fp = d.forma_pagamento ?? "";
+                          const rot = fp.startsWith("prazo_") ? "à prazo" : ({ cartao_credito: "cartão", barter: "barter", financiamento: "financiam.", outros: "outros" } as Record<string, string>)[fp];
+                          return rot ? <span style={{ fontSize: 11, color: "#7B4A00" }}>{rot}</span> : <span style={{ fontSize: 11, color: "#888" }}>à vista</span>;
+                        }
                         if (dups.length === 1) return <span style={{ fontSize: 11, color: "#7B4A00" }}>à prazo</span>;
                         return (
                           <div title={dups.map(dp => `${dp.numero || "—"}: ${fmtBRL(dp.valor)} em ${fmtData(dp.data_vencimento)}`).join("\n")}>
@@ -1100,6 +1153,12 @@ export default function DocumentosFiscaisPage() {
                   <OperationalButton data-arato-button="primary" onClick={() => { setPopover(null); setModalNf({ id: d.id }); }}
                     style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", borderRadius: 6, background: "#1A5C38", color: "#fff", border: "none", cursor: "pointer", fontWeight: 700, fontSize: 11 }}>
                     ▶ Processar
+                  </OperationalButton>
+                )}
+                {d.tipo_doc === "NF" && pendente && (
+                  <OperationalButton data-arato-button="danger" onClick={() => excluirNfsPendentes([d])}
+                    style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", borderRadius: 6, background: "#FCEBEB", color: "#791F1F", border: "0.5px solid #E24B4A50", cursor: "pointer", fontWeight: 600, fontSize: 11 }}>
+                    🗑 Excluir rascunho
                   </OperationalButton>
                 )}
                 {d.tipo_doc === "NF" && processada && (
