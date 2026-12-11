@@ -1922,7 +1922,8 @@ export default function ModalNf({
 
   // ── Excluir NF — API route com service_role_key ──────────
   async function chamarApiExcluir(nfId: string): Promise<void> {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Chamar api excluir)", perigo: false }))) return;
+    // Sem segunda confirmação: quem chama já confirmou (Excluir NF?/janela de exclusão). Cancelar esta segunda saía
+    // em silêncio e a ficha fechava como se a NF tivesse sido excluída.
     const res = await fetch("/api/compras/excluir-nf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

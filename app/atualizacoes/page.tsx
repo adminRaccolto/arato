@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-e",
+    data: "11/12/2026",
+    titulo: "Excluir NF pendente de outra fazenda e botão Abrir na linha",
+    modulos: ["Documentos Fiscais"],
+    itens: [
+      { tipo: "correcao", texto: "🗑 Excluir na ficha da NF confirmava, mas a nota continuava na lista quando era de outra fazenda do cliente (diferente da fazenda ativa). Agora a nota é excluída pela própria fazenda dela, e se não sair o sistema avisa." },
+      { tipo: "correcao", texto: "A exclusão pedia uma segunda confirmação genérica; cancelar essa segunda fechava a ficha como se a nota tivesse sido excluída. Fica só a pergunta \"Excluir NF?\"." },
+      { tipo: "melhoria", texto: "Notas de Fornecedores: cada NF tem o botão Abrir na coluna Status, e a NF pendente tem 🗑 para excluir, sem precisar abrir o resumo da linha." },
+    ],
+    onde: "Documentos Fiscais → Entradas → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-d",
     data: "11/12/2026",
     titulo: "Notas de Fornecedores: abrir e excluir nota pendente pela lista",

@@ -834,7 +834,7 @@ export default function DocumentosFiscaisPage() {
               <col style={{ width: "14%" }} /> {/* Operação NF — flex */}
               <col style={{ width: 96 }} />    {/* Parcelamento */}
               <col style={{ width: 110 }} />   {/* Valor */}
-              <col style={{ width: 90 }} />    {/* Status */}
+              <col style={{ width: 150 }} />   {/* Status + Abrir/Excluir da NF */}
             </colgroup>
             <thead>
               <tr style={{ background: "#F4F6FA", position: "sticky", top: 0, zIndex: 1 }}>
@@ -947,6 +947,19 @@ export default function DocumentosFiscaisPage() {
                     <td style={{ padding: "7px 10px", textAlign: "right", fontWeight: 600 }}>{fmtBRL(d.valor_total)}</td>
                     <td style={{ padding: "7px 10px" }}>
                       <span style={{ fontSize: 10, fontWeight: 700, background: sm?.bg ?? "#eee", color: sm?.color ?? "#555", padding: "2px 8px", borderRadius: 8 }}>{sm?.label ?? d.status_normalizado}</span>
+                      {/* Ações na própria linha: abrir/excluir não dependem do resumo que abre no clique (Aula 24) */}
+                      {d.tipo_doc === "NF" && (
+                        <button type="button" onClick={e => { e.stopPropagation(); setPopover(null); abrirDocumento(d); }} title="Abrir a NF"
+                          style={{ marginLeft: 6, padding: "1px 7px", fontSize: 10, fontWeight: 600, borderRadius: 6, border: "0.5px solid #1A4870", background: "#D5E8F5", color: "#0B2D50", cursor: "pointer" }}>
+                          Abrir
+                        </button>
+                      )}
+                      {d.tipo_doc === "NF" && d.status_normalizado === "pendente" && (
+                        <button type="button" onClick={e => { e.stopPropagation(); void excluirNfsPendentes([d]); }} title="Excluir esta NF pendente (rascunho)"
+                          style={{ marginLeft: 4, padding: "1px 6px", fontSize: 10, borderRadius: 6, border: "0.5px solid #E24B4A80", background: "#FCEBEB", color: "#791F1F", cursor: "pointer" }}>
+                          🗑
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

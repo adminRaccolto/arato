@@ -802,3 +802,13 @@ foram apagados a pedido (backup `backup/nf-rascunhos-1234-raccolto-2026-12-11.js
 - Duplicidade (ModalNf): fornecedor sem CNPJ pulava a conferência; agora compara por `pessoa_id` + número + série.
 - Parcelamento: Seção 481 leva `forma_pagamento` para `rel_documentos_fiscais`; sem duplicatas no XML, a lista mostra
   a forma lançada. CNPJ da AGB na lista: é a coluna Emitente, comportamento normal (dono borra nas gravações).
+- Continuação (mesmo dia): mais 2 rascunhos nº 1234 (12h17, antes do deploy das 12h34 — duplicidade e Parcelamento
+  ainda eram a versão antiga). Apagados (backup `...-2026-12-11-b.json`; sem itens; pedido #645 Aprovado).
+  Causa do "🗑 Excluir confirma e a nota fica": `/api/compras/excluir-nf` apagava com `.eq("fazenda_id", <fazenda do
+  contexto>)`; NF na Boa Esperança com a Raccolto ativa → 0 linhas, resposta ok. Pior em NF processada: estoque e
+  títulos desfeitos antes e a NF ficava "processada". Agora apaga por id (acesso pela fazenda da NF) e falha se 0 linhas;
+  sem a 2ª confirmação genérica (cancelar fechava a ficha como se excluísse). Auditoria: nenhuma NF processada com
+  título apagado (6 sem itens/título são da LUFT, sem título desde a origem). Lista: Abrir e 🗑 na coluna Status.
+  Clique simples na linha "não faz nada" não reproduzido (sem sessão de navegador).
+  Anotados no relatório, não feitos: itens do pedido não vêm para o passo 2; Valor Unitário junta com o conteúdo
+  ("20.032,50"); "Consumir previsão" lista salários com nome de funcionário.

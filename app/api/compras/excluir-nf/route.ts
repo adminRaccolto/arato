@@ -14,12 +14,16 @@ import { createClient } from "../../../../lib/supabase-servidor";
 // Usa service_role_key — imune a JWT expirado e RLS.
 export async function POST(req: NextRequest) {
   try {
-    const { nf_id, fazenda_id } = (await req.json()) as { nf_id: string; fazenda_id: string };
+    // fazenda_id do corpo não é usado: a NF é apagada pelo id, e o acesso é conferido pela fazenda da própria NF
+    // (exigirAcessoRegistro). Antes o DELETE final filtrava pela fazenda enviada — a ficha mandava a fazenda do
+    // contexto, a NF era de outra fazenda do cliente, nada era apagado e a rota respondia ok (Aula 24, 11/12/2026);
+    // com NF processada, estoque e títulos já tinham sido desfeitos e a NF ficava "processada" sem nada.
+    const { nf_id } = (await req.json()) as { nf_id: string; fazenda_id?: string };
 
     const negado = await exigirAcessoRegistro(req, "nf_entradas", nf_id);
     if (negado) return negado;
-    if (!nf_id || !fazenda_id) {
-      return NextResponse.json({ error: "nf_id e fazenda_id obrigatórios" }, { status: 400 });
+    if (!nf_id) {
+      return NextResponse.json({ error: "nf_id obrigatório" }, { status: 400 });
     }
 
     const sb = createClient(
@@ -118,13 +122,14 @@ export async function POST(req: NextRequest) {
     // 7. Itens da NF
     await falharSeErro(sb.from("nf_entrada_itens").delete().eq("nf_entrada_id", nf_id), "excluir nf_entrada_itens");
     // 8. Registro da NF
-    const { error: errDel } = await sb
+    const { data: apagadas, error: errDel } = await sb
       .from("nf_entradas")
       .delete()
       .eq("id", nf_id)
-      .eq("fazenda_id", fazenda_id);
+      .select("id");
 
     if (errDel) throw new Error(`Erro ao excluir NF: ${errDel.message}`);
+    if (!apagadas?.length) throw new Error("A NF não foi excluída (não encontrada). Atualize a lista e tente de novo.");
 
     // NF excluída pode ter sido a única entrega de um pedido fiscal —
     // recalcula pra não ficar "entregue" fantasma.
