@@ -59,9 +59,11 @@ export async function POST(req: Request) {
 
     // Limite de usuários do plano: vale para o cliente; a equipe Raccolto pode passar dele numa implantação.
     if (contaIdFinal && (await exigirRaccoltoAdmin(req))) {
-      const { data: contaPlano } = await supabase.from("contas").select("pacote").eq("id", contaIdFinal).maybeSingle();
-      const limite = PLANOS_DEFAULT[contaPlano?.pacote as PlanoId]?.limite_usuarios ?? null;
-      if (limite !== null) {
+      const { data: contaPlano, error: erroPlano } = await supabase.from("contas").select("pacote, gestao_usuarios_adicionais").eq("id", contaIdFinal).maybeSingle();
+      if (erroPlano) throw new Error("Não foi possível consultar o limite de usuários da conta.");
+      const limiteBase = PLANOS_DEFAULT[contaPlano?.pacote as PlanoId]?.limite_usuarios ?? null;
+      if (limiteBase !== null) {
+        const limite = limiteBase + (contaPlano?.gestao_usuarios_adicionais ?? 0);
         const { data: daConta } = await supabase.from("perfis").select("user_id, role, produto").eq("conta_id", contaIdFinal);
         const atuais = (daConta ?? []).filter(p => p.produto !== "campo" && !String(p.role ?? "").startsWith("raccotlo"));
         const { data: { users: comEmail } } = await supabase.auth.admin.listUsers({ perPage: 1000 });

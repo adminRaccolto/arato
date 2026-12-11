@@ -1,6 +1,7 @@
 // Webhook principal — Evolution API
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase-servidor";
+import { planoInclui, type PlanoId } from "../../../../lib/planos";
 import { transcreverAudio, lerNotaFiscal } from "../../../../lib/whatsapp-ai";
 import { enviarTexto, baixarMidiaBase64 } from "../../../../lib/whatsapp-evolution";
 import { buscarSessao, salvarSessao, limparSessao } from "../../../../lib/whatsapp-flows";
@@ -164,6 +165,26 @@ export async function POST(req: NextRequest) {
   const message = data.message as Record<string, unknown> | undefined;
   if (!message) return NextResponse.json({ ok: true });
 
+  // ── Autenticar ─────────────────────────────────────────────────────────────
+  const auth = await autenticarNumero(telefone);
+  if (!auth) return NextResponse.json({ ok: true });
+  let { fazendaId, fazendaNome } = auth;
+  const { usuarioId, usuarioNome, usuarioWhatsapp, authUserId, todasFazendas, contaId } = auth;
+
+  const banco = sb();
+  const fazenda = contaId ? null : await banco.from("fazendas").select("conta_id").eq("id", fazendaId).maybeSingle();
+  if (fazenda?.error) return NextResponse.json({ ok: true });
+  const contaComercialId = contaId ?? fazenda?.data?.conta_id;
+  if (contaComercialId) {
+    const { data: conta, error } = await banco.from("contas")
+      .select("pacote, gestao_contrato_atual_id").eq("id", contaComercialId).maybeSingle();
+    if (error) return NextResponse.json({ ok: true });
+    if (conta?.gestao_contrato_atual_id && !planoInclui(conta.pacote as PlanoId, "whatsapp_agente")) {
+      await enviarTexto(telefone, "O agente do Arato no WhatsApp está disponível no plano Performance.");
+      return NextResponse.json({ ok: true });
+    }
+  }
+
   let textoMensagem = "";
   let imagemBase64: string | undefined;
   let imagemMime: string | undefined;
@@ -245,11 +266,6 @@ export async function POST(req: NextRequest) {
 
   if (!textoMensagem && !imagemBase64) return NextResponse.json({ ok: true });
 
-  // ── Autenticar ─────────────────────────────────────────────────────────────
-  const auth = await autenticarNumero(telefone);
-  if (!auth) return NextResponse.json({ ok: true });
-  let { fazendaId, fazendaNome } = auth;
-  const { usuarioId, usuarioNome, usuarioWhatsapp, authUserId, todasFazendas, contaId } = auth;
 
   // ── Sessão e histórico ─────────────────────────────────────────────────────
   console.log("[WH] telefone:", telefone, "usuario:", usuarioId, "fazenda:", fazendaId);

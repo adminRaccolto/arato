@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-h",
+    data: "11/12/2026",
+    titulo: "Novos planos do Arato",
+    modulos: ["Planos", "Usuários", "Arato Campo"],
+    itens: [
+      { tipo: "novidade", texto: "O Essencial inclui os módulos operacionais e 3 usuários. O Gestão 360 adiciona o Arato Campo e inclui 5 usuários. O Performance também inclui a IA no WhatsApp e usuários ilimitados." },
+      { tipo: "melhoria", texto: "As vagas adicionais contratadas ampliam o limite de usuários da conta. A gestão de usuários aplica esse limite ao cadastrar novos acessos." },
+    ],
+    onde: "Configurações → Usuários & Permissões",
+  },
+  {
     versao: "2026.12.11-g",
     data: "11/12/2026",
     titulo: "Baixar o XML das NF-e de fornecedores pela lista",

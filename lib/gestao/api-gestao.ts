@@ -13,18 +13,26 @@ export type StatusConta = (typeof STATUS_CONTA)[number];
 
 /** Itens vendidos à parte que o MentoraSys pode ligar/desligar por cliente. */
 export const EXTRAS_FORA_DO_CATALOGO = [
-  { id: "app_campo", nome: "App Campo (aplicativo dos operadores de campo)" },
+  { id: "app_campo", nome: "Arato Campo" },
 ] as const;
 
-/** Módulos que o MentoraSys pode ligar ou desligar: add-ons prontos, Empresas (vendido à parte abaixo do Performance) e App Campo. */
+/** Add-ons habilitáveis e módulos de contratos anteriores. */
 export function modulosVendaveisAParte(): string[] {
   const doCatalogo = MODULOS.filter(m => (m.addon && !m.emBreve) || m.id === "empresas").map(m => m.id);
   return [...doCatalogo, ...EXTRAS_FORA_DO_CATALOGO.map(e => e.id)];
 }
 
+const PLANOS_COM_CAMPO: PlanoId[] = ["gestao", "performance"];
+export const ID_USUARIOS_ADICIONAIS = "usuarios_adicionais";
+
+export function validarUsuariosAdicionais(valor: unknown, pacote: PlanoId): valor is number {
+  return typeof valor === "number" && Number.isInteger(valor) && valor >= 0 && valor <= 10000
+    && (pacote !== "performance" || valor === 0);
+}
+
 export type Catalogo = {
   pacotes: { id: PlanoId; nome: string; descricao: string; preco_mensal: number; trial_dias: number; limite_usuarios: number | null; modulos: { id: string; nome: string; grupo: string }[] }[];
-  add_ons: { id: string; nome: string; grupo: string; em_breve: boolean; incluido_em: PlanoId[] }[];
+  add_ons: { id: string; nome: string; grupo: string; em_breve: boolean; incluido_em: PlanoId[]; preco_mensal?: number; por_quantidade?: boolean; venda_suspensa?: boolean }[];
 };
 
 export function montarCatalogo(): Catalogo {
@@ -34,12 +42,17 @@ export function montarCatalogo(): Catalogo {
       const p = PLANOS_DEFAULT[id];
       return {
         id, nome: p.nome, descricao: p.descricao, preco_mensal: p.preco_mensal, trial_dias: p.trial_dias, limite_usuarios: p.limite_usuarios,
-        modulos: p.modulos.filter(m => !nome.get(m)?.exclusivoRaccolto).map(m => ({ id: m, nome: nome.get(m)?.nome ?? m, grupo: nome.get(m)?.grupo ?? "" })),
+        modulos: p.modulos.filter(m => !nome.get(m)?.exclusivoRaccolto).map(m => ({ id: m, nome: nome.get(m)?.nome ?? m, grupo: nome.get(m)?.grupo ?? "" }))
+          .concat(PLANOS_COM_CAMPO.includes(id) ? [{ ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos" }] : []),
       };
     }),
     add_ons: [
-      ...MODULOS.filter(m => m.addon || m.id === "empresas").map(m => ({ id: m.id, nome: m.nome, grupo: m.grupo, em_breve: !!m.emBreve, incluido_em: m.planos })),
-      ...EXTRAS_FORA_DO_CATALOGO.map(e => ({ id: e.id, nome: e.nome, grupo: "Produtos", em_breve: false, incluido_em: [] as PlanoId[] })),
+      ...MODULOS.filter(m => m.addon || m.id === "empresas").map(m => ({
+        id: m.id, nome: m.nome, grupo: m.grupo, em_breve: !!m.emBreve, incluido_em: m.planos,
+        preco_mensal: m.id === "algodao" || m.id === "pecuaria" ? 340 : m.id.startsWith("ia_") ? 75 : undefined,
+      })),
+      { ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos", em_breve: false, incluido_em: PLANOS_COM_CAMPO, venda_suspensa: true },
+      { id: ID_USUARIOS_ADICIONAIS, nome: "Usuários adicionais", grupo: "Usuários", em_breve: false, incluido_em: ["performance"], preco_mensal: 50, por_quantidade: true },
     ],
   };
 }

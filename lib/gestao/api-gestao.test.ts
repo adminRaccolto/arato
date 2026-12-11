@@ -2,12 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte } from "./api-gestao.ts";
 
-test("catálogo: três pacotes com preço do código, sem módulo exclusivo Raccolto; add-ons e App Campo à parte", () => {
+test("catálogo: três pacotes com preço do código, sem módulo exclusivo Raccolto; vagas e Arato Campo por nível", () => {
   const c = montarCatalogo();
-  assert.deepEqual(c.pacotes.map(p => [p.id, p.preco_mensal]), [["essencial", 387], ["gestao", 1197], ["performance", 1787]]);
+  assert.deepEqual(c.pacotes.map(p => [p.id, p.preco_mensal, p.limite_usuarios]), [["essencial", 1190, 3], ["gestao", 1590, 5], ["performance", 1890, null]]);
   assert.ok(c.pacotes.every(p => !p.modulos.some(m => m.id === "bi" || m.id === "conf_raccotlo")));
   assert.ok(c.pacotes.find(p => p.id === "performance")!.modulos.some(m => m.id === "fiscal_nfe"));
-  assert.ok(!c.pacotes.find(p => p.id === "essencial")!.modulos.some(m => m.id === "fiscal_nfe"));
+  assert.ok(c.pacotes.find(p => p.id === "essencial")!.modulos.some(m => m.id === "fiscal_nfe"));
+  assert.deepEqual(c.pacotes.filter(p => p.modulos.some(m => m.id === "app_campo")).map(p => p.id), ["gestao", "performance"]);
+  assert.equal(c.add_ons.find(a => a.id === "app_campo")?.venda_suspensa, true);
+  assert.equal(c.add_ons.find(a => a.id === "usuarios_adicionais")?.preco_mensal, 50);
+  assert.equal(c.add_ons.find(a => a.id === "ia_cedula")?.preco_mensal, 75);
+  assert.equal(c.add_ons.find(a => a.id === "algodao")?.preco_mensal, 340);
+  assert.equal(c.add_ons.find(a => a.id === "pecuaria")?.preco_mensal, 340);
+  assert.equal(c.add_ons.find(a => a.id === "pecuaria")?.em_breve, true);
   const ids = c.add_ons.map(a => a.id);
   for (const id of ["algodao", "ia_cedula", "empresas", "app_campo", "cerealista"]) assert.ok(ids.includes(id), id);
   assert.equal(c.add_ons.find(a => a.id === "cerealista")!.em_breve, true);

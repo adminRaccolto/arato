@@ -3,23 +3,15 @@ import assert from "node:assert/strict";
 import { MODULOS, MODULOS_PERMISSAO, ehAddon, ehExclusivoRaccolto, gruposContrataveis, modulosDoPlano } from "./modulos";
 import { PLANOS_DEFAULT } from "./planos";
 
-// Listas como estavam em lib/planos.ts antes do catálogo único (16/11/2026). Mudanças decididas pelo dono:
-// Apoio Financeiro virou add-on (sai dos planos) e Folha passa a constar em todos (sempre esteve visível a todos).
-const ANTES = {
-  essencial: ["cadastros","propriedades","lavoura_plantio","lavoura_pulv","lavoura_colheita","lavoura_plan","fin_pagar","fin_receber","configuracoes"],
-  gestao: ["cadastros","propriedades","lavoura_plantio","lavoura_pulv","lavoura_colheita","lavoura_plan","fin_pagar","fin_receber","custos","fin_relatorios","configuracoes",
-    "contratos","expedicao","arrendamento","estoque","compras","nf_entrada","nf_servico","fin_contratos","fin_tesouraria","fin_seguros","apoio_financeiro","transporte","usuarios"],
-  performance: ["cadastros","propriedades","lavoura_plantio","lavoura_pulv","lavoura_colheita","lavoura_plan","fin_pagar","fin_receber","custos","fin_relatorios","configuracoes",
-    "contratos","expedicao","arrendamento","compras","nf_entrada","nf_servico","fin_contratos","fin_tesouraria","fin_seguros","apoio_financeiro",
-    "transporte","usuarios","estoque","empresas","fiscal_nfe","fiscal_sped","automacoes","whatsapp_agente"],
-} as const;
-
-test("planos: mesmos módulos de antes, sem Apoio Financeiro e com as áreas que todos já viam", () => {
+test("planos incluem a operação completa e o Performance inclui o agente do WhatsApp", () => {
+  const operacionais = modulosDoPlano("essencial");
+  for (const id of ["estoque", "fiscal_nfe", "fin_tesouraria", "empresas", "automacoes"]) {
+    assert.ok(operacionais.includes(id), id);
+  }
+  assert.ok(!operacionais.includes("whatsapp_agente"));
+  assert.deepEqual(modulosDoPlano("gestao"), operacionais);
+  assert.deepEqual(new Set(modulosDoPlano("performance")), new Set([...operacionais, "whatsapp_agente"]));
   for (const pid of ["essencial", "gestao", "performance"] as const) {
-    const esperado = new Set<string>(ANTES[pid].filter(x => x !== "apoio_financeiro"));
-    // Fase 2 (16/11/2026): áreas que apareciam para todos ganharam módulo próprio e entram em todos os planos
-    for (const id of ["folha", "lavoura_monitoramento", "maquinas", "balanca", "auditoria"]) esperado.add(id);
-    assert.deepEqual(new Set(modulosDoPlano(pid)), esperado, pid);
     assert.deepEqual(PLANOS_DEFAULT[pid].modulos, modulosDoPlano(pid));
   }
 });
@@ -38,7 +30,7 @@ test("decisões de 16/11/2026: BI exclusivo da Raccolto, Apoio Financeiro e Prot
   assert.ok(!MODULOS_PERMISSAO.some(x => x.id === "bi"));
   assert.ok(ehAddon("apoio_financeiro"));
   assert.ok(ehAddon("protecao_margem"));
-  assert.ok(!ehAddon("empresas"), "Empresas vem no Performance");
+  assert.ok(!ehAddon("empresas"), "Empresas é operacional");
 });
 
 test("Módulos do Sistema mostra os módulos de plano e os add-ons, nunca configuração nem exclusivo Raccolto", () => {

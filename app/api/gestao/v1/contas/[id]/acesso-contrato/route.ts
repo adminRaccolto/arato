@@ -1,5 +1,5 @@
 import { adminGestao, exigirChaveGestao, logGestao } from "../../../../../../../lib/gestao/servidor";
-import { montarCatalogo } from "../../../../../../../lib/gestao/api-gestao";
+import { montarCatalogo, modulosVendaveisAParte, validarUsuariosAdicionais } from "../../../../../../../lib/gestao/api-gestao";
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -7,7 +7,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const negado = exigirChaveGestao(req);
   if (negado) return negado;
   const { id } = await params;
-  let entrada: { contrato_id?: string; acao?: string; pacote?: string; add_ons?: string[]; pro_bono?: boolean } | null;
+  let entrada: { contrato_id?: string; acao?: string; pacote?: string; add_ons?: string[]; usuarios_adicionais?: unknown; pro_bono?: boolean } | null;
   try {
     const texto = await req.text();
     if (Buffer.byteLength(texto) > 4096) return Response.json({ ok: false }, { status: 413 });
@@ -21,15 +21,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const catalogo = montarCatalogo();
   const pacote = catalogo.pacotes.find(item => item.id === entrada.pacote);
   const adicionais = entrada.add_ons ?? [];
+  const usuariosAdicionais = entrada.usuarios_adicionais ?? 0;
   if (entrada.acao === "ATIVAR") {
-    const disponiveis = new Set(catalogo.add_ons.filter(item => !item.em_breve && (!pacote || !item.incluido_em.includes(pacote.id))).map(item => item.id));
-    if (!pacote || !Array.isArray(adicionais) || adicionais.some(item => !disponiveis.has(item))
+    const disponiveis = new Set(modulosVendaveisAParte());
+    if (!pacote || !validarUsuariosAdicionais(usuariosAdicionais, pacote.id) || !Array.isArray(adicionais) || adicionais.some(item => !disponiveis.has(item))
       || typeof entrada.pro_bono !== "boolean") return Response.json({ ok: false, erro: "Revise a configuração do contrato." }, { status: 422 });
   }
   const sb = adminGestao();
-  const { data, error } = await sb.rpc("gestao_acesso_contrato", {
+  const { data, error } = await sb.rpc("gestao_acesso_plano_comercial", {
     p_conta: id, p_contrato: entrada.contrato_id, p_acao: entrada.acao,
     p_pacote: pacote?.id ?? null, p_adicionais: entrada.acao === "ATIVAR" ? [...new Set(adicionais)] : [],
+    p_usuarios_adicionais: entrada.acao === "ATIVAR" ? usuariosAdicionais : 0,
     p_pro_bono: entrada.pro_bono === true,
   });
   if (error || !data?.estado) return Response.json({ ok: false, erro: "A alteração do acesso não foi confirmada." }, { status: 503 });

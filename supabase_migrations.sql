@@ -24466,3 +24466,93 @@ UPDATE rel_documentos_fiscais r SET forma_pagamento = n.forma_pagamento
  WHERE n.id = r.id AND r.origem_tabela = 'nf_entradas' AND r.forma_pagamento IS DISTINCT FROM n.forma_pagamento;
 
 NOTIFY pgrst, 'reload schema';
+
+-- Seção 482 — Vagas adicionais e Arato Campo no plano contratado (11/12/2026)
+BEGIN;
+
+ALTER TABLE public.contas ADD COLUMN IF NOT EXISTS gestao_usuarios_adicionais integer
+    NOT NULL DEFAULT 0 CHECK (gestao_usuarios_adicionais BETWEEN 0 AND 10000);
+
+CREATE OR REPLACE FUNCTION public.gestao_atualizar_beneficios_comerciais(
+    p_conta uuid, p_pacote text, p_adicionais text[], p_usuarios_adicionais integer
+) RETURNS boolean
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_alterado boolean;
+    v_beneficio_campo constant text := 'Arato Campo do plano contratado';
+BEGIN
+    IF p_usuarios_adicionais IS NULL OR p_usuarios_adicionais NOT BETWEEN 0 AND 10000
+        OR (p_pacote = 'performance' AND p_usuarios_adicionais <> 0) THEN
+        RAISE EXCEPTION 'Quantidade de usuários adicionais inválida.';
+    END IF;
+
+    UPDATE public.contas SET gestao_usuarios_adicionais = p_usuarios_adicionais
+    WHERE id = p_conta AND gestao_usuarios_adicionais IS DISTINCT FROM p_usuarios_adicionais;
+    v_alterado := FOUND;
+
+    UPDATE public.conta_modulos SET habilitado = false
+    WHERE conta_id = p_conta AND motivo = 'Contrato (Gestão Arato)' AND habilitado
+      AND NOT COALESCE(modulo = ANY(p_adicionais), false)
+      AND (modulo <> 'app_campo' OR p_pacote = 'essencial');
+    v_alterado := v_alterado OR FOUND;
+
+    IF p_pacote IN ('gestao', 'performance') THEN
+        INSERT INTO public.conta_modulos AS anterior (conta_id, modulo, habilitado, motivo)
+        VALUES (p_conta, 'app_campo', true, v_beneficio_campo)
+        ON CONFLICT (conta_id, modulo) DO UPDATE SET habilitado = true, motivo = EXCLUDED.motivo
+        WHERE anterior.habilitado IS DISTINCT FROM true;
+        v_alterado := v_alterado OR FOUND;
+    ELSIF NOT COALESCE('app_campo' = ANY(p_adicionais), false) THEN
+        UPDATE public.conta_modulos SET habilitado = false
+        WHERE conta_id = p_conta AND modulo = 'app_campo' AND motivo = v_beneficio_campo AND habilitado;
+        v_alterado := v_alterado OR FOUND;
+    END IF;
+    RETURN v_alterado;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_aplicar_plano_comercial(
+    p_conta uuid, p_pacote text, p_adicionais text[], p_usuarios_adicionais integer
+) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_resultado jsonb;
+BEGIN
+    v_resultado := public.gestao_aplicar_pacote_contratado(p_conta, p_pacote, p_adicionais);
+    IF (v_resultado->>'encontrada')::boolean THEN
+        IF public.gestao_atualizar_beneficios_comerciais(p_conta, p_pacote, p_adicionais, p_usuarios_adicionais) THEN
+            v_resultado := jsonb_set(v_resultado, '{alterado}', 'true'::jsonb);
+        END IF;
+    END IF;
+    RETURN v_resultado;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_acesso_plano_comercial(
+    p_conta uuid, p_contrato uuid, p_acao text, p_pacote text, p_adicionais text[], p_pro_bono boolean, p_usuarios_adicionais integer
+) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_resultado jsonb;
+BEGIN
+    v_resultado := public.gestao_acesso_contrato(p_conta, p_contrato, p_acao, p_pacote, p_adicionais, p_pro_bono);
+    IF p_acao = 'ATIVAR' AND v_resultado->>'estado' = 'ok' THEN
+        PERFORM public.gestao_atualizar_beneficios_comerciais(p_conta, p_pacote, p_adicionais, p_usuarios_adicionais);
+    END IF;
+    RETURN v_resultado;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.gestao_atualizar_beneficios_comerciais(uuid,text,text[],integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.gestao_aplicar_plano_comercial(uuid,text,text[],integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.gestao_acesso_plano_comercial(uuid,uuid,text,text,text[],boolean,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_atualizar_beneficios_comerciais(uuid,text,text[],integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.gestao_aplicar_plano_comercial(uuid,text,text[],integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.gestao_acesso_plano_comercial(uuid,uuid,text,text,text[],boolean,integer) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';

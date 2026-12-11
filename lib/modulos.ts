@@ -36,7 +36,6 @@ const CRUD_APROVAR: AcaoModulo[] = [...CRUD, "aprovar"];
 const VER_EXPORTAR: AcaoModulo[] = ["visualizar", "exportar"];
 const VER_EDITAR: AcaoModulo[] = ["visualizar", "editar"];
 const TODOS: PlanoId[] = ["essencial", "gestao", "performance"];
-const GESTAO_PERF: PlanoId[] = ["gestao", "performance"];
 const PERF: PlanoId[] = ["performance"];
 
 const m = (id: string, nome: string, grupo: GrupoModulo, acoes: AcaoModulo[], planos: PlanoId[], extra: Partial<ModuloDef> = {}): ModuloDef =>
@@ -52,37 +51,36 @@ export const MODULOS: ModuloDef[] = [
   m("lavoura_monitoramento", "Lavoura — Monitoramento (recomendações, pragas, chuva)", "Campo", CRUD, TODOS),
   m("maquinas",         "Máquinas, Abastecimento e Manutenção", "Campo", CRUD,       TODOS),
   // ── Comercial ──
-  m("contratos",        "Comercialização de Grãos",     "Comercial",  CRUD_APROVAR, GESTAO_PERF),
-  m("expedicao",        "Expedição de Grãos",           "Comercial",  CRUD,         GESTAO_PERF),
-  m("arrendamento",     "Contratos de Arrendamento",    "Comercial",  CRUD,         GESTAO_PERF),
+  m("contratos",        "Comercialização de Grãos",     "Comercial",  CRUD_APROVAR, TODOS),
+  m("expedicao",        "Expedição de Grãos",           "Comercial",  CRUD,         TODOS),
+  m("arrendamento",     "Contratos de Arrendamento",    "Comercial",  CRUD,         TODOS),
   m("balanca",          "Balança — Pesagem Avulsa",     "Comercial",  CRUD,         TODOS),
   // ── Estoque e compras ──
-  m("estoque",          "Estoque",                      "Estoque",    CRUD,         GESTAO_PERF),
-  m("compras",          "Pedidos de Compra",            "Estoque",    CRUD_APROVAR, GESTAO_PERF),
-  m("nf_entrada",       "NF de Entrada (Produtos)",     "Estoque",    CRUD,         GESTAO_PERF),
-  m("nf_servico",       "NF de Serviços",               "Estoque",    CRUD,         GESTAO_PERF, { permissao: false }),
+  m("estoque",          "Estoque",                      "Estoque",    CRUD,         TODOS),
+  m("compras",          "Pedidos de Compra",            "Estoque",    CRUD_APROVAR, TODOS),
+  m("nf_entrada",       "NF de Entrada (Produtos)",     "Estoque",    CRUD,         TODOS),
+  m("nf_servico",       "NF de Serviços",               "Estoque",    CRUD,         TODOS, { permissao: false }),
   // ── Financeiro ──
   m("fin_receber",      "Contas a Receber",             "Financeiro", CRUD_APROVAR, TODOS),
   m("fin_pagar",        "Contas a Pagar",               "Financeiro", CRUD_APROVAR, TODOS),
-  m("fin_contratos",    "Contratos Financeiros",        "Financeiro", CRUD,         GESTAO_PERF),
+  m("fin_contratos",    "Contratos Financeiros",        "Financeiro", CRUD,         TODOS),
   // Folha nunca esteve em plano e aparece para todos os clientes; fica em todos para não sumir de ninguém.
   m("folha",            "Folha de Pagamento",           "Financeiro", [...CRUD, "reprocessar"], TODOS, { contratavel: false }),
-  m("fin_tesouraria",   "Tesouraria",                   "Financeiro", CRUD,         GESTAO_PERF),
-  m("fin_seguros",      "Seguros",                      "Financeiro", CRUD,         GESTAO_PERF),
+  m("fin_tesouraria",   "Tesouraria",                   "Financeiro", CRUD,         TODOS),
+  m("fin_seguros",      "Seguros",                      "Financeiro", CRUD,         TODOS),
   // ── Fiscal ──
-  m("fiscal_nfe",       "Emissão NF-e (SEFAZ)",         "Fiscal",     ["visualizar", "criar", "aprovar"], PERF),
-  m("fiscal_sped",      "SPED ECD / LCDPR",             "Fiscal",     VER_EXPORTAR, PERF),
-  m("transporte",       "CT-e & MDF-e",                 "Fiscal",     CRUD_APROVAR, GESTAO_PERF),
+  m("fiscal_nfe",       "Emissão NF-e (SEFAZ)",         "Fiscal",     ["visualizar", "criar", "aprovar"], TODOS),
+  m("fiscal_sped",      "SPED ECD / LCDPR",             "Fiscal",     VER_EXPORTAR, TODOS),
+  m("transporte",       "CT-e & MDF-e",                 "Fiscal",     CRUD_APROVAR, TODOS),
   // ── Análise ──
-  m("custos",           "Custos & DRE Agrícola",        "Análise",    VER_EXPORTAR, GESTAO_PERF),
-  m("fin_relatorios",   "Relatórios Financeiros",       "Análise",    VER_EXPORTAR, GESTAO_PERF),
+  m("custos",           "Custos & DRE Agrícola",        "Análise",    VER_EXPORTAR, TODOS),
+  m("fin_relatorios",   "Relatórios Financeiros",       "Análise",    VER_EXPORTAR, TODOS),
   // BI: exclusivo da equipe Raccolto por enquanto (decisão do dono, 16/11/2026).
   m("bi",               "BI — Raccolto Intelligence",   "Análise",    ["visualizar"], [], { exclusivoRaccolto: true, permissao: false, contratavel: false }),
   // ── Cadastros ──
   m("cadastros",        "Cadastros (tabelas auxiliares)", "Cadastros", CRUD,        TODOS),
   // ── Add-ons e módulos vendidos à parte ──
-  // Empresas vem no Performance e pode ser liberado à parte para os outros planos.
-  m("empresas",         "Módulo Empresas (cadastro, Folha e DRE por empresa)", "Add-ons", CRUD, PERF, { permissao: false }),
+  m("empresas",         "Módulo Empresas (cadastro, Folha e DRE por empresa)", "Add-ons", CRUD, TODOS, { permissao: false }),
   m("algodao",          "Algodão",                      "Add-ons",    CRUD,         [], { addon: true }),
   m("protecao_margem",  "Proteção de Margem & Hedge",   "Add-ons",    CRUD,         [], { addon: true, permissao: false }),
   // Apoio Financeiro: add-on vendido à parte (decisão do dono, 16/11/2026) — antes vinha nos planos Gestão e Performance.
@@ -103,13 +101,13 @@ export const MODULOS: ModuloDef[] = [
   m("conf_contabilidade", "Configuração Contábil",             "Configurações", VER_EDITAR, [], { contratavel: false }),
   m("conf_sistema",       "Sistema (Automações/Integrações)",  "Configurações", VER_EDITAR, [], { contratavel: false, permissao: false }),
   m("conf_importacao",    "Importação de Dados",               "Configurações", ["visualizar", "criar"], [], { contratavel: false, permissao: false }),
-  m("usuarios",           "Usuários & Permissões",             "Configurações", CRUD, GESTAO_PERF),
+  m("usuarios",           "Usuários & Permissões",             "Configurações", CRUD, TODOS),
   m("logs",               "Log do Sistema",                    "Configurações", VER_EXPORTAR, [], { contratavel: false, permissao: false }),
   m("auditoria",          "Auditoria (conferências do sistema)", "Configurações", ["visualizar"], TODOS, { contratavel: false }),
   m("conf_raccotlo",      "🔒 Gestão Raccolto (Integrações / Backup / Importação)", "Configurações", VER_EDITAR, [], { exclusivoRaccolto: true, contratavel: false }),
   // ── Recursos de plano sem tela própria de permissão ──
   m("configuracoes",    "Configurações",                "Sistema",    ["visualizar"], TODOS, { permissao: false, contratavel: false }),
-  m("automacoes",       "Automações",                   "Sistema",    ["visualizar"], PERF, { permissao: false }),
+  m("automacoes",       "Automações",                   "Sistema",    ["visualizar"], TODOS, { permissao: false }),
   m("whatsapp_agente",  "Agente WhatsApp",              "Sistema",    ["visualizar"], PERF, { permissao: false }),
 ];
 
