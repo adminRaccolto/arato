@@ -861,3 +861,11 @@ Diagnóstico (conta Raccolto, só leitura) aprovado pelo dono; aplicado:
   faz o gatilho do saldo inicial gravar `custo_medio` vazio = `valor_unitario`.
 - 52 (transferência só mexe no estoque ao emitir NF): comportamento previsto, documentado na Olívia.
 
+
+### Sessão de 11 de dezembro de 2026 — Reteste 50/51 (depósito e custo na transferência)
+
+Reteste: "Neste depósito" da Semente de Soja Exemplo continua 144.000 kg e o custo "vem vazio". Banco: a saída de
+72.000 kg (mov 7c149c7d, criada 11/12 01:03 UTC) é anterior ao gatilho da Seção 484 e tem `deposito_id` nulo — só o
+backfill das saídas antigas resolve (aguarda dono). Custo: o valor aparecia apenas como placeholder cinza no campo
+(o item da TRF-019656 até gravou custo 6). `updateItem` agora preenche `custo_unitario` com custo médio || valor do
+cadastro ao escolher o item.

@@ -480,6 +480,9 @@ export default function TransferenciasEstoquePage() {
       if (field === "insumo_id" && value) {
         const ins = todosInsumos.find(x => x.id === value);
         if (ins) updated.unidade_medida = ins.unidade ?? "kg";
+        // Custo vem preenchido de verdade (não só como dica cinza): custo médio ou valor do cadastro
+        const c = custoDoItem(ins);
+        updated.custo_unitario = c > 0 ? String(Number(c.toFixed(4))).replace(".", ",") : "";
       }
       return updated;
     }));

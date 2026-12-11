@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-l",
+    data: "11/12/2026",
+    titulo: "Transferência: custo unitário já vem preenchido",
+    modulos: ["Estoque"],
+    itens: [
+      { tipo: "melhoria", texto: "Ao escolher o item na transferência, o Custo Unit. já vem preenchido com o custo médio (ou, sem custo médio, com o valor do cadastro). Antes ele aparecia só como dica cinza dentro do campo, que parecia vazio. Pode ser trocado por outro valor." },
+    ],
+    onde: "Comercial & Logística → Estoque → Transferência entre Fazendas",
+  },
+  {
     versao: "2026.12.11-k",
     data: "11/12/2026",
     titulo: "Kardex com saldo negativo, data do saldo inicial e estoque por depósito",
