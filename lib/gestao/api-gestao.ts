@@ -57,7 +57,7 @@ export function validarMudancasCatalogo(valor: unknown): MudancaCatalogo[] | nul
 
 export type Catalogo = {
   pacotes: { id: PlanoId; nome: string; descricao: string; preco_mensal: number; trial_dias: number; limite_usuarios: number | null; modulos: { id: string; nome: string; grupo: string }[] }[];
-  add_ons: { id: string; nome: string; grupo: string; em_breve: boolean; incluido_em: PlanoId[]; preco_mensal?: number; por_quantidade?: boolean; venda_suspensa?: boolean }[];
+  add_ons: { id: string; nome: string; grupo: string; em_breve: boolean; incluido_em: PlanoId[]; preco_mensal?: number; por_quantidade?: boolean; venda_suspensa?: boolean; vendido_em?: PlanoId[] }[];
 };
 
 export function montarCatalogo(composicao: ComposicaoPlanos = {}): Catalogo {
@@ -83,9 +83,9 @@ export function montarCatalogo(composicao: ComposicaoPlanos = {}): Catalogo {
     add_ons: [
       ...MODULOS.filter(m => m.addon || m.id === "empresas").map(m => ({
         id: m.id, nome: m.nome, grupo: m.grupo, em_breve: !!m.emBreve, incluido_em: incluido(m.id),
-        preco_mensal: m.id === "algodao" || m.id === "pecuaria" ? 340 : m.id.startsWith("ia_") ? 75 : undefined,
+        preco_mensal: m.id === "algodao" || m.id === "pecuaria" ? 340 : m.id.startsWith("ia_") ? 50 : undefined,
       })),
-      { ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos", em_breve: false, incluido_em: incluido("app_campo"), venda_suspensa: true },
+      { ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos", em_breve: false, incluido_em: incluido("app_campo"), vendido_em: ["essencial"], preco_mensal: 360 },
       { id: ID_USUARIOS_ADICIONAIS, nome: "Usuários adicionais", grupo: "Usuários", em_breve: false, incluido_em: ["performance"], preco_mensal: 50, por_quantidade: true },
     ],
   };

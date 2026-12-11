@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-m",
+    data: "11/12/2026",
+    titulo: "Novos valores de agentes de IA e Arato Campo avulso",
+    modulos: ["Planos", "Agentes de IA", "Arato Campo"],
+    itens: [
+      { tipo: "melhoria", texto: "Novas propostas usam R$ 50 por mês para cada agente de IA adicional. O Arato Campo pode ser contratado por R$ 360 por mês no Essencial e segue incluído no Gestão 360 e no Performance." },
+    ],
+    onde: "MentoraSys → Gestão Arato → Pacotes e Propostas",
+  },
+  {
     versao: "2026.12.11-l",
     data: "11/12/2026",
     titulo: "Transferência: custo unitário já vem preenchido",

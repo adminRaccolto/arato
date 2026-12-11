@@ -9,9 +9,10 @@ test("catálogo: três pacotes com preço do código, sem módulo exclusivo Racc
   assert.ok(c.pacotes.find(p => p.id === "performance")!.modulos.some(m => m.id === "fiscal_nfe"));
   assert.ok(c.pacotes.find(p => p.id === "essencial")!.modulos.some(m => m.id === "fiscal_nfe"));
   assert.deepEqual(c.pacotes.filter(p => p.modulos.some(m => m.id === "app_campo")).map(p => p.id), ["gestao", "performance"]);
-  assert.equal(c.add_ons.find(a => a.id === "app_campo")?.venda_suspensa, true);
+  assert.deepEqual(c.add_ons.find(a => a.id === "app_campo")?.vendido_em, ["essencial"]);
+  assert.equal(c.add_ons.find(a => a.id === "app_campo")?.preco_mensal, 360);
   assert.equal(c.add_ons.find(a => a.id === "usuarios_adicionais")?.preco_mensal, 50);
-  assert.equal(c.add_ons.find(a => a.id === "ia_cedula")?.preco_mensal, 75);
+  assert.equal(c.add_ons.find(a => a.id === "ia_cedula")?.preco_mensal, 50);
   assert.equal(c.add_ons.find(a => a.id === "algodao")?.preco_mensal, 340);
   assert.equal(c.add_ons.find(a => a.id === "pecuaria")?.preco_mensal, 340);
   assert.equal(c.add_ons.find(a => a.id === "pecuaria")?.em_breve, true);
