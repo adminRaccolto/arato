@@ -24319,3 +24319,56 @@ CREATE POLICY "adiant_aplic_select" ON adiantamentos_aplicacoes FOR ALL
       OR EXISTS (SELECT 1 FROM perfis WHERE user_id = auth.uid() AND role LIKE 'raccotlo%'));
 
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 479 — Gravação em Tratamento de Sementes, Recomendações Agronômicas e Pragas & Doenças (11/12/2026)
+-- As três tabelas ficaram fora da Seção 403 e mantinham regras antigas (Seção 236): só liberavam quem tem
+-- o cliente no próprio perfil ou o papel 'raccotlo' exato (tratamento_sementes nem isso, na gravação).
+-- Resultado: "new row violates row-level security policy" ao Criar Ordem / Salvar Recomendação / Salvar Registro.
+-- Agora seguem o padrão do resto da lavoura (plantios, pulverizacoes): equipe Raccolto OU fazenda do cliente
+-- do usuário (rls_minhas_fazendas, que inclui BPO). Tabelas-filhas valem pelo registro-mãe.
+-- Remove TODAS as regras antigas dessas tabelas (inclusive alguma criada à mão no painel) antes de criar a nova.
+-- Reversão: rodar de novo os blocos "-- ── Lavoura" da Seção 236.
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+DO $$
+DECLARE
+  t text;
+  pol record;
+  f text[];
+  regra text;
+  raccolto text := '(SELECT public.rls_sou_raccotlo())';
+  por_fazenda text := 'fazenda_id IN (SELECT public.rls_minhas_fazendas())';
+  maes text[] := ARRAY['monitoramento_pragas','recomendacoes','tratamento_sementes','tratamento_receitas'];
+  filhas text[][] := ARRAY[
+    ['recomendacao_talhoes','recomendacao_id','recomendacoes'],
+    ['recomendacao_produtos','recomendacao_id','recomendacoes'],
+    ['recomendacao_execucoes','recomendacao_id','recomendacoes'],
+    ['tratamento_sementes_itens','tratamento_id','tratamento_sementes'],
+    ['tratamento_receitas_itens','receita_id','tratamento_receitas']];
+BEGIN
+  FOREACH t IN ARRAY maes LOOP
+    FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = t LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON %I', pol.policyname, t);
+    END LOOP;
+    regra := raccolto || ' OR ' || por_fazenda;
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY %I ON %I FOR ALL TO authenticated USING (%s) WITH CHECK (%s)', t || '_cliente', t, regra, regra);
+  END LOOP;
+
+  FOREACH f SLICE 1 IN ARRAY filhas LOOP
+    FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = f[1] LOOP
+      EXECUTE format('DROP POLICY IF EXISTS %I ON %I', pol.policyname, f[1]);
+    END LOOP;
+    regra := format('%s OR EXISTS (SELECT 1 FROM %I m WHERE m.id = %I.%I)', raccolto, f[3], f[1], f[2]);
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', f[1]);
+    EXECUTE format('CREATE POLICY %I ON %I FOR ALL TO authenticated USING (%s) WITH CHECK (%s)', f[1] || '_cliente', f[1], regra, regra);
+  END LOOP;
+END $$;
+
+-- Conferência: deve listar uma regra "<tabela>_cliente" por tabela, e nenhuma outra
+SELECT tablename, policyname FROM pg_policies
+ WHERE schemaname = 'public' AND tablename IN ('monitoramento_pragas','recomendacoes','tratamento_sementes','tratamento_receitas',
+   'recomendacao_talhoes','recomendacao_produtos','recomendacao_execucoes','tratamento_sementes_itens','tratamento_receitas_itens')
+ ORDER BY 1, 2;
+
+NOTIFY pgrst, 'reload schema';

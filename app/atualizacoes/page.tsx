@@ -7,6 +7,26 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-a",
+    data: "11/12/2026",
+    titulo: "Lavoura e cadastros: gravação liberada e campos corrigidos",
+    modulos: ["Produção", "Cadastros", "Configurações"],
+    itens: [
+      { tipo: "correcao", texto: "Tratamento de Sementes (Criar Ordem), Recomendações Agronômicas (Salvar Recomendação) e Pragas & Doenças (Salvar Registro) recusavam a gravação com \"row-level security\" para parte dos usuários. As regras de acesso dessas telas passam a ser as mesmas do resto da lavoura." },
+      { tipo: "correcao", texto: "Pluviometria: o campo Fonte / Equipamento virou lista (Pluviômetro, Medição manual / estimativa, Estação meteorológica). Antes vinha com um texto que o banco recusava, e a janela fechava sem avisar." },
+      { tipo: "melhoria", texto: "Pluviometria: cada leitura manual tem o botão Excluir." },
+      { tipo: "correcao", texto: "Tratamento de Sementes: o campo Dose/100kg perdia o foco depois do primeiro dígito (200 virava 2,000)." },
+      { tipo: "melhoria", texto: "Tratamento de Sementes: a Nova Ordem tem o campo Fazenda, que define os ciclos e as sementes listados." },
+      { tipo: "correcao", texto: "Colheita: o Produto vinha marcado com um item da lista Padrão, recusado ao salvar. Agora a lista mostra só os grãos cadastrados e já vem com o grão do ciclo." },
+      { tipo: "melhoria", texto: "Bombas & Tanques: a ficha da bomba tem a opção Bomba ativa, para tirá-la de uso sem perder o histórico. A exclusão de bomba com abastecimentos agora explica por que não pode." },
+      { tipo: "correcao", texto: "Máquinas: o Ano de fabricação aparecia com ponto de milhar (2.022)." },
+      { tipo: "melhoria", texto: "Conta bancária pede confirmação ao salvar, como as outras fichas." },
+      { tipo: "correcao", texto: "Ano safra não aceita mais data com ano fora do normal (ex.: 0001) nem fim antes do início." },
+      { tipo: "melhoria", texto: "Automações: saíram os textos técnicos (Vercel, variáveis de ambiente, endereços internos) e os horários foram corrigidos — a SIEG roda uma vez por dia e os preços atualizam ao abrir o Painel." },
+    ],
+    onde: "Produção → Tratamento de Sementes, Pluviometria e Colheita · Cadastros",
+  },
+  {
     versao: "2026.12.10-b",
     data: "10/12/2026",
     titulo: "Bot IA — WhatsApp passa para a Gestão Arato",

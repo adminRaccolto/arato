@@ -28,6 +28,14 @@ type LeituraManual = {
   created_at: string;
 };
 
+// Valores aceitos pelo banco (CHECK leituras_pluviometricas_fonte_check) e o nome mostrado na tela.
+const FONTES: { valor: string; rotulo: string }[] = [
+  { valor: "pluviometro", rotulo: "Pluviômetro" },
+  { valor: "manual",      rotulo: "Medição manual / estimativa" },
+  { valor: "estacao",     rotulo: "Estação meteorológica" },
+];
+const rotuloFonte = (v: string | null) => (v ? FONTES.find(f => f.valor === v)?.rotulo ?? v : "—");
+
 const inp: React.CSSProperties = {
   width: "100%", padding: "8px 10px", border: "0.5px solid var(--border-table)",
   borderRadius: 8, fontSize: 13, color: "var(--text-1)", background: "var(--bg-input)",
@@ -103,7 +111,8 @@ export default function Pluviometria() {
   const [lHora,   setLHora]   = useState(() => `${new Date().getHours().toString().padStart(2,"0")}:00`);
   const [lMm,     setLMm]     = useState("");
   const [lDur,    setLDur]    = useState("");
-  const [lFonte,  setLFonte]  = useState("Pluviômetro manual");
+  const [lFonte,  setLFonte]  = useState("pluviometro");
+  const [erroLeit, setErroLeit] = useState<string | null>(null);
   const [lObs,    setLObs]    = useState("");
   const [lTalhao, setLTalhao] = useState("");
 
@@ -137,13 +146,14 @@ export default function Pluviometria() {
     if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar leitura)", perigo: false }))) return;
     if (!fazendaId || !lMm) return;
     setSalvando(true);
+    setErroLeit(null);
     const mm = parseFloat(lMm);
     let intens: string | null = null;
     if (lDur) {
       const mmh = mm / (parseInt(lDur) / 60);
       intens = mmh < 5 ? "fraca" : mmh < 25 ? "moderada" : mmh < 50 ? "forte" : "muito_forte";
     }
-    await supabase.from("leituras_pluviometricas").insert({
+    const { error } = await supabase.from("leituras_pluviometricas").insert({
       // Deriva a fazenda do talhão selecionado — pode ser de outra fazenda
       // da conta, diferente da fazenda ativa no momento.
       fazenda_id:  (lTalhao ? talhoes.find(t => t.id === lTalhao)?.fazenda_id : null) ?? fazendaId,
@@ -153,11 +163,23 @@ export default function Pluviometria() {
       chuva_mm:    mm,
       duracao_min: lDur ? parseInt(lDur) : null,
       intensidade: intens,
-      fonte:       lFonte || null,
+      fonte:       lFonte,
       observacao:  lObs  || null,
     });
+    if (error) {
+      setSalvando(false);
+      setErroLeit(`Não foi possível salvar a leitura: ${error.message}`);
+      return;
+    }
     setModalLeit(false); setSalvando(false);
     setLMm(""); setLDur(""); setLObs("");
+    await carregarLeituras();
+  }
+
+  async function excluirLeitura(l: LeituraManual) {
+    if (!(await confirmarAcao({ titulo: "Excluir leitura", mensagem: `Excluir a leitura de ${fmtN(l.chuva_mm)} mm do dia ${fmtData(l.data)}?`, perigo: true }))) return;
+    const { error } = await supabase.from("leituras_pluviometricas").delete().eq("id", l.id);
+    if (error) { alert(`Não foi possível excluir: ${error.message}`); return; }
     await carregarLeituras();
   }
 
@@ -275,7 +297,7 @@ export default function Pluviometria() {
           <h1 data-arato-h1="true" style={{ fontSize: 20, fontWeight: 700, color: "var(--text-1)", margin: 0 }}>Pluviometria</h1>
         </div>
         {aba === "manual" && (
-          <OperationalButton data-arato-button="primary" onClick={() => setModalLeit(true)} style={{ padding: "9px 18px", background: "#111111", color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+          <OperationalButton data-arato-button="primary" onClick={() => { setErroLeit(null); setModalLeit(true); }} style={{ padding: "9px 18px", background: "#111111", color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
             + Lançar Leitura
           </OperationalButton>
         )}
@@ -553,7 +575,7 @@ export default function Pluviometria() {
               <OperationalGrid data-arato-grid="true" style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr style={{ background: "var(--bg-card)", borderBottom: "0.5px solid var(--border)" }}>
-                    {["Data","Hora","Talhão","Chuva (mm)","Duração","Intensidade","Fonte","Obs."].map(h => (
+                    {["Data","Hora","Talhão","Chuva (mm)","Duração","Intensidade","Fonte","Obs.",""].map(h => (
                       <th key={h} style={{ padding: "9px 12px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "var(--text-2)", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
                   </tr>
@@ -577,9 +599,15 @@ export default function Pluviometria() {
                         <td style={{ padding: "9px 12px" }}>
                           {im ? <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: im.bg, color: im.cor, fontWeight: 700 }}>{im.label}</span> : "—"}
                         </td>
-                        <td style={{ padding: "9px 12px", fontSize: 12, color: "var(--text-3)" }}>{l.fonte ?? "—"}</td>
+                        <td style={{ padding: "9px 12px", fontSize: 12, color: "var(--text-3)" }}>{rotuloFonte(l.fonte)}</td>
                         <td style={{ padding: "9px 12px", fontSize: 12, color: "var(--text-2)", maxWidth: 180 }}>
                           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.observacao ?? "—"}</div>
+                        </td>
+                        <td style={{ padding: "9px 12px", textAlign: "right" }}>
+                          <OperationalButton data-arato-button="secondary" onClick={() => excluirLeitura(l)} title="Excluir leitura"
+                            style={{ padding: "4px 10px", borderRadius: 6, border: "0.5px solid #FECACA", background: "var(--bg-card)", color: "#E24B4A", fontSize: 11, cursor: "pointer" }}>
+                            Excluir
+                          </OperationalButton>
                         </td>
                       </tr>
                     );
@@ -634,12 +662,17 @@ export default function Pluviometria() {
               )}
               <div data-arato-dialog-body="true">
                 <label data-arato-label="true" style={{ fontSize: 11, fontWeight: 700, color: "var(--text-2)", display: "block", marginBottom: 4 }}>Fonte / Equipamento</label>
-                <input value={lFonte} onChange={e => setLFonte(e.target.value)} placeholder="Pluviômetro manual, estação Davis, etc." style={inp} />
+                <SelectField value={lFonte} onChange={e => setLFonte(e.target.value)} style={inp}>
+                  {FONTES.map(f => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
+                </SelectField>
               </div>
               <div data-arato-dialog-body="true">
                 <label data-arato-label="true" style={{ fontSize: 11, fontWeight: 700, color: "var(--text-2)", display: "block", marginBottom: 4 }}>Observações</label>
                 <textarea rows={2} value={lObs} onChange={e => setLObs(e.target.value)} placeholder="Granizo, vento forte, relâmpagos..." style={{ ...inp, resize: "vertical", fontFamily: "inherit" }} />
               </div>
+              {erroLeit && (
+                <div style={{ background: "#FEE2E2", border: "0.5px solid #FECACA", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "#991B1B" }}>{erroLeit}</div>
+              )}
               <div data-arato-dialog-body="true" style={{ display: "flex", gap: 10, paddingTop: 4 }}>
                 <OperationalButton data-arato-button="secondary" onClick={() => setModalLeit(false)} style={{ flex: 1, padding: "9px", borderRadius: 8, border: "0.5px solid var(--border-table)", background: "var(--bg-card)", fontSize: 13, cursor: "pointer", color: "var(--text-2)" }}>Cancelar</OperationalButton>
                 <OperationalButton data-arato-button="toggle" onClick={salvarLeitura} disabled={salvando || !lMm} style={{ flex: 2, padding: "9px", borderRadius: 8, border: "none", background: salvando || !lMm ? "var(--text-muted)" : "#111111", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>

@@ -444,7 +444,7 @@ function CadastrosInner() {
   const [bombas, setBombas]             = useState<BombaCombustivel[]>([]);
   const [modalBomba, setModalBomba]     = useState(false);
   const [editBomba, setEditBomba]       = useState<BombaCombustivel | null>(null);
-  const [fBomba, setFBomba]             = useState({ fazenda_id: "", nome: "", combustivel: "diesel_s10" as BombaCombustivel["combustivel"], capacidade_l: "", estoque_atual_l: "0", consume_estoque: true, insumo_id: "" });
+  const [fBomba, setFBomba]             = useState({ fazenda_id: "", nome: "", combustivel: "diesel_s10" as BombaCombustivel["combustivel"], capacidade_l: "", estoque_atual_l: "0", consume_estoque: true, insumo_id: "", ativa: true });
   const [insumosComb, setInsumosComb]   = useState<{ id: string; nome: string }[]>([]);
   // Fazenda que a LISTA de bombas mostra — independente da "fazenda ativa" global do TopNav.
 
@@ -2027,6 +2027,10 @@ function CadastrosInner() {
     if (!fAno.data_inicio) erros.push("Data Início");
     if (!fAno.data_fim) erros.push("Data Fim");
     if (erros.length) { setErroModal(`Preencha: ${erros.join(", ")}`); return; }
+    // Ano digitado errado (ex.: "0001-08-01" numa Safra 2030/2031) passava direto
+    const anoDe = (d: string) => Number(d.slice(0, 4));
+    if ([fAno.data_inicio, fAno.data_fim].some(d => anoDe(d) < 2000 || anoDe(d) > 2100)) { setErroModal("Confira o ano das datas de início e fim."); return; }
+    if (fAno.data_fim <= fAno.data_inicio) { setErroModal("A data de fim precisa ser depois da data de início."); return; }
     setErroModal("");
     if (editAno) { await atualizarAnoSafra(editAno.id, fAno); setAnosSafra(p => p.map(x => x.id === editAno.id ? { ...x, ...fAno } : x)); }
     else { const n = await criarAnoSafra({ ...fAno, fazenda_id: (fazIdEff)!, conta_id: contaId }); setAnosSafra(p => [...p, n]); }
@@ -2241,7 +2245,7 @@ function CadastrosInner() {
   const abrirModalBomba = async (b?: BombaCombustivel, fazendaPadrao?: string) => {
     setEditBomba(b ?? null);
     const fazId = b?.fazenda_id ?? fazendaPadrao ?? fazIdEff ?? "";
-    setFBomba(b ? { fazenda_id: fazId, nome: b.nome, combustivel: b.combustivel, capacidade_l: String(b.capacidade_l ?? ""), estoque_atual_l: String(b.estoque_atual_l), consume_estoque: b.consume_estoque !== false, insumo_id: b.insumo_id ?? "" } : { fazenda_id: fazId, nome: "", combustivel: "diesel_s10", capacidade_l: "", estoque_atual_l: "0", consume_estoque: true, insumo_id: "" });
+    setFBomba(b ? { fazenda_id: fazId, nome: b.nome, combustivel: b.combustivel, capacidade_l: String(b.capacidade_l ?? ""), estoque_atual_l: String(b.estoque_atual_l), consume_estoque: b.consume_estoque !== false, insumo_id: b.insumo_id ?? "", ativa: b.ativa !== false } : { fazenda_id: fazId, nome: "", combustivel: "diesel_s10", capacidade_l: "", estoque_atual_l: "0", consume_estoque: true, insumo_id: "", ativa: true });
     await carregarInsumosCombDaFazenda(fazId, b?.insumo_id);
     setModalBomba(true);
   };
@@ -2249,7 +2253,7 @@ function CadastrosInner() {
     if (!fBomba.nome.trim()) { setErroModal("Preencha: Nome"); return; }
     if (!fBomba.fazenda_id) { setErroModal("Selecione a fazenda"); return; }
     setErroModal("");
-    const payload = { fazenda_id: fBomba.fazenda_id, nome: fBomba.nome.trim(), combustivel: fBomba.combustivel, capacidade_l: fBomba.capacidade_l ? Number(fBomba.capacidade_l) : undefined, estoque_atual_l: Number(fBomba.estoque_atual_l) || 0, consume_estoque: fBomba.consume_estoque, insumo_id: fBomba.insumo_id || undefined, ativa: true };
+    const payload = { fazenda_id: fBomba.fazenda_id, nome: fBomba.nome.trim(), combustivel: fBomba.combustivel, capacidade_l: fBomba.capacidade_l ? Number(fBomba.capacidade_l) : undefined, estoque_atual_l: Number(fBomba.estoque_atual_l) || 0, consume_estoque: fBomba.consume_estoque, insumo_id: fBomba.insumo_id || undefined, ativa: fBomba.ativa };
     if (editBomba) { await atualizarBomba(editBomba.id, payload); setBombas(p => p.map(x => x.id === editBomba.id ? { ...x, ...payload } : x)); }
     else { const n = await criarBomba(payload); setBombas(p => [...p, n]); }
     setModalBomba(false);
@@ -3858,7 +3862,7 @@ function CadastrosInner() {
                               <td style={{ padding: "10px 14px", textAlign: "right" }}><NativeRowActions>
                                 <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                                   <OperationalButton data-arato-button="secondary" style={btnE} onClick={() => abrirModalBomba(b)}>Editar</OperationalButton>
-                                  <OperationalButton data-native-command-label="true" aria-label="Excluir" data-arato-button="danger" style={btnX} onClick={() => { if (confirm("Excluir bomba?")) excluirBomba(b.id).then(() => setBombas(x => x.filter(r => r.id !== b.id))); }}>✕</OperationalButton>
+                                  <OperationalButton data-native-command-label="true" aria-label="Excluir" data-arato-button="danger" style={btnX} onClick={() => { if (confirm("Excluir bomba?")) excluirBomba(b.id).then(() => setBombas(x => x.filter(r => r.id !== b.id))).catch(() => alert("Esta bomba não pode ser excluída porque já tem abastecimentos ou movimentações. Para tirá-la de uso, clique em Editar e desmarque \"Bomba ativa\".")); }}>✕</OperationalButton>
                                 </div>
                               </NativeRowActions></td>
                             </tr>
@@ -7468,6 +7472,8 @@ function CadastrosInner() {
                 if (!fConta.fazenda_id) erros.push("Fazenda");
                 if (erros.length) { setErroModal(`Preencha: ${erros.join(", ")}`); return; }
                 setErroModal("");
+                // Mesma confirmação das outras fichas do Cadastro (função salvar)
+                if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar)", perigo: false }))) return;
                 setSalvando(true);
                 try {
                   const saldoIni = fConta.saldo_inicial !== "" ? parseFloat(fConta.saldo_inicial) : 0;
@@ -9333,7 +9339,7 @@ function CadastrosInner() {
               </div>
               <div><label data-arato-label="true" style={lbl}>Marca</label><input style={inp} value={fMaq.marca} onChange={e => setFMaq(p => ({ ...p, marca: e.target.value }))} /></div>
               <div><label data-arato-label="true" style={lbl}>Modelo</label><input style={inp} value={fMaq.modelo} onChange={e => setFMaq(p => ({ ...p, modelo: e.target.value }))} /></div>
-              <div><label data-arato-label="true" style={lbl}>Ano de fabricação</label><InputNumerico style={inp} decimais={0} placeholder="2020" value={fMaq.ano} onChange={v => setFMaq(p => ({ ...p, ano: v }))} /></div>
+              <div><label data-arato-label="true" style={lbl}>Ano de fabricação</label><input style={inp} inputMode="numeric" maxLength={4} placeholder="2020" value={fMaq.ano ?? ""} onChange={e => setFMaq(p => ({ ...p, ano: e.target.value.replace(/\D/g, "").slice(0, 4) }))} /></div>
               <div><label data-arato-label="true" style={lbl}>Patrimônio / Placa</label><input style={inp} placeholder="Ex: FAZ-0001 ou ABC-1234" value={fMaq.patrimonio} onChange={e => setFMaq(p => ({ ...p, patrimonio: e.target.value }))} /></div>
               <div>
                 <label data-arato-label="true" style={lbl}>Chassi / Nº de Série</label>
@@ -9442,6 +9448,13 @@ function CadastrosInner() {
               <label data-arato-label="true" htmlFor="consume_estoque" style={{ fontSize: 13, color: "var(--text-1)", cursor: "pointer", fontWeight: 600 }}>Controla estoque interno</label>
               <span style={{ fontSize: 12, color: "#666" }}>— Marque para bombas físicas da fazenda (tanques próprios). Desmarque para postos externos ou despesas diretas sem controle de estoque.</span>
             </div>
+            {editBomba && (
+              <div data-arato-panel="true" style={{ gridColumn: "1/-1", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "var(--bg-page)", borderRadius: 8, border: "0.5px solid var(--border)" }}>
+                <input type="checkbox" id="bomba_ativa" checked={fBomba.ativa} onChange={e => setFBomba(p => ({ ...p, ativa: e.target.checked }))} style={{ width: 16, height: 16, cursor: "pointer" }} />
+                <label data-arato-label="true" htmlFor="bomba_ativa" style={{ fontSize: 13, color: "var(--text-1)", cursor: "pointer", fontWeight: 600 }}>Bomba ativa</label>
+                <span style={{ fontSize: 12, color: "#666" }}>— Desmarque para tirar a bomba de uso sem perder o histórico de abastecimentos.</span>
+              </div>
+            )}
             <div style={{ gridColumn: "1/-1" }}>
               <label data-arato-label="true" style={lbl}>Insumo vinculado (almoxarifado)</label>
               <SelectBusca style={inp} value={fBomba.insumo_id} onChange={v => setFBomba(p => ({ ...p, insumo_id: v }))}

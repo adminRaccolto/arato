@@ -233,3 +233,12 @@ _Origem: sessão de 09 de dezembro de 2026_
   (`adiantamentos_disponiveis_cp`) e RLS = conta. `fazenda_id` = só a fazenda do título no CP (LCDPR/SPED).
 - Pedido ligado: mesmo cliente (não mais mesma fazenda).
 
+
+### Regra de acesso (RLS) de tabela nova — padrão da Seção 403
+
+Toda tabela de dados do cliente usa uma regra só, `FOR ALL TO authenticated`, com USING e WITH CHECK iguais:
+`(SELECT public.rls_sou_raccotlo()) OR fazenda_id IN (SELECT public.rls_minhas_fazendas())` (ou `conta_id IN
+(SELECT public.rls_minhas_contas())` quando a tabela é do cliente). Tabela-filha sem dono próprio:
+`rls_sou_raccotlo() OR EXISTS (SELECT 1 FROM mae m WHERE m.id = filha.fk)`. Não usar `JOIN perfis p ON p.conta_id`
+nem `role = 'raccotlo'` exato: deixam de fora raccotlo_gestor/seletor e BPO. As três tabelas da lavoura que tinham
+ficado no padrão antigo (pragas, recomendações, tratamento de sementes) foram alinhadas na Seção 479 (11/12/2026).

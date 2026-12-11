@@ -285,7 +285,7 @@ export default function ColheitaPage() {
     if (!fid || !formColheita.ciclo_id) { setErro("Selecione a safra"); return; }
     // O grão escolhido precisa ir junto: é por ele que o romaneio entra no estoque. Antes a tela mandava só o nome
     // ("soja") e a colheita ficava "sem produto vinculado" (achado 06/12/2026).
-    if (!insumoIdColheita) { setErro("Escolha o produto (grão) em \"Produtos cadastrados\". Sem ele o romaneio não entra no estoque. Se o grão não aparece, cadastre-o em Cadastros → Agrícola → Produtos Agrícolas."); return; }
+    if (!insumoIdColheita) { setErro("Escolha o produto (grão). Sem ele o romaneio não entra no estoque. Se o grão não aparece, cadastre-o em Cadastros → Agrícola → Produtos Agrícolas."); return; }
     setSalvando(true);
     setErro(null);
     try {
@@ -902,6 +902,13 @@ export default function ColheitaPage() {
                   setCascade(next);
                   setAnoSafraSel(next.anoSafraId ?? "");
                   setFormColheita(p => ({ ...p, fazenda_id: next.fazendaId ?? "", ciclo_id: next.cicloId ?? "", talhao_id: next.talhaoId ?? "" }));
+                  // Grão já vem escolhido: o do ciclo (definido no planejamento) ou, havendo um só cadastrado, esse.
+                  const ciclo = next.cicloId ? todosCiclos.find(c => c.id === next.cicloId) : undefined;
+                  const sugerido = insumos.find(i => i.id === ciclo?.produto_agricola_id) ?? (insumos.length === 1 ? insumos[0] : undefined);
+                  if (sugerido && !insumoIdColheita) {
+                    setInsumoIdColheita(sugerido.id);
+                    setFormColheita(f => ({ ...f, produto: nomeProdutoParaClasse(sugerido.nome) }));
+                  }
                 }}
               />
 
@@ -909,34 +916,23 @@ export default function ColheitaPage() {
               <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12 }}>
                 <label data-arato-label="true">
                   <div style={lbStyle}>Produto *</div>
+                  {/* Só os grãos cadastrados: a colheita exige o produto do cadastro (é por ele que o romaneio
+                      entra no estoque). A lista "Padrão (classificação)" saiu daqui porque vinha marcada e era recusada ao salvar. */}
                   <SelectField
-                    value={insumoIdColheita || formColheita.produto}
+                    value={insumoIdColheita}
                     onChange={e => {
-                      const val = e.target.value;
-                      const ins = insumos.find(i => i.id === val);
-                      if (ins) {
-                        setInsumoIdColheita(val);
-                        setFormColheita(f => ({ ...f, produto: nomeProdutoParaClasse(ins.nome) }));
-                      } else {
-                        setInsumoIdColheita("");
-                        setFormColheita(f => ({ ...f, produto: val }));
-                      }
+                      const ins = insumos.find(i => i.id === e.target.value);
+                      setInsumoIdColheita(ins ? ins.id : "");
+                      if (ins) setFormColheita(f => ({ ...f, produto: nomeProdutoParaClasse(ins.nome) }));
                     }}
                     style={inpStyle}
                   >
-                    {insumos.length > 0 ? (
-                      <>
-                        <optgroup label="Produtos cadastrados">
-                          {insumos.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
-                        </optgroup>
-                        <optgroup label="Padrão (classificação)">
-                          {Object.entries(PRODUTOS_PADRAO).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                        </optgroup>
-                      </>
-                    ) : (
-                      Object.entries(PRODUTOS_PADRAO).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)
-                    )}
+                    <option value="">{insumos.length ? "Selecione o grão…" : "Nenhum grão cadastrado"}</option>
+                    {insumos.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
                   </SelectField>
+                  {!insumos.length && (
+                    <div style={{ fontSize: 11, color: "#666", marginTop: 4 }}>Cadastre o grão em Cadastros → Agrícola → Produtos Agrícolas.</div>
+                  )}
                 </label>
                 <label data-arato-label="true">
                   <div style={lbStyle}>Variedade / Cultivar</div>

@@ -740,3 +740,20 @@ Dono: a configuração do Bot ficava em Configurações (seção Raccolto) dentr
 Evolution, uma chave de IA, lista de usuários de todos os clientes — então foi para `app/admin/bot-whatsapp` (item na faixa
 "Sistema" da Gestão Arato); `/configuracoes/bot` só redireciona. Dono pediu mover **só o Bot**: Log do Sistema e Manual do
 Proprietário continuam também em Configurações.
+
+### Sessão de 11 de dezembro de 2026 — Relatório das aulas (Bloco 2): gravação, campos e limpeza
+
+Relatório colado pelo dono (gravação das aulas na conta Raccolto). Feito:
+- **Seção 479** — `monitoramento_pragas`, `recomendacoes`, `tratamento_sementes`, `tratamento_receitas` e filhas no padrão
+  da Seção 403. Não deu para confirmar a regra viva (teste com login do usuário foi bloqueado pelo classificador de
+  permissões); a seção apaga todas as regras dessas tabelas e cria a padrão, então resolve qualquer que seja a antiga.
+- Pluviometria: Fonte virou lista com os valores do CHECK; erro do insert aparece na janela; botão Excluir.
+- Tratamento de Sementes: `TabelaProdutos` (componente definido dentro da página) passou a ser chamado como função — como
+  tag remontava a cada tecla e o InputNumerico perdia o foco ("200" → "2,000"); campo Fazenda na Nova Ordem.
+- Colheita: Produto só com grãos cadastrados, sugerido pelo ciclo / grão único (lista Padrão saiu do seletor).
+- Cadastros: bomba com "Bomba ativa" + mensagem quando a exclusão falha; ano da máquina sem milhar; conta bancária com
+  confirmarAcao; ano safra valida ano 2000–2100 e fim > início.
+- Automações: sem textos técnicos; bloco de e-mail (não salvava nada) e de variáveis de ambiente removidos; horários certos.
+- Dados (pedido no relatório): 2 leituras de chuva de teste apagadas e Safra 2030/2031 da conta Raccolto com início
+  0001-08-01 → 2030-08-01. Backup: `backup/limpeza-raccolto-chuva-safra-2026-12-11.json`.
+Não feito: card do ponto de equilíbrio no layout 2 (frente de layouts do dono); chave SIEG da conta demo (credencial).

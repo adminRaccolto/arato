@@ -1006,6 +1006,18 @@ export default function TratamentoSementesPage() {
                 IDENTIFICAÇÃO
               </div>
               <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
+                {/* Fazenda dentro da ficha (como no Plantio): os ciclos, safras e sementes listados são os dela.
+                    É a mesma "Fazenda de trabalho" do topo da página; na edição a ordem não muda de fazenda. */}
+                {fazendas.length > 1 && (
+                  <div>
+                    <label data-arato-label="true" style={lbl}>Fazenda *</label>
+                    <SelectField value={fazAtiva} disabled={!!editando}
+                      onChange={e => { setFazTrabalho(e.target.value); setAnoSafraSel(""); setForm(f => ({ ...f, ciclo_id: "", insumo_id: "" })); }}
+                      style={{ ...inp, ...(editando ? { background: "#F4F6FA", color: "#555" } : {}) }}>
+                      {fazendas.map(f => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                    </SelectField>
+                  </div>
+                )}
                 <div>
                   <label data-arato-label="true" style={lbl}>Ano Safra</label>
                   <SelectField value={anoSafraSel} onChange={e => { setAnoSafraSel(e.target.value); setForm(f => ({ ...f, ciclo_id: "" })); }} style={inp}>
@@ -1108,7 +1120,8 @@ export default function TratamentoSementesPage() {
                   <span style={{ fontSize: 12, color: "#888" }}>mL/100kg</span>
                 </div>
               </div>
-              <TabelaProdutos lista={itens} setLista={setItens} qtdSc={form.quantidade_sc} />
+              {/* Chamada como função (não <TabelaProdutos />): o componente é definido dentro da página e, como tag, remontava a cada tecla — o campo Dose perdia o foco no 1º dígito */}
+              {TabelaProdutos({ lista: itens, setLista: setItens, qtdSc: form.quantidade_sc })}
             </div>
 
             {/* Seção 4: Responsável */}
@@ -1424,7 +1437,7 @@ export default function TratamentoSementesPage() {
               <div data-arato-dialog-body="true" style={{ fontSize: 12, fontWeight: 700, color: "#111111", marginBottom: 12, borderBottom: "0.5px solid #DDE2EE", paddingBottom: 6 }}>
                 PRODUTOS (doses por 100 kg de semente)
               </div>
-              <TabelaProdutos lista={itensReceita} setLista={setItensReceita} qtdSc="100" />
+              {TabelaProdutos({ lista: itensReceita, setLista: setItensReceita, qtdSc: "100" })}
             </div>
 
             <div data-arato-dialog-body="true" data-arato-dialog-actions="true" style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>

@@ -30,7 +30,7 @@ const AUTOMACOES: Automacao[] = [
     nome:          "Alertas de Vencimento",
     descricao:     "Verifica CP, CR, arrendamentos e certificado A1 vencendo nos próximos 7 dias e envia e-mail de alerta.",
     schedule:      "0 10 * * *",
-    scheduleLabel: "Todo dia às 7h BRT",
+    scheduleLabel: "Todo dia às 7h (Brasília)",
     endpoint:      "/api/cron/alertas-vencimento",
     cor:           "#E24B4A",
     icone:         "🔔",
@@ -41,7 +41,7 @@ const AUTOMACOES: Automacao[] = [
     nome:          "Relatório Semanal",
     descricao:     "Envia por e-mail o resumo financeiro da semana: CP/CR a vencer, vencidos, saldo projetado e preços de mercado.",
     schedule:      "0 10 * * 1",
-    scheduleLabel: "Toda segunda-feira às 7h BRT",
+    scheduleLabel: "Toda segunda-feira às 7h (Brasília)",
     endpoint:      "/api/cron/relatorio-semanal",
     cor:           "#111111",
     icone:         "📊",
@@ -50,9 +50,9 @@ const AUTOMACOES: Automacao[] = [
   {
     id:            "precos-mercado",
     nome:          "Atualização de Preços",
-    descricao:     "Atualiza cotações de Soja, Milho, Algodão (CBOT/B3) e USD/BRL. Já roda automaticamente ao abrir o Dashboard.",
-    schedule:      "0 10 * * *",
-    scheduleLabel: "Todo dia às 7h BRT (+ ao vivo no Dashboard)",
+    descricao:     "Atualiza as cotações de soja, milho e algodão (CBOT/B3) e do dólar sempre que alguém abre o Painel.",
+    schedule:      "",
+    scheduleLabel: "Ao abrir o Painel",
     endpoint:      "/api/precos",
     cor:           "#C9921B",
     icone:         "📈",
@@ -61,9 +61,9 @@ const AUTOMACOES: Automacao[] = [
   {
     id:            "sieg-sync",
     nome:          "Importação Automática SIEG",
-    descricao:     "Consulta a API SIEG 2× ao dia, baixa NF-e e NF-Se recebidas, cria fornecedor automaticamente (se novo), lança Conta a Pagar, arquiva XML e classifica itens via regras.",
-    schedule:      "0 11,20 * * *",
-    scheduleLabel: "2× ao dia: 8h e 17h BRT",
+    descricao:     "Busca na SIEG as notas fiscais de produtos e de serviços recebidas, cadastra o fornecedor novo, lança a Conta a Pagar, guarda o XML e classifica os itens.",
+    schedule:      "0 11 * * *",
+    scheduleLabel: "Todo dia às 8h (Brasília)",
     endpoint:      "/api/cron/sieg-sync",
     cor:           "#16A34A",
     icone:         "🔄",
@@ -82,11 +82,10 @@ const CAT_LABEL: Record<string, string> = {
 // ─── Página ───────────────────────────────────────────────────
 
 export default function AutomacoesPage() {
-  const { fazendaId, fazendaIds, nomeUsuario, podeAcessarPlano } = useAuth();
+  const { fazendaId, fazendaIds, podeAcessarPlano } = useAuth();
 
   const [status,    setStatus]    = useState<Record<string, StatusExec>>({});
   const [resultados,setResultados]= useState<Record<string, string>>({});
-  const [emailConfig, setEmailConfig] = useState({ from: "", destinatario: "" });
 
   // Toggle e config por automação
   const [ativas,   setAtivas]   = useState<Record<string, boolean>>({});
@@ -210,9 +209,8 @@ export default function AutomacoesPage() {
         <div data-arato-statistic="display" style={{ background: "#EEEEEE", border: "0.5px solid #93C5FD", borderRadius: 10, padding: "12px 16px", marginBottom: 24, display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span style={{ fontSize: 18 }}>⚙️</span>
           <div style={{ fontSize: 12, color: "#1e40af", lineHeight: 1.6 }}>
-            <strong>Cron Jobs na Vercel</strong> — os horários usam UTC convertido para Brasília (UTC-3).
-            Monitore execuções em: Vercel Dashboard → Functions → Cron Jobs.
-            O botão <strong>▶ Executar</strong> dispara manualmente para testar.
+            As automações rodam sozinhas nos horários indicados (horário de Brasília).
+            O botão <strong>▶ Executar</strong> roda a automação na hora, para testar.
           </div>
         </div>
 
@@ -284,10 +282,6 @@ export default function AutomacoesPage() {
                             </OperationalButton>
                           </div>
                         )}
-
-                        <div style={{ marginTop: 8, fontSize: 11, color: "var(--text-muted)", fontFamily: "monospace" }}>
-                          GET {aut.endpoint}
-                        </div>
 
                         {res && (
                           <div style={{
@@ -370,59 +364,6 @@ export default function AutomacoesPage() {
           );
         })}
 
-        {/* Configuração de e-mail */}
-        <div data-arato-panel="true" style={{ background: "var(--bg-card)", border: "0.5px solid var(--border)", borderRadius: 10, padding: "20px 24px", marginBottom: 24 }}>
-          <h2 data-arato-h2="true" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-1)", margin: "0 0 4px" }}>Configuração de E-mail</h2>
-          <p style={{ fontSize: 12, color: "var(--text-3)", margin: "0 0 16px" }}>
-            Configure o remetente dos alertas automáticos.
-          </p>
-          <div data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, maxWidth: 600 }}>
-            <div>
-              <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Remetente (RESEND_FROM)</label>
-              <input
-                value={emailConfig.from}
-                onChange={e => setEmailConfig(c => ({ ...c, from: e.target.value }))}
-                placeholder="alertas@ractech.com.br"
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, boxSizing: "border-box" }}
-              />
-              <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 4 }}>
-                Configure em Vercel → Settings → Env → <code>RESEND_FROM</code>
-              </div>
-            </div>
-            <div>
-              <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Destinatário padrão (fallback)</label>
-              <input
-                value={emailConfig.destinatario}
-                onChange={e => setEmailConfig(c => ({ ...c, destinatario: e.target.value }))}
-                placeholder={nomeUsuario ? "email@fazenda.com" : "email@fazenda.com"}
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, boxSizing: "border-box" }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Variáveis de ambiente */}
-        <div style={{ background: "#FAFBFD", border: "0.5px solid var(--border)", borderRadius: 10, padding: "16px 20px" }}>
-          <h2 data-arato-h2="true" style={{ fontSize: 13, fontWeight: 700, color: "#333", margin: "0 0 12px" }}>Variáveis de Ambiente (Vercel)</h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {[
-              { key: "RESEND_API_KEY",             desc: "Chave da API Resend para envio de e-mails",               obrig: true  },
-              { key: "RESEND_FROM",                 desc: "E-mail remetente verificado no Resend",                   obrig: true  },
-              { key: "SUPABASE_SERVICE_ROLE_KEY",   desc: "Service Role Key do Supabase — acesso irrestrito",        obrig: true  },
-              { key: "SIEG_API_KEY",                desc: "API Key global da SIEG (alternativa à configuração por fazenda)", obrig: false },
-              { key: "CRON_SECRET",                 desc: "Segredo para proteger os endpoints cron de chamadas externas", obrig: false },
-              { key: "NEXT_PUBLIC_APP_URL",          desc: "URL pública do app (ex: https://web.arato.agr.br)",        obrig: false },
-            ].map(v => (
-              <div key={v.key} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "7px 0", borderBottom: "0.5px solid #F0F2F8" }}>
-                <code style={{ fontSize: 12, background: "#F0F2F8", padding: "2px 8px", borderRadius: 5, color: "#111111", minWidth: 240, flexShrink: 0 }}>{v.key}</code>
-                <span style={{ fontSize: 12, color: "var(--text-2)", flex: 1 }}>{v.desc}</span>
-                <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: v.obrig ? "#FEF2F2" : "var(--bg-page)", color: v.obrig ? "#991B1B" : "var(--text-3)", border: `0.5px solid ${v.obrig ? "#FECACA" : "var(--border)"}`, flexShrink: 0 }}>
-                  {v.obrig ? "Obrigatório" : "Opcional"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
       </main>
 
       {/* ── Modal Configuração SIEG ── */}
@@ -431,9 +372,7 @@ export default function AutomacoesPage() {
           <div data-arato-dialog="form" style={{ background: "var(--bg-card)", borderRadius: 12, width: "min(560px, 97vw)", padding: 28 }}>
             <div data-arato-dialog-body="true" style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>🔄 Configuração SIEG</div>
             <p style={{ fontSize: 12, color: "#666", margin: "0 0 20px", lineHeight: 1.6 }}>
-              A chave de API pode ser configurada aqui (por fazenda) ou via variável de ambiente
-              <code style={{ fontSize: 11, background: "#F0F2F8", padding: "1px 5px", borderRadius: 4, marginLeft: 4 }}>SIEG_API_KEY</code>
-              na Vercel (global para todas as fazendas).
+              A chave da SIEG informada aqui vale para esta fazenda. Sem chave aqui, a importação usa a chave geral da Raccolto.
             </p>
 
             <div data-arato-dialog-body="true" style={{ marginBottom: 16 }}>
