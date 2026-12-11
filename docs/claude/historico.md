@@ -731,7 +731,7 @@ Dono: pedido continuava Entregue com a NF estornada. O estorno já desligava e r
 pendente (religava o pedido sem recalcular — caso 207556). `criarNfEntrada`/`atualizarNfEntrada` (`lib/db.ts`) agora
 recalculam o pedido antigo e o novo sempre que a NF é ligada, trocada, desligada ou volta a pendente; NF ligada ainda não
 processada mantém as entregas manuais (`decidirEntregaPedido`). Dados: 207556 (Habio/SIPCAM) e PNH007 (Ogliari/CJ Selecta)
-ficaram Entregue/Parcial só com NF pendente — backup em `backup/pedidos-207556-PNH007-2026-12-10.json`, correção aguardando o dono.
+ficaram Entregue/Parcial só com NF pendente — backup em `backup/pedidos-207556-PNH007-2026-12-10.json`, corrigidos em 11/12 com aprovação do dono (recalcularEntregaPedido: entregue 0, status Aprovado).
 Outros 4 divergentes (29435, 519, 499, 77160) são quantidade de NF × pedido, caso a caso.
 
 ### Sessão de 10 de dezembro de 2026 — Bot IA — WhatsApp para a Gestão Arato
