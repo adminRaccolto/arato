@@ -2,12 +2,12 @@
 // Usado pelo modal de Novo Pedido de Compra na web (add-on ia_pedido_compra)
 import { NextRequest, NextResponse } from "next/server";
 import { extrairPedidoCompra } from "../../../../lib/extrair-pedido-compra";
-import { getSessionUser } from "../../../../lib/api-auth";
+import { exigirAgenteIa } from "../../../../lib/api-auth";
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    const negado = await exigirAgenteIa("ia_pedido_compra");
+    if (negado) return negado;
 
     const form = await req.formData();
     const file = form.get("file") as File | null;

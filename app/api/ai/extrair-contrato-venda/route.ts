@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extrairContratoVenda } from "@/lib/extrair-contrato-venda";
-import { getSessionUser } from "@/lib/api-auth";
+import { exigirAgenteIa } from "@/lib/api-auth";
 
 export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    const negado = await exigirAgenteIa("ia_contrato_venda");
+    if (negado) return negado;
 
     const formData = await request.formData();
     const file = formData.get("pdf") as File | null;

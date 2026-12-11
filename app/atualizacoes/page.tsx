@@ -18,6 +18,17 @@ const RELEASES = [
     onde: "Documentos Fiscais → Entradas → Notas de Fornecedores (e todos os campos de valor)",
   },
   {
+    versao: "2026.12.11-i",
+    data: "11/12/2026",
+    titulo: "Pacotes e agentes de IA editáveis no Gestão Arato",
+    modulos: ["Planos", "Agentes de IA"],
+    itens: [
+      { tipo: "novidade", texto: "Em Pacotes, marque os módulos e agentes de IA de cada plano e confirme para aplicar a composição às contas do Arato." },
+      { tipo: "novidade", texto: "Em Clientes, abra Agentes de IA para consultar e ajustar os acessos de uma conta." },
+    ],
+    onde: "MentoraSys → Gestão Arato → Pacotes e Clientes",
+  },
+  {
     versao: "2026.12.11-h",
     data: "11/12/2026",
     titulo: "Novos planos do Arato",

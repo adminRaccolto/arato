@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte } from "./api-gestao.ts";
+import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte, validarMudancasCatalogo } from "./api-gestao.ts";
 
 test("catálogo: três pacotes com preço do código, sem módulo exclusivo Raccolto; vagas e Arato Campo por nível", () => {
   const c = montarCatalogo();
@@ -18,6 +18,19 @@ test("catálogo: três pacotes com preço do código, sem módulo exclusivo Racc
   const ids = c.add_ons.map(a => a.id);
   for (const id of ["algodao", "ia_cedula", "empresas", "app_campo", "cerealista"]) assert.ok(ids.includes(id), id);
   assert.equal(c.add_ons.find(a => a.id === "cerealista")!.em_breve, true);
+});
+
+test("edição de pacotes atualiza os adicionais incluídos e protege os recursos internos", () => {
+  const catalogo = montarCatalogo({ essencial: { ia_apolice: true }, gestao: { app_campo: false, estoque: false } });
+  assert.ok(catalogo.pacotes[0].modulos.some(item => item.id === "ia_apolice"));
+  assert.deepEqual(catalogo.add_ons.find(item => item.id === "ia_apolice")?.incluido_em, ["essencial"]);
+  assert.ok(!catalogo.pacotes[1].modulos.some(item => ["app_campo", "estoque"].includes(item.id)));
+  const pedido = { pacote: "gestao", modulo: "app_campo", habilitado: false };
+  assert.deepEqual(validarMudancasCatalogo([pedido]), [pedido]);
+  assert.equal(validarMudancasCatalogo([pedido, pedido]), null);
+  for (const id of ["bi", "pecuaria", "conf_fiscal"]) {
+    assert.equal(validarMudancasCatalogo([{ ...pedido, modulo: id }]), null);
+  }
 });
 
 test("atualização da conta: só campos permitidos e valores válidos", () => {

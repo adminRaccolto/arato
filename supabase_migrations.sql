@@ -24556,3 +24556,272 @@ GRANT EXECUTE ON FUNCTION public.gestao_acesso_plano_comercial(uuid,uuid,text,te
 COMMIT;
 
 NOTIFY pgrst, 'reload schema';
+
+-- Seção 483 — Edição de módulos e agentes de IA dos planos no Gestão Arato (11/12/2026)
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.gestao_composicao_planos (
+    id boolean PRIMARY KEY DEFAULT true CHECK (id),
+    versao uuid NOT NULL DEFAULT gen_random_uuid(),
+    regras jsonb NOT NULL DEFAULT '{}',
+    atualizado_em timestamptz
+);
+INSERT INTO public.gestao_composicao_planos (id) VALUES (true) ON CONFLICT DO NOTHING;
+
+ALTER TABLE public.conta_modulos ADD COLUMN IF NOT EXISTS gestao_alterado_em timestamptz;
+
+CREATE TABLE IF NOT EXISTS public.gestao_historico_recursos (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    conta_id uuid REFERENCES public.contas(id) ON DELETE SET NULL,
+    registrado_em timestamptz NOT NULL DEFAULT now(),
+    operador text NOT NULL,
+    alteracoes jsonb NOT NULL
+);
+ALTER TABLE public.gestao_composicao_planos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gestao_historico_recursos ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.gestao_composicao_planos, public.gestao_historico_recursos FROM PUBLIC, anon, authenticated;
+GRANT SELECT, UPDATE ON public.gestao_composicao_planos TO service_role;
+GRANT SELECT, INSERT ON public.gestao_historico_recursos TO service_role;
+
+CREATE OR REPLACE FUNCTION public.gestao_editar_composicao_planos(p_versao uuid, p_mudancas jsonb, p_operador text)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_atual public.gestao_composicao_planos%ROWTYPE;
+    v_mudanca record;
+    v_versao uuid;
+BEGIN
+    PERFORM pg_advisory_xact_lock(9234152);
+    SELECT * INTO STRICT v_atual FROM public.gestao_composicao_planos WHERE id;
+    IF p_versao IS DISTINCT FROM v_atual.versao THEN
+        RETURN jsonb_build_object('estado', 'desatualizado');
+    END IF;
+
+    FOR v_mudanca IN SELECT * FROM jsonb_to_recordset(p_mudancas) AS m(pacote text, modulo text, habilitado boolean) LOOP
+        v_atual.regras := jsonb_set(v_atual.regras, ARRAY[v_mudanca.pacote],
+          COALESCE(v_atual.regras->v_mudanca.pacote, '{}'::jsonb) || jsonb_build_object(v_mudanca.modulo, v_mudanca.habilitado));
+    END LOOP;
+
+    INSERT INTO public.conta_modulos AS atual (conta_id, modulo, habilitado, motivo)
+    SELECT c.id, m.modulo, m.habilitado, 'Composição do pacote'
+    FROM jsonb_to_recordset(p_mudancas) AS m(pacote text, modulo text, habilitado boolean)
+    JOIN public.contas c ON c.pacote = m.pacote
+    ON CONFLICT (conta_id, modulo) DO UPDATE SET habilitado = EXCLUDED.habilitado, motivo = EXCLUDED.motivo
+    WHERE (atual.motivo IN ('Composição do pacote', 'Arato Campo do plano contratado')
+      OR (atual.motivo = 'Contrato (Gestão Arato)' AND NOT atual.habilitado))
+      AND (atual.habilitado, atual.motivo) IS DISTINCT FROM (EXCLUDED.habilitado, EXCLUDED.motivo);
+
+    UPDATE public.gestao_composicao_planos SET versao = gen_random_uuid(), regras = v_atual.regras, atualizado_em = now()
+    WHERE id RETURNING versao INTO v_versao;
+    INSERT INTO public.gestao_historico_recursos (operador, alteracoes) VALUES (p_operador, p_mudancas);
+    RETURN jsonb_build_object('estado', 'ok', 'versao', v_versao);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_herdar_composicao_planos()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+    v_regras jsonb;
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.pacote IS NOT DISTINCT FROM OLD.pacote THEN RETURN NEW; END IF;
+
+    PERFORM pg_advisory_xact_lock(9234152);
+    SELECT regras->NEW.pacote INTO v_regras FROM public.gestao_composicao_planos WHERE id;
+
+    -- Só remove regras herdadas. Ajustes explícitos e módulos contratados são da conta.
+    DELETE FROM public.conta_modulos
+    WHERE conta_id = NEW.id AND motivo = 'Composição do pacote'
+      AND NOT COALESCE(v_regras ? modulo, false);
+
+    INSERT INTO public.conta_modulos AS atual (conta_id, modulo, habilitado, motivo)
+    SELECT NEW.id, modulo, habilitado::boolean, 'Composição do pacote'
+    FROM jsonb_each_text(COALESCE(v_regras, '{}'::jsonb)) AS m(modulo, habilitado)
+    ON CONFLICT (conta_id, modulo) DO UPDATE SET habilitado = EXCLUDED.habilitado, motivo = EXCLUDED.motivo
+    WHERE (atual.motivo IN ('Composição do pacote', 'Arato Campo do plano contratado')
+      OR (atual.motivo = 'Contrato (Gestão Arato)' AND NOT atual.habilitado))
+      AND (atual.habilitado, atual.motivo) IS DISTINCT FROM (EXCLUDED.habilitado, EXCLUDED.motivo);
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS gestao_herdar_composicao_planos ON public.contas;
+CREATE TRIGGER gestao_herdar_composicao_planos
+AFTER INSERT OR UPDATE OF pacote ON public.contas
+FOR EACH ROW EXECUTE FUNCTION public.gestao_herdar_composicao_planos();
+
+CREATE OR REPLACE FUNCTION public.gestao_aplicar_pacote_contratado(
+    p_conta uuid,
+    p_pacote text,
+    p_adicionais text[]
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_pacote_anterior text;
+    v_adicionais_habilitados text[];
+BEGIN
+    IF p_pacote IS NULL OR p_pacote NOT IN ('essencial', 'gestao', 'performance') THEN
+        RAISE EXCEPTION 'Pacote inválido.';
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(9234152);
+    SELECT pacote INTO v_pacote_anterior
+    FROM public.contas
+    WHERE id = p_conta
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('encontrada', false);
+    END IF;
+
+    UPDATE public.contas
+    SET pacote = p_pacote
+    WHERE id = p_conta AND pacote IS DISTINCT FROM p_pacote;
+
+    WITH alterados AS (
+        INSERT INTO public.conta_modulos AS destino (conta_id, modulo, habilitado, motivo)
+        SELECT p_conta, adicional, true, 'Contrato (Gestão Arato)'
+        FROM (SELECT DISTINCT unnest(p_adicionais) AS adicional) AS modulos
+        ON CONFLICT (conta_id, modulo) DO UPDATE
+        SET habilitado = true, motivo = EXCLUDED.motivo
+        WHERE COALESCE(destino.motivo, '') NOT IN ('Ajuste individual (MentoraSys)', 'Ajuste individual (Admin Arato)')
+          AND (destino.habilitado IS DISTINCT FROM true OR destino.motivo = 'Composição do pacote')
+        RETURNING modulo
+    )
+    SELECT COALESCE(array_agg(modulo ORDER BY modulo), ARRAY[]::text[])
+    INTO v_adicionais_habilitados
+    FROM alterados;
+
+    RETURN jsonb_build_object(
+        'encontrada', true,
+        'alterado', v_pacote_anterior IS DISTINCT FROM p_pacote OR cardinality(v_adicionais_habilitados) > 0,
+        'pacote_anterior', v_pacote_anterior,
+        'adicionais_habilitados', v_adicionais_habilitados
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_acesso_contrato(
+    p_conta uuid, p_contrato uuid, p_acao text, p_pacote text, p_adicionais text[], p_pro_bono boolean
+) RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_contrato uuid;
+    v_status text;
+BEGIN
+    IF p_acao = 'ATIVAR' THEN PERFORM pg_advisory_xact_lock(9234152); END IF;
+    SELECT gestao_contrato_atual_id, status INTO v_contrato, v_status
+    FROM public.contas WHERE id = p_conta FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('estado', 'nao_encontrada'); END IF;
+
+    IF p_acao = 'ATIVAR' THEN
+        PERFORM public.gestao_aplicar_pacote_contratado(p_conta, p_pacote, p_adicionais);
+        v_status := CASE WHEN p_pro_bono THEN 'pro_bono' ELSE 'ativo' END;
+        UPDATE public.contas
+        SET status = v_status, pro_bono = p_pro_bono, gestao_contrato_atual_id = p_contrato, data_vencimento = NULL
+        WHERE id = p_conta;
+    ELSIF p_acao IN ('BLOQUEAR', 'REATIVAR') THEN
+        IF v_contrato IS DISTINCT FROM p_contrato THEN RETURN jsonb_build_object('estado', 'contrato_diferente'); END IF;
+        IF p_acao = 'BLOQUEAR' AND v_status = 'ativo' THEN
+            v_status := 'inadimplente';
+            UPDATE public.contas SET status = v_status WHERE id = p_conta;
+        ELSIF p_acao = 'REATIVAR' AND v_status = 'inadimplente' THEN
+            v_status := 'ativo';
+            UPDATE public.contas SET status = v_status WHERE id = p_conta;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'Ação inválida.';
+    END IF;
+    RETURN jsonb_build_object('estado', 'ok', 'status', v_status);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_atualizar_beneficios_comerciais(
+    p_conta uuid, p_pacote text, p_adicionais text[], p_usuarios_adicionais integer
+) RETURNS boolean
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_alterado boolean;
+    v_regras jsonb;
+    v_beneficio_campo constant text := 'Arato Campo do plano contratado';
+BEGIN
+    IF p_usuarios_adicionais IS NULL OR p_usuarios_adicionais NOT BETWEEN 0 AND 10000
+        OR (p_pacote = 'performance' AND p_usuarios_adicionais <> 0) THEN
+        RAISE EXCEPTION 'Quantidade de usuários adicionais inválida.';
+    END IF;
+
+    SELECT regras->p_pacote INTO v_regras FROM public.gestao_composicao_planos WHERE id;
+
+    UPDATE public.contas SET gestao_usuarios_adicionais = p_usuarios_adicionais
+    WHERE id = p_conta AND gestao_usuarios_adicionais IS DISTINCT FROM p_usuarios_adicionais;
+    v_alterado := FOUND;
+
+    UPDATE public.conta_modulos
+    SET habilitado = COALESCE((v_regras->>modulo)::boolean, false),
+        motivo = CASE WHEN v_regras ? modulo THEN 'Composição do pacote' ELSE motivo END
+    WHERE conta_id = p_conta AND motivo = 'Contrato (Gestão Arato)'
+      AND NOT COALESCE(modulo = ANY(p_adicionais), false)
+      AND (habilitado OR v_regras ? modulo)
+      AND (modulo <> 'app_campo' OR p_pacote = 'essencial' OR v_regras ? 'app_campo');
+    v_alterado := v_alterado OR FOUND;
+
+    IF NOT COALESCE(v_regras ? 'app_campo', false) THEN
+        IF p_pacote IN ('gestao', 'performance') THEN
+            INSERT INTO public.conta_modulos AS anterior (conta_id, modulo, habilitado, motivo)
+            VALUES (p_conta, 'app_campo', true, v_beneficio_campo)
+            ON CONFLICT (conta_id, modulo) DO UPDATE SET habilitado = true, motivo = EXCLUDED.motivo
+            WHERE anterior.habilitado IS DISTINCT FROM true
+              AND anterior.motivo IN (v_beneficio_campo, 'Contrato (Gestão Arato)');
+            v_alterado := v_alterado OR FOUND;
+        ELSIF NOT COALESCE('app_campo' = ANY(p_adicionais), false) THEN
+            UPDATE public.conta_modulos SET habilitado = false
+            WHERE conta_id = p_conta AND modulo = 'app_campo' AND motivo = v_beneficio_campo AND habilitado;
+            v_alterado := v_alterado OR FOUND;
+        END IF;
+    END IF;
+    RETURN v_alterado;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.gestao_alterar_agente_conta(
+    p_conta uuid, p_modulo text, p_habilitado boolean, p_operador text
+) RETURNS jsonb LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_anterior boolean;
+    v_quando timestamptz;
+BEGIN
+    PERFORM pg_advisory_xact_lock(9234152);
+    IF NOT EXISTS (SELECT 1 FROM public.contas WHERE id = p_conta) THEN
+        RETURN jsonb_build_object('estado', 'nao_encontrado');
+    END IF;
+    SELECT habilitado INTO v_anterior FROM public.conta_modulos WHERE conta_id = p_conta AND modulo = p_modulo;
+    INSERT INTO public.conta_modulos AS atual (conta_id, modulo, habilitado, motivo, gestao_alterado_em)
+    VALUES (p_conta, p_modulo, p_habilitado, 'Ajuste individual (MentoraSys)', now())
+    ON CONFLICT (conta_id, modulo) DO UPDATE
+    SET habilitado = EXCLUDED.habilitado, motivo = EXCLUDED.motivo, gestao_alterado_em = EXCLUDED.gestao_alterado_em
+    WHERE (atual.habilitado, atual.motivo) IS DISTINCT FROM (EXCLUDED.habilitado, EXCLUDED.motivo)
+    RETURNING gestao_alterado_em INTO v_quando;
+    IF FOUND THEN
+        INSERT INTO public.gestao_historico_recursos (conta_id, operador, alteracoes)
+        VALUES (p_conta, p_operador, jsonb_build_object('modulo', p_modulo, 'anterior', v_anterior, 'habilitado', p_habilitado));
+    ELSE
+        SELECT gestao_alterado_em INTO v_quando FROM public.conta_modulos WHERE conta_id = p_conta AND modulo = p_modulo;
+    END IF;
+    RETURN jsonb_build_object('estado', 'ok', 'alterado_em', v_quando);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.gestao_alterar_agente_conta(uuid,text,boolean,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_alterar_agente_conta(uuid,text,boolean,text) TO service_role;
+REVOKE ALL ON FUNCTION public.gestao_editar_composicao_planos(uuid,jsonb,text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.gestao_herdar_composicao_planos() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_editar_composicao_planos(uuid,jsonb,text) TO service_role;
+
+COMMIT;
+NOTIFY pgrst, 'reload schema';

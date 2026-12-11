@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = adminClient();
-  const upserts = modulos.map(m => ({ conta_id, modulo: m.modulo, habilitado: m.habilitado }));
+  const upserts = modulos.map(m => ({ conta_id, modulo: m.modulo, habilitado: m.habilitado, motivo: "Ajuste individual (Admin Arato)" }));
 
   const { error } = await admin
     .from("conta_modulos")

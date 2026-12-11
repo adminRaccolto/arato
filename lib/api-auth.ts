@@ -32,6 +32,32 @@ export async function getSessionUser() {
   return user;
 }
 
+export async function exigirAgenteIa(modulo: string): Promise<NextResponse | null> {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+
+  const admin = adminClient();
+  const { data: perfil, error } = await admin.from("perfis").select("conta_id, fazenda_id, role")
+    .eq("user_id", user.id).maybeSingle();
+  if (error) return NextResponse.json({ error: "Não foi possível conferir o acesso à IA." }, { status: 503 });
+  if (isRaccotloAdmin(perfil?.role, user.email)) return null;
+
+  let contaId = perfil?.conta_id;
+  if (!contaId && perfil?.fazenda_id) {
+    const fazenda = await admin.from("fazendas").select("conta_id").eq("id", perfil.fazenda_id).maybeSingle();
+    if (fazenda.error) return NextResponse.json({ error: "Não foi possível conferir o acesso à IA." }, { status: 503 });
+    contaId = fazenda.data?.conta_id;
+  }
+
+  if (contaId) {
+    const { data, error: falha } = await admin.from("conta_modulos").select("habilitado")
+      .eq("conta_id", contaId).eq("modulo", modulo).maybeSingle();
+    if (falha) return NextResponse.json({ error: "Não foi possível conferir o acesso à IA." }, { status: 503 });
+    if (data?.habilitado) return null;
+  }
+  return NextResponse.json({ error: "Este agente de IA está desativado na sua conta." }, { status: 403 });
+}
+
 /**
  * Usuário da requisição: token Bearer enviado pelo cliente (renovado no navegador — não expira com a aba
  * ociosa) ou, na falta dele, o cookie de sessão. Retorna null se nenhum for válido.

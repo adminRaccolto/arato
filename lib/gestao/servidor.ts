@@ -40,3 +40,10 @@ export async function logGestao(
 
 export const COLUNAS_CONTA_GESTAO =
   "id, nome, tipo, cpf_cnpj, email_contato, telefone, cidade, estado, pacote, status, data_inicio, data_vencimento, valor_mensalidade, pro_bono, pro_bono_motivo, parceiro_id, created_at";
+
+export async function lerComposicaoPlanos() {
+  const { data, error } = await adminGestao().from("gestao_composicao_planos")
+    .select("versao, regras, atualizado_em").eq("id", true).single();
+  if (error) throw new Error("Composição dos planos indisponível.");
+  return data as { versao: string; regras: import("./api-gestao").ComposicaoPlanos; atualizado_em: string | null };
+}

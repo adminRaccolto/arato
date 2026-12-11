@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../../lib/supabase-servidor";
 import { planoInclui, type PlanoId } from "../../../../lib/planos";
-import { transcreverAudio, lerNotaFiscal } from "../../../../lib/whatsapp-ai";
+import { transcreverAudio } from "../../../../lib/whatsapp-ai";
 import { enviarTexto, baixarMidiaBase64 } from "../../../../lib/whatsapp-evolution";
 import { buscarSessao, salvarSessao, limparSessao } from "../../../../lib/whatsapp-flows";
 import { processarMensagemIA, type Mensagem, type IAResult } from "../../../../lib/whatsapp-claude";
@@ -168,7 +168,7 @@ export async function POST(req: NextRequest) {
   // ── Autenticar ─────────────────────────────────────────────────────────────
   const auth = await autenticarNumero(telefone);
   if (!auth) return NextResponse.json({ ok: true });
-  let { fazendaId, fazendaNome } = auth;
+  const { fazendaId, fazendaNome } = auth;
   const { usuarioId, usuarioNome, usuarioWhatsapp, authUserId, todasFazendas, contaId } = auth;
 
   const banco = sb();
@@ -176,11 +176,17 @@ export async function POST(req: NextRequest) {
   if (fazenda?.error) return NextResponse.json({ ok: true });
   const contaComercialId = contaId ?? fazenda?.data?.conta_id;
   if (contaComercialId) {
-    const { data: conta, error } = await banco.from("contas")
-      .select("pacote, gestao_contrato_atual_id").eq("id", contaComercialId).maybeSingle();
-    if (error) return NextResponse.json({ ok: true });
-    if (conta?.gestao_contrato_atual_id && !planoInclui(conta.pacote as PlanoId, "whatsapp_agente")) {
-      await enviarTexto(telefone, "O agente do Arato no WhatsApp está disponível no plano Performance.");
+    const [conta, agente] = await Promise.all([
+      banco.from("contas").select("pacote, gestao_contrato_atual_id").eq("id", contaComercialId).maybeSingle(),
+      banco.from("conta_modulos").select("habilitado").eq("conta_id", contaComercialId)
+        .eq("modulo", "whatsapp_agente").maybeSingle(),
+    ]);
+    if (conta.error || agente.error) return NextResponse.json({ ok: true });
+    const ligado = agente.data?.habilitado ?? (
+      !conta.data?.gestao_contrato_atual_id || planoInclui(conta.data.pacote as PlanoId, "whatsapp_agente")
+    );
+    if (!ligado) {
+      await enviarTexto(telefone, "O agente do Arato no WhatsApp está desativado para esta conta.");
       return NextResponse.json({ ok: true });
     }
   }

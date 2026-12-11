@@ -30,28 +30,62 @@ export function validarUsuariosAdicionais(valor: unknown, pacote: PlanoId): valo
     && (pacote !== "performance" || valor === 0);
 }
 
+export const AGENTES_IA = ["whatsapp_agente", ...MODULOS.filter(m => m.id.startsWith("ia_") && !m.emBreve).map(m => m.id)];
+export const RECURSOS_EDITAVEIS = [
+  ...MODULOS.filter(m => m.contratavel && !m.emBreve && !m.exclusivoRaccolto)
+    .map(({ id, nome, grupo }) => ({ id, nome, grupo: AGENTES_IA.includes(id) ? "Agentes de IA" : grupo })),
+  { id: "app_campo", nome: "Arato Campo", grupo: "Produtos" },
+];
+const IDS_EDITAVEIS = new Set(RECURSOS_EDITAVEIS.map(item => item.id));
+
+export type MudancaCatalogo = { pacote: PlanoId; modulo: string; habilitado: boolean };
+export type ComposicaoPlanos = Partial<Record<PlanoId, Record<string, boolean>>>;
+
+export function validarMudancasCatalogo(valor: unknown): MudancaCatalogo[] | null {
+  if (!Array.isArray(valor) || !valor.length || valor.length > PACOTES.length * IDS_EDITAVEIS.size) return null;
+  const chaves = new Set<string>();
+  const mudancas: MudancaCatalogo[] = [];
+  for (const item of valor) {
+    if (!PACOTES.includes(item?.pacote) || !IDS_EDITAVEIS.has(item?.modulo) || typeof item?.habilitado !== "boolean") return null;
+    const chave = `${item.pacote}:${item.modulo}`;
+    if (chaves.has(chave)) return null;
+    chaves.add(chave);
+    mudancas.push({ pacote: item.pacote, modulo: item.modulo, habilitado: item.habilitado });
+  }
+  return mudancas;
+}
+
 export type Catalogo = {
   pacotes: { id: PlanoId; nome: string; descricao: string; preco_mensal: number; trial_dias: number; limite_usuarios: number | null; modulos: { id: string; nome: string; grupo: string }[] }[];
   add_ons: { id: string; nome: string; grupo: string; em_breve: boolean; incluido_em: PlanoId[]; preco_mensal?: number; por_quantidade?: boolean; venda_suspensa?: boolean }[];
 };
 
-export function montarCatalogo(): Catalogo {
+export function montarCatalogo(composicao: ComposicaoPlanos = {}): Catalogo {
   const nome = new Map(MODULOS.map(m => [m.id, m]));
+  const recursos = new Map(RECURSOS_EDITAVEIS.map(recurso => [recurso.id, recurso]));
+  const pacotes = PACOTES.map(id => {
+    const p = PLANOS_DEFAULT[id];
+    const modulos = new Set(p.modulos.filter(m => !nome.get(m)?.exclusivoRaccolto));
+    if (PLANOS_COM_CAMPO.includes(id)) modulos.add("app_campo");
+    for (const [modulo, habilitado] of Object.entries(composicao[id] ?? {})) {
+      if (!recursos.has(modulo)) continue;
+      if (habilitado) modulos.add(modulo);
+      else modulos.delete(modulo);
+    }
+    return {
+      id, nome: p.nome, descricao: p.descricao, preco_mensal: p.preco_mensal, trial_dias: p.trial_dias, limite_usuarios: p.limite_usuarios,
+      modulos: [...modulos].map(m => recursos.get(m) ?? { id: m, nome: nome.get(m)?.nome ?? m, grupo: nome.get(m)?.grupo ?? "" }),
+    };
+  });
+  const incluido = (id: string) => pacotes.filter(p => p.modulos.some(m => m.id === id)).map(p => p.id);
   return {
-    pacotes: PACOTES.map(id => {
-      const p = PLANOS_DEFAULT[id];
-      return {
-        id, nome: p.nome, descricao: p.descricao, preco_mensal: p.preco_mensal, trial_dias: p.trial_dias, limite_usuarios: p.limite_usuarios,
-        modulos: p.modulos.filter(m => !nome.get(m)?.exclusivoRaccolto).map(m => ({ id: m, nome: nome.get(m)?.nome ?? m, grupo: nome.get(m)?.grupo ?? "" }))
-          .concat(PLANOS_COM_CAMPO.includes(id) ? [{ ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos" }] : []),
-      };
-    }),
+    pacotes,
     add_ons: [
       ...MODULOS.filter(m => m.addon || m.id === "empresas").map(m => ({
-        id: m.id, nome: m.nome, grupo: m.grupo, em_breve: !!m.emBreve, incluido_em: m.planos,
+        id: m.id, nome: m.nome, grupo: m.grupo, em_breve: !!m.emBreve, incluido_em: incluido(m.id),
         preco_mensal: m.id === "algodao" || m.id === "pecuaria" ? 340 : m.id.startsWith("ia_") ? 75 : undefined,
       })),
-      { ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos", em_breve: false, incluido_em: PLANOS_COM_CAMPO, venda_suspensa: true },
+      { ...EXTRAS_FORA_DO_CATALOGO[0], grupo: "Produtos", em_breve: false, incluido_em: incluido("app_campo"), venda_suspensa: true },
       { id: ID_USUARIOS_ADICIONAIS, nome: "Usuários adicionais", grupo: "Usuários", em_breve: false, incluido_em: ["performance"], preco_mensal: 50, por_quantidade: true },
     ],
   };
