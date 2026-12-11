@@ -7,6 +7,20 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-b",
+    data: "11/12/2026",
+    titulo: "MDF-e emitido pelo produtor pessoa física",
+    modulos: ["Transporte", "Fiscal"],
+    itens: [
+      { tipo: "novo", texto: "O produtor pessoa física pode emitir o MDF-e da própria carga (carga própria), com o CPF, a IE da fazenda de origem e o certificado e-CPF dele. Antes o emitente só podia ser empresa." },
+      { tipo: "novo", texto: "Parâmetros Fiscais, aba MDF-e: os produtores aparecem junto das empresas para configurar Ambiente, Série e Próx. Número. Não pedem RNTRC nem Seguro da Carga." },
+      { tipo: "melhoria", texto: "No MDF-e sem CT-e, se as NF-e da carga são todas do mesmo produtor configurado, o emitente já vem como ele." },
+      { tipo: "correcao", texto: "MDF-e só com NF-e (sem CT-e) parava sem município de descarga. Agora ele vem do local de entrega ou do destinatário da NF-e emitida pelo Arato; para nota de fora, há o campo Município de descarga." },
+      { tipo: "correcao", texto: "O DAMDFE mostra CPF quando o emitente é produtor (antes o rótulo era sempre CNPJ)." },
+    ],
+    onde: "Documentos Fiscais → Transporte → MDF-e — Manifesto de Cargas",
+  },
+  {
     versao: "2026.12.11-a",
     data: "11/12/2026",
     titulo: "Lavoura e cadastros: gravação liberada e campos corrigidos",

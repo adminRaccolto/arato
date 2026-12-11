@@ -757,3 +757,20 @@ Relatório colado pelo dono (gravação das aulas na conta Raccolto). Feito:
 - Dados (pedido no relatório): 2 leituras de chuva de teste apagadas e Safra 2030/2031 da conta Raccolto com início
   0001-08-01 → 2030-08-01. Backup: `backup/limpeza-raccolto-chuva-safra-2026-12-11.json`.
 Não feito: card do ponto de equilíbrio no layout 2 (frente de layouts do dono); chave SIEG da conta demo (credencial).
+
+### Sessão de 11 de dezembro de 2026 — MDF-e pelo produtor pessoa física
+
+Dono: produtor PF manifesta a carga e o sistema só aceitava empresa. O builder e o certificado (fiscal_pf_) já aceitavam
+CPF; travavam a lista de Parâmetros → MDF-e, o seletor da tela e os dados do emitente. Feito:
+- Parâmetros → MDF-e lista produtores (um por CPF) com `mdfe_emp_<cpf>` (mesma chave das empresas) e `carga_propria`
+  fixo "true"; sem RNTRC/seguro.
+- Tela do MDF-e: seletor com optgroup "Produtores — carga própria" (valor `pf:<cpf>`; `mdfes.emitente_id` tem FK para
+  empresas, então o produtor grava só `emitente_cnpj`/`emitente_razao_social`). Sem CT-e e com NF-e do mesmo CPF
+  configurado, o emitente é derivado (`emitenteAutoPf`, sem efeito).
+- `lib/mdfe/index.ts`: auto-emitente pelas chaves das NF-e (`lib/mdfe/emitente-pf.ts`) só se o CPF tiver parâmetros de
+  MDF-e (não muda quem já usava a empresa da conta); IE via `selecionarInscricaoFiscal` (IE gravada em
+  `notas_fiscais.dados_nf_json.emit_ie` → fazenda do MDF-e → única) + `aplicarInscricaoFiscal`; tpEmit 2 forçado p/ CPF;
+  grava o emitente automático no MDF-e antes de transmitir (DAMDFE).
+- Descarga só com NF-e (antes falhava sempre — vinha só do CT-e): informado na tela (`documentos[].descarga_ibge`) →
+  `<entrega>`/`<enderDest>` do XML no Storage (`lib/mdfe/descarga-nfe.ts`) → `dest_cidade/dest_uf` + `ibgeDoMunicipio`.
+- Não testado na SEFAZ: primeiro MDF-e de produtor deve ir em homologação.

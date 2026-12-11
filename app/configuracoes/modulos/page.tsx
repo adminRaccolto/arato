@@ -1032,6 +1032,18 @@ function ParametrosSistemaContent() {
     });
   }
 
+  // Emitentes do MDF-e: empresas e produtores pessoa física (um por CPF: "FULANO" e "FULANO E OUTROS" são o mesmo titular)
+  const emitentesMdfe: { doc: string; nome: string; cpf_cnpj?: string; pf: boolean }[] = (() => {
+    const lista = empresas.map(e => ({ doc: (e.cpf_cnpj ?? "").replace(/\D/g, ""), nome: e.razao_social ?? e.nome ?? "Empresa", cpf_cnpj: e.cpf_cnpj, pf: false }));
+    const vistos = new Set(lista.map(e => e.doc));
+    const pfs = produtores
+      .map(p => ({ doc: (p.cpf_cnpj ?? "").replace(/\D/g, ""), nome: p.nome, cpf_cnpj: p.cpf_cnpj, pf: true }))
+      .filter(p => p.doc.length === 11)
+      .sort((a, b) => a.nome.length - b.nome.length);
+    for (const p of pfs) if (!vistos.has(p.doc)) { vistos.add(p.doc); lista.push(p); }
+    return lista.filter(e => e.doc);
+  })();
+
   // ── Aba Fiscal — por emitente ─────────────────────────────────────────────
   const renderFiscalTab = () => {
     const emitters: EmitterEntry[] = [
@@ -2181,15 +2193,16 @@ function ParametrosSistemaContent() {
                 <p style={{ margin: 0, fontSize: 12, color: "var(--text-3)" }}>Manifesto Eletrônico de Documentos Fiscais — obrigatório no transporte interestadual de grãos.</p>
               </div>
 
-              {empresas.length === 0 && (
+              {emitentesMdfe.length === 0 && (
                 <div style={{ background: "#FBF3E0", border: "0.5px solid #C9921B", borderRadius: 8, padding: "14px 16px", fontSize: 12, color: "#7A5A12" }}>
-                  Nenhuma empresa cadastrada. Cadastre em <strong>Fiscal — NF-e</strong> antes de configurar o MDF-e.
+                  Nenhuma empresa ou produtor cadastrado. Cadastre em <strong>Fiscal — NF-e</strong> antes de configurar o MDF-e.
                 </div>
               )}
 
-              {empresas.map(emp => {
-                const mk = `mdfe_emp_${(emp.cpf_cnpj ?? "").replace(/\D/g, "")}`;
-                const c = cfgs[mk] ?? {};
+              {emitentesMdfe.map(emp => {
+                const mk = `mdfe_emp_${emp.doc}`;
+                // Produtor pessoa física: transporta a própria produção com a NF-e dele — sempre Carga Própria
+                const c = emp.pf ? { ...(cfgs[mk] ?? {}), carga_propria: "true" } : (cfgs[mk] ?? {});
                 const aberto = expandedEmitter === mk;
                 const ambienteBadge = String(c.ambiente ?? "homologacao") === "producao"
                   ? { label: "Produção", bg: "#DCFCE7", cor: "#166534" }
@@ -2202,8 +2215,8 @@ function ParametrosSistemaContent() {
                       style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 18px", cursor: "pointer", background: aberto ? "#F2F2F2" : "var(--bg-card)", userSelect: "none" }}
                     >
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 700, fontSize: 13, color: "var(--text-1)" }}>{emp.razao_social ?? emp.nome}</div>
-                        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{emp.cpf_cnpj ?? "—"}</div>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: "var(--text-1)" }}>{emp.nome}</div>
+                        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{emp.cpf_cnpj ?? "—"}{emp.pf ? " · Produtor (carga própria)" : ""}</div>
                       </div>
                       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         {c.rntrc && <span style={{ fontSize: 11, color: "var(--text-3)" }}>RNTRC {String(c.rntrc)}</span>}
@@ -2236,16 +2249,16 @@ function ParametrosSistemaContent() {
                               value={String(c.numero_inicial ?? "1")} placeholder="1"
                               onChange={e => setCfg(mk, "numero_inicial", e.target.value)} />
                           </div>
-                          <div>
+                          {!emp.pf && <div>
                             <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 4, display: "block", textTransform: "uppercase", letterSpacing: ".04em" }}>RNTRC (Emitente)</label>
                             <input style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "0.5px solid var(--border)", fontSize: 13, background: "var(--bg-card)", outline: "none", boxSizing: "border-box" }}
                               value={String(c.rntrc ?? "")} placeholder="12345678"
                               onChange={e => setCfg(mk, "rntrc", e.target.value)} />
-                          </div>
+                          </div>}
                         </div>
 
                         <div data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 14, marginBottom: 18 }}>
-                          <div>
+                          {!emp.pf && <><div>
                             {/* Rótulo corrigido 23/09/2026 — esse campo é o Tipo de TRANSPORTADOR (tpTransp:
                                 TAC/ETC/CTC), não o "Tipo Emitente" real do MDF-e (que é Prestador de Serviço ×
                                 Carga Própria, ver campo novo ao lado). Nome do campo no banco não mudou. */}
@@ -2271,7 +2284,7 @@ function ParametrosSistemaContent() {
                               <option value="false">Prestação de serviço (cobra frete) — exige Seguro da Carga</option>
                               <option value="true">Carga própria (mesmo grupo, sem cobrar frete) — sem exigência de seguro</option>
                             </SelectField>
-                          </div>
+                          </div></>}
                           <div>
                             <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 4, display: "block", textTransform: "uppercase", letterSpacing: ".04em" }}>UF Início padrão</label>
                             <input style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "0.5px solid var(--border)", fontSize: 13, background: "var(--bg-card)", outline: "none", boxSizing: "border-box" }}
@@ -2294,7 +2307,9 @@ function ParametrosSistemaContent() {
                             (ver campo acima). Achado real 23/09/2026. */}
                         {String(c.carga_propria ?? "false") === "true" ? (
                           <div style={{ fontSize: 12, color: "var(--text-3)", padding: "8px 0", borderTop: "0.5px solid var(--border)", marginTop: 4 }}>
-                            Marcado como Carga Própria — Seguro da Carga não é exigido pela SEFAZ pra esse emitente.
+                            {emp.pf
+                              ? "Produtor pessoa física: o MDF-e sai como Carga Própria (ele transporta a própria produção, com a NF-e dele), com o CPF, a IE da fazenda de origem e o certificado e-CPF do produtor. Seguro da Carga e RNTRC não são exigidos."
+                              : "Marcado como Carga Própria — Seguro da Carga não é exigido pela SEFAZ pra esse emitente."}
                           </div>
                         ) : (
                           <>
@@ -2314,7 +2329,7 @@ function ParametrosSistemaContent() {
                           </>
                         )}
 
-                        <OperationalButton data-arato-button="primary" onClick={() => salvarComValor(mk, cfgs[mk] ?? {})} disabled={salvando === mk}
+                        <OperationalButton data-arato-button="primary" onClick={() => salvarComValor(mk, emp.pf ? { ...(cfgs[mk] ?? {}), carga_propria: "true" } : (cfgs[mk] ?? {}))} disabled={salvando === mk}
                           style={{ padding: "8px 22px", background: "#111111", color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer", fontSize: 13 }}>
                           {salvando === mk ? "Salvando…" : ok === mk ? "✓ Salvo" : "Salvar Parâmetros"}
                         </OperationalButton>

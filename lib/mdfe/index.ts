@@ -27,6 +27,11 @@ import { resolverConfigMDFe } from "./config";
 import { validarProdutoMDFe } from "./produto";
 import type { MDFeInput, EmitenteMDFe, MunicipioDescarga, ReboqueMDFe } from "./builder";
 import { tpCarPorCarroceria, tpRodDoVeiculo, faltasVeiculoManual, placaLimpa, type VeiculoManual } from "../transporte/conjuntos";
+import { emitenteUnicoDasNfes, ieUnicaDasNfes, tpEmitDoEmitente } from "./emitente-pf";
+import { municipioDescargaDoXmlNfe } from "./descarga-nfe";
+import { ibgeDoMunicipio } from "../fiscal/municipios-ibge";
+import { produtoresDoDocumento } from "../nfe/titular-cadastro";
+import { aplicarInscricaoFiscal, selecionarInscricaoFiscal, type InscricaoFiscal } from "../nfe/identidade-fiscal";
 
 export type { MDFeInput };
 
@@ -80,10 +85,18 @@ export interface ResultadoEmissaoMDFe {
 }
 
 /** Resolve município + IBGE de destino a partir dos CT-e/NF-e vinculados ao MDF-e. */
+// XML autorizado da NF-e emitida pelo Arato (xml_url = endereço público do Storage)
+async function xmlDaNfe(xmlUrl: string | null | undefined): Promise<string | null> {
+  const partes = (xmlUrl ?? "").match(/\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/([^?]+)/);
+  if (!partes) return null;
+  const { data, error } = await sb().storage.from(partes[1]).download(decodeURIComponent(partes[2]));
+  return error || !data ? null : await data.text();
+}
+
 async function resolverMunicipiosDescarga(
-  documentos: { tipo: string; chave: string }[],
+  documentos: { tipo: string; chave: string; descarga_ibge?: string | null; descarga_nome?: string | null }[],
   fazendaIds:string[],
-): Promise<{ municipios: MunicipioDescarga[]; ctesCanceladas: string[]; contratanteCnpjCpf?: string; valorFrete: number }> {
+): Promise<{ municipios: MunicipioDescarga[]; ctesCanceladas: string[]; contratanteCnpjCpf?: string; valorFrete: number; nfeSemMunicipio: string[] }> {
   const ctesChaves = documentos.filter(d => d.tipo === "cte").map(d => d.chave.replace(/\D/g, ""));
   const nfeChaves  = documentos.filter(d => d.tipo === "nfe").map(d => d.chave.replace(/\D/g, ""));
 
@@ -131,7 +144,31 @@ async function resolverMunicipiosDescarga(
     if (primeiroGrupo) primeiroGrupo.nfe_chaves.push(chave);
   }
 
-  return { municipios: Array.from(grupos.values()), ctesCanceladas, contratanteCnpjCpf, valorFrete: Math.round(valorFrete * 100) / 100 };
+  // Só NF-e, sem CT-e (carga própria — ex.: produtor levando a própria produção): a descarga é onde cada nota é
+  // entregue. Município informado no MDF-e; senão o local de entrega / destinatário do XML da nota; senão a cidade
+  // do destinatário gravada na emissão.
+  const nfeSemMunicipio: string[] = [];
+  if (!primeiroGrupo && nfeChaves.length) {
+    const { data: notas, error: erroNotas } = await sb().from("notas_fiscais").select("chave_acesso, xml_url, dados_nf_json")
+      .in("chave_acesso", nfeChaves).in("fazenda_id", fazendaIds);
+    if (erroNotas) throw erroNotas;
+    for (const doc of documentos.filter(d => d.tipo === "nfe")) {
+      const chave = doc.chave.replace(/\D/g, "");
+      let mun: { ibge: string; nome: string } | null = doc.descarga_ibge && /^\d{7}$/.test(doc.descarga_ibge) ? { ibge: doc.descarga_ibge, nome: doc.descarga_nome ?? "" } : null;
+      const nota = (notas ?? []).find(n => n.chave_acesso === chave);
+      if (!mun && nota) mun = municipioDescargaDoXmlNfe(await xmlDaNfe(nota.xml_url as string | null));
+      if (!mun && nota) {
+        const dj = (nota.dados_nf_json ?? {}) as { dest_cidade?: string; dest_uf?: string };
+        const ibge = ibgeDoMunicipio(dj.dest_uf, dj.dest_cidade);
+        if (ibge) mun = { ibge, nome: dj.dest_cidade ?? "" };
+      }
+      if (!mun) { nfeSemMunicipio.push(chave); continue; }
+      if (!grupos.has(mun.ibge)) grupos.set(mun.ibge, { municipio_ibge: mun.ibge, municipio_nome: mun.nome, cte_chaves: [], nfe_chaves: [] });
+      grupos.get(mun.ibge)!.nfe_chaves.push(chave);
+    }
+  }
+
+  return { municipios: Array.from(grupos.values()), ctesCanceladas, contratanteCnpjCpf, valorFrete: Math.round(valorFrete * 100) / 100, nfeSemMunicipio };
 }
 
 export async function emitirMDFe(
@@ -172,6 +209,13 @@ export async function emitirMDFe(
     // CIOT emitido no CT-e (Seção 296) vale para o MDF-e vinculado quando o MDF-e não tem o seu
     if (!m.ciot && cteRow?.ciot) m.ciot = cteRow.ciot as string;
   }
+  // Sem emitente escolhido nem CT-e: as NF-e são todas do mesmo produtor pessoa física e ele tem Parâmetros → MDF-e →
+  // o MDF-e sai pelo produtor (carga própria). Sem os parâmetros dele, segue a regra antiga (empresa da conta).
+  const chavesNfe = (docs ?? []).filter(d => d.tipo === "nfe").map(d => d.chave);
+  if (!empresaCnpj && !primeiraCteChave) {
+    const docNfe = emitenteUnicoDasNfes(chavesNfe);
+    if (docNfe.length === 11 && (await resolverConfigMDFe(fazendaId, docNfe))?.mdfeConfigEncontrada) empresaCnpj = docNfe;
+  }
   if (!empresaCnpj && faz?.conta_id) {
     const { data: fzs } = await sb().from("fazendas").select("id").eq("conta_id", faz.conta_id);
     const idsConta = (fzs ?? []).map(f => f.id as string);
@@ -192,7 +236,40 @@ export async function emitirMDFe(
     return { sucesso: false, cStat: "500", xMotivo: "Configuração MDF-e não encontrada — configure em Parâmetros → MDF-e." };
   }
   const confg = resolved.mdfeConfig;
-  const fc = resolved.fiscalConfig;
+  let fc = resolved.fiscalConfig;
+  // Produtor pessoa física: a IE (e o endereço do estabelecimento) é a da NF-e transportada; sem ela gravada na nota,
+  // a da fazenda do MDF-e; sem isso, a única IE do produtor.
+  const docEmitente = (resolved.emitenteDigits || empresaCnpj || "").replace(/\D/g, "");
+  if (docEmitente.length === 11) {
+    try {
+      const produtores = await produtoresDoDocumento(sb(), fazendaIds, docEmitente, "id, nome, cpf_cnpj");
+      const titular = [...produtores].sort((a, b) => (a.nome ?? "").length - (b.nome ?? "").length)[0];
+      if (!titular) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `Produtor de CPF ${docEmitente} não encontrado em Cadastros → Produtores deste cliente.` };
+      const { data: ies, error: erroIes } = await sb().from("produtor_inscricoes_estaduais").select("*")
+        .in("produtor_id", produtores.map(p => p.id)).eq("ativa", true);
+      if (erroIes) throw erroIes;
+      const chavesLimpas = chavesNfe.map(c => (c ?? "").replace(/\D/g, "")).filter(Boolean);
+      const { data: notas } = chavesLimpas.length
+        ? await sb().from("notas_fiscais").select("dados_nf_json").in("chave_acesso", chavesLimpas)
+        : { data: [] as { dados_nf_json: unknown }[] };
+      const ieNfe = ieUnicaDasNfes((notas ?? []).map(n => (n.dados_nf_json as { emit_ie?: string } | null)?.emit_ie));
+      const inscricao = selecionarInscricaoFiscal((ies ?? []) as InscricaoFiscal[], ieNfe || null, m.fazenda_id as string);
+      if (inscricao) fc = aplicarInscricaoFiscal({ ...fc, cpf_cnpj_emitente: docEmitente }, inscricao, { nome: titular.nome, cpf_cnpj: docEmitente });
+      if (!(fc.ie_emitente ?? "").replace(/\D/g, "")) {
+        return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `O produtor ${titular.nome} não tem Inscrição Estadual cadastrada. O MDF-e do produtor pessoa física sai com a IE da fazenda de origem: cadastre em Cadastros → Produtores.` };
+      }
+      // Emitente escolhido automaticamente (pelas NF-e): fica gravado no MDF-e para o DAMDFE e a lista mostrarem o produtor
+      if (!previa && !(m.emitente_cnpj as string | null)) {
+        const { error: erroEmit } = await sb().from("mdfes").update({ emitente_cnpj: docEmitente, emitente_razao_social: titular.nome }).eq("id", mdfeId);
+        if (erroEmit) throw erroEmit;
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      // selecionarInscricaoFiscal: várias IEs e nenhuma da fazenda do MDF-e (o MDF-e não tem seletor de IE)
+      if (msg.includes("várias inscrições")) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: "O produtor tem várias Inscrições Estaduais e nenhuma está ligada à fazenda deste MDF-e. Em Cadastros → Produtores, informe a fazenda de cada IE (ou emita a NF-e da carga pelo Arato, que registra a IE usada)." };
+      return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: msg || "Não foi possível definir a Inscrição Estadual do produtor." };
+    }
+  }
   let pem!: PemPair;
   if (!previa) {   // o espelho não assina: não depende do certificado
     try {pem=(await carregarCertificadoEmitente(sb(),fazendaId,resolved.emitenteDigits || fc.cpf_cnpj_emitente || '')).pem;}
@@ -252,11 +329,17 @@ export async function emitirMDFe(
 
   // 5. Municípios de descarga — resolvidos a partir dos CT-e/NF-e vinculados
   const documentos = (typeof m.documentos === "string" ? JSON.parse(m.documentos) : m.documentos) as { tipo: string; chave: string }[];
-  const { municipios: municipiosDescarga, ctesCanceladas, contratanteCnpjCpf, valorFrete } = await resolverMunicipiosDescarga(documentos ?? [],fazendaIds);
+  const { municipios: municipiosDescarga, ctesCanceladas, contratanteCnpjCpf, valorFrete, nfeSemMunicipio } = await resolverMunicipiosDescarga(documentos ?? [],fazendaIds);
   if (ctesCanceladas.length > 0) {
     return {
       sucesso: false, cStat: "VALIDACAO_LOCAL",
       xMotivo: `O(s) CT-e a seguir está(ão) CANCELADO(S) e não pode(m) sustentar este MDF-e: ${ctesCanceladas.join(", ")}. Desmarque-o(s) em "CT-e Vinculados" e marque o CT-e válido (autorizado) que substituiu ele antes de tentar de novo.`,
+    };
+  }
+  if (nfeSemMunicipio.length > 0) {
+    return {
+      sucesso: false, cStat: "VALIDACAO_LOCAL",
+      xMotivo: `Não foi possível saber onde a carga da NF-e ${nfeSemMunicipio.map(c => c.slice(25, 34).replace(/^0+/, "")).join(", ")} é descarregada (a nota não foi emitida pelo Arato). Informe o Município de descarga no MDF-e, abaixo das NF-e Avulsas.`,
     };
   }
   if (municipiosDescarga.length === 0) {
@@ -290,7 +373,8 @@ export async function emitirMDFe(
     //
     // NUNCA ler confg.tpEmit pra isso: esse campo na tela guarda o Tipo de Transportador
     // (TAC/ETC/CTC — tpTransp no schema, conceito diferente).
-    tpEmit:         confg.carga_propria === "true" ? "2" : "1",
+    // Produtor pessoa física é sempre carga própria (emitente-pf.ts)
+    tpEmit:         tpEmitDoEmitente(docEmitente, confg.carga_propria),
     // (mapeamento futuro) A tela guarda "1 – Autônomo (TAC) · 2 – ETC · 3 – CTC"; o schema usa
     // tpTransp 1=ETC · 2=TAC · 3=CTC — posições 1 e 2 invertidas: {"1":"2","2":"1","3":"3"}. Antes o valor
     // ia direto: uma ETC marcada como "2 – ETC" saía como TAC no XML (achado 24/09/2026).

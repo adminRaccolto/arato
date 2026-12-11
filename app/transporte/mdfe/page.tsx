@@ -2,6 +2,7 @@
 import EmissoesConferencia from "../../../components/fiscal/EmissoesConferencia";
 import { hojeLocal } from "../../../lib/data-local";
 import { fazendaDaEmpresa } from "../../../lib/fazenda-de";
+import { emitenteUnicoDasNfes } from "../../../lib/mdfe/emitente-pf";
 import { OperationalButton, OperationalGrid } from "../../../components/OperationalUI";
 import SelectField from "../../../components/SelectField";
 import InputData from "../../../components/InputData";
@@ -44,6 +45,14 @@ function badge(texto: string, bg = "#E8E8E8", color = "#0D0D0D") {
 // ─────────────────────────────────────────────────────────────
 // DAMDFE — Documento Auxiliar do MDF-e
 // ─────────────────────────────────────────────────────────────
+// Produtor pessoa física emite com CPF (carga própria); empresa com CNPJ
+function docEmitenteDamdfe(doc: string): string {
+  const d = (doc ?? "").replace(/\D/g, "");
+  if (d.length === 11) return `CPF: ${d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")}`;
+  if (d.length === 14) return `CNPJ: ${d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")}`;
+  return `CNPJ: ${doc || "—"}`;
+}
+
 function imprimirDamdfe(m: Mdfe, emitenteCnpj: string, emitentNome: string, placasReboque: string[] = [], espelho?: JanelaEspelho) {
   const chave44 = (m.chave_acesso ?? "").replace(/\D/g, "");
   const chaveBlocks = chave44 ? chave44.replace(/(.{4})/g, "$1 ").trim() : "— aguardando autorização SEFAZ —";
@@ -95,7 +104,7 @@ function imprimirDamdfe(m: Mdfe, emitenteCnpj: string, emitentNome: string, plac
     <div style="padding:6px 8px;border-right:0.5pt solid #000">
       <div style="font-size:7pt;color:#555">EMITENTE</div>
       <div style="font-size:10pt;font-weight:900;line-height:1.2">${emitentNome || "—"}</div>
-      <div style="font-size:7pt;margin-top:2px">CNPJ: ${emitenteCnpj || "—"}</div>
+      <div style="font-size:7pt;margin-top:2px">${docEmitenteDamdfe(emitenteCnpj)}</div>
     </div>
     <div style="padding:6px 12px;text-align:center;border-right:0.5pt solid #000">
       <div class="header-title">DAMDFE</div>
@@ -248,6 +257,9 @@ interface DocVinculado {
   chave: string;
   numero?: string;
   emitente?: string;
+  // NF-e sem CT-e: município de descarga informado à mão (a emissão usa o XML da nota quando ela é do Arato)
+  descarga_nome?: string | null;
+  descarga_ibge?: string | null;
 }
 
 interface Mdfe {
@@ -378,6 +390,11 @@ function MdfePageInner() {
   // primeira empresa cadastrada, e o DAMDFE saía com a razão social errada — achado 25/09/2026).
   type EmpTransp = { id: string; cpf_cnpj: string; razao_social?: string | null; nome?: string | null };
   const [empresasTransp, setEmpresasTransp] = useState<EmpTransp[]>([]);
+  // Produtores pessoa física (um por CPF) — emitem o MDF-e da própria carga. No seletor o valor é "pf:<cpf>"
+  // (mdfes.emitente_id só aceita empresa: para o produtor grava emitente_cnpj = CPF e emitente_id vazio).
+  const [produtoresPf, setProdutoresPf] = useState<EmpTransp[]>([]);
+  const [docsComMdfe, setDocsComMdfe]   = useState<Set<string>>(new Set());
+  const emitentesSel = [...empresasTransp, ...produtoresPf];
   const [mdfeConfig,     setMdfeConfig]     = useState<Record<string, string>>({});
 
   // Filtros
@@ -395,6 +412,7 @@ function MdfePageInner() {
     numero_mdfe: proximoNr, serie: mdfeConfig.serie_mdfe || "1", data_emissao: hoje(),
     uf_inicio: mdfeConfig.uf_ini || "MT", municipio_inicio: "", ibge_inicio: "",
     uf_fim: mdfeConfig.uf_fim || "MT",
+    descarga_nome: "", descarga_ibge: "",
     percurso_ufs: [] as string[],
     veiculo_id: "", conjunto_id: null as string | null, implemento_ids: [] as string[],
     veiculo_manual: null as VeiculoManual | null,   // conjunto digitado sem cadastro (Seção 384)
@@ -491,6 +509,17 @@ function MdfePageInner() {
       .in("fazenda_id", fazendaIds);
     const transp = ((empsT ?? []) as (EmpTransp & { finalidades?: string[] | null })[]).filter(e => (e.finalidades ?? []).includes("transportadora"));
     setEmpresasTransp(transp.length ? transp : ((empsT ?? []) as EmpTransp[]));
+    const [prodRes, cfgMdfe] = await Promise.all([
+      contaId ? fetch(`/api/produtores/listar?conta_id=${contaId}`).then(r => r.ok ? r.json() : { produtores: [] }).catch(() => ({ produtores: [] })) : Promise.resolve({ produtores: [] }),
+      supabase.from("configuracoes_modulo").select("modulo").in("fazenda_id", fazendaIds).like("modulo", "mdfe_emp_%"),
+    ]);
+    const porCpf = new Map<string, EmpTransp>();
+    for (const p of ((prodRes.produtores ?? []) as { nome: string; cpf_cnpj?: string | null }[]).sort((a, b) => a.nome.length - b.nome.length)) {
+      const cpf = (p.cpf_cnpj ?? "").replace(/\D/g, "");
+      if (cpf.length === 11 && !porCpf.has(cpf)) porCpf.set(cpf, { id: `pf:${cpf}`, cpf_cnpj: cpf, nome: p.nome, razao_social: p.nome });
+    }
+    setProdutoresPf([...porCpf.values()]);
+    setDocsComMdfe(new Set(((cfgMdfe.data ?? []) as { modulo: string }[]).map(r => r.modulo.replace("mdfe_emp_", ""))));
     const { data: emp } = await supabase.from("empresas").select("cpf_cnpj, razao_social, nome")
       .in("fazenda_id", fazendaIds).limit(1).single();
     if (emp?.cpf_cnpj) setEmpresaCpfCnpj(emp.cpf_cnpj);
@@ -546,12 +575,22 @@ function MdfePageInner() {
     setForm(f => ({ ...f, nfe_chaves: [chave] }));
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Sem emitente escolhido e sem CT-e: se as NF-e da carga são todas de um produtor pessoa física com Parâmetros → MDF-e,
+  // o emitente é ele (carga própria). O servidor aplica a mesma regra se o campo ficar em branco.
+  const emitenteAutoPf = (() => {
+    if (form.emitente_id || form.cte_ids.length) return "";
+    const cpf = emitenteUnicoDasNfes(form.nfe_chaves.filter(c => c.trim()));
+    if (cpf.length !== 11 || !docsComMdfe.has(cpf)) return "";
+    return produtoresPf.find(p => p.cpf_cnpj === cpf)?.id ?? "";
+  })();
+  const emitenteEfetivo = form.emitente_id || emitenteAutoPf;
+
   // Série e nº do MDF-e herdados de Parâmetros → MDF-e do EMITENTE escolhido (mdfe_emp_<cnpj>).
   // Antes o formulário usava a configuração da primeira empresa e mostrava sempre série 1 /
   // nº 1. Só em MDF-e novo: rascunho já criado mantém o número dele.
   useEffect(() => {
-    if (!modal || mdfeEdit || !form.emitente_id) return;
-    const emp = empresasTransp.find(e => e.id === form.emitente_id);
+    if (!modal || mdfeEdit || !emitenteEfetivo) return;
+    const emp = emitentesSel.find(e => e.id === emitenteEfetivo);
     const digits = (emp?.cpf_cnpj ?? "").replace(/\D/g, "");
     if (!digits) return;
     let cancelado = false;
@@ -571,7 +610,8 @@ function MdfePageInner() {
       });
     return () => { cancelado = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modal, mdfeEdit, form.emitente_id, empresasTransp.length, fazendaIds]);
+  }, [modal, mdfeEdit, emitenteEfetivo, empresasTransp.length, produtoresPf.length, fazendaIds]);
+
 
   // ── Abrir modal ──────────────────────────────────────────
   function resetCiot() {
@@ -609,10 +649,12 @@ function MdfePageInner() {
       observacao: m.observacao ?? "",
       cte_ids: cteIds,
       nfe_chaves: nfeChaves.length > 0 ? nfeChaves : [""],
+      descarga_nome: m.documentos.find(d => d.tipo === "nfe" && d.descarga_ibge)?.descarga_nome ?? "",
+      descarga_ibge: m.documentos.find(d => d.tipo === "nfe" && d.descarga_ibge)?.descarga_ibge ?? "",
       seguradora_nome: m.seguradora_nome ?? "", seguradora_cnpj: m.seguradora_cnpj ?? "",
       apolice_numero: m.apolice_numero ?? "", averbacao_numero: m.averbacao_numero ?? "",
       pag_pix: m.pag_pix ?? "", pag_cod_banco: m.pag_cod_banco ?? "", pag_agencia: m.pag_agencia ?? "",
-      emitente_id: m.emitente_id ?? "",
+      emitente_id: m.emitente_id ?? ((m.emitente_cnpj ?? "").replace(/\D/g, "").length === 11 ? `pf:${(m.emitente_cnpj ?? "").replace(/\D/g, "")}` : ""),
     });
     setAbaModal("dados");
     setErr(""); resetCiot();
@@ -920,12 +962,13 @@ function MdfePageInner() {
         if (c) documentos.push({ tipo: "cte", chave: c.chave_acesso ?? "", numero: c.numero_cte, emitente: c.remetente_nome });
       }
       for (const chave of form.nfe_chaves) {
-        if (chave.trim()) documentos.push({ tipo: "nfe", chave: chave.trim() });
+        if (chave.trim()) documentos.push({ tipo: "nfe", chave: chave.trim(),
+          ...(!form.cte_ids.length && form.descarga_ibge ? { descarga_nome: form.descarga_nome.trim(), descarga_ibge: form.descarga_ibge } : {}) });
       }
 
       const payload = {
         // MDF-e novo fica na fazenda da empresa emitente; editar não muda a fazenda do documento
-        fazenda_id: mdfeEdit?.fazenda_id ?? ((await fazendaDaEmpresa(form.emitente_id)) || fazendaId),
+        fazenda_id: mdfeEdit?.fazenda_id ?? ((emitenteEfetivo.startsWith("pf:") ? null : await fazendaDaEmpresa(emitenteEfetivo)) || fazendaId),
         numero_mdfe: form.numero_mdfe.trim(),
         serie: form.serie,
         chave_acesso: mdfeEdit?.chave_acesso ?? null,
@@ -961,10 +1004,11 @@ function MdfePageInner() {
           apolice_numero: form.apolice_numero.trim() || null,
           averbacao_numero: form.averbacao_numero.trim() || null,
         } : {}),
-        ...(form.emitente_id ? (() => {
-          const e = empresasTransp.find(x => x.id === form.emitente_id);
-          return { emitente_id: form.emitente_id, emitente_cnpj: e?.cpf_cnpj ?? null, emitente_razao_social: e?.razao_social ?? e?.nome ?? null };
-        })() : {}),
+        ...(emitenteEfetivo ? (() => {
+          const e = emitentesSel.find(x => x.id === emitenteEfetivo);
+          const pf = emitenteEfetivo.startsWith("pf:");
+          return { emitente_id: pf ? null : emitenteEfetivo, emitente_cnpj: e?.cpf_cnpj ?? (pf ? emitenteEfetivo.slice(3) : null), emitente_razao_social: e?.razao_social ?? e?.nome ?? null };
+        })() : (mdfeEdit?.emitente_id || mdfeEdit?.emitente_cnpj ? { emitente_id: null, emitente_cnpj: null, emitente_razao_social: null } : {})),
         ...((form.pag_pix || form.pag_cod_banco || form.pag_agencia || mdfeEdit?.pag_pix) ? {
           pag_pix: form.pag_pix.trim() || null, pag_cod_banco: form.pag_cod_banco.trim() || null, pag_agencia: form.pag_agencia.trim() || null,
         } : {}),
@@ -1051,7 +1095,7 @@ function MdfePageInner() {
     const cteChave = (m.documentos.find(d => d.tipo === "cte")?.chave ?? "").replace(/\D/g, "");
     const cnpjCte = ctes.find(c => (c.chave_acesso ?? "").replace(/\D/g, "") === cteChave)?.emitente_cnpj ?? null;
     const doc = m.emitente_cnpj || cnpjCte || empresaCpfCnpj;
-    const emp = empresasTransp.find(e => e.cpf_cnpj.replace(/\D/g, "") === (doc ?? "").replace(/\D/g, ""));
+    const emp = emitentesSel.find(e => e.cpf_cnpj.replace(/\D/g, "") === (doc ?? "").replace(/\D/g, ""));
     imprimirDamdfe(m, doc, m.emitente_razao_social || emp?.razao_social || emp?.nome || empresaNome, placasReboque(m), espelho);
   }
 
@@ -1462,10 +1506,26 @@ function MdfePageInner() {
               <div data-arato-dialog-body="true" style={divider}>Identificação</div>
               <div data-arato-dialog-body="true" style={{ gridColumn: "1 / -1" }}>
                 <label data-arato-label="true" style={lbl}>Emitente do MDF-e (transportadora)</label>
-                <SelectField value={form.emitente_id} onChange={e => { setForm(f => ({ ...f, emitente_id: e.target.value })); setCiotGerado(null); setCiotReservado(""); setCiotErro(""); }} style={inp}>
-                  <option value="">{empresasTransp.length ? "— Automático (transportadora do CT-e vinculado) —" : "Nenhuma empresa cadastrada"}</option>
-                  {empresasTransp.map(e => <option key={e.id} value={e.id}>{e.razao_social ?? e.nome} — {e.cpf_cnpj}</option>)}
+                <SelectField value={emitenteEfetivo} onChange={e => { setForm(f => ({ ...f, emitente_id: e.target.value })); setCiotGerado(null); setCiotReservado(""); setCiotErro(""); }} style={inp}>
+                  <option value="">{emitentesSel.length ? "— Automático (transportadora do CT-e ou produtor da NF-e) —" : "Nenhuma empresa cadastrada"}</option>
+                  {empresasTransp.length > 0 && (
+                    <optgroup label="Empresas">
+                      {empresasTransp.map(e => <option key={e.id} value={e.id}>{e.razao_social ?? e.nome} — {e.cpf_cnpj}</option>)}
+                    </optgroup>
+                  )}
+                  {produtoresPf.length > 0 && (
+                    <optgroup label="Produtores — carga própria">
+                      {produtoresPf.map(p => <option key={p.id} value={p.id}>{p.nome} — CPF {p.cpf_cnpj.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")}</option>)}
+                    </optgroup>
+                  )}
                 </SelectField>
+                {emitenteEfetivo.startsWith("pf:") && (
+                  <div style={{ fontSize: 11, color: "#555", marginTop: 4 }}>
+                    Produtor pessoa física: sai como Carga Própria, com o CPF, a IE da fazenda de origem e o certificado e-CPF do produtor.
+                    {!form.emitente_id && <span> Escolhido pelas NF-e da carga.</span>}
+                    {!docsComMdfe.has(emitenteEfetivo.slice(3)) && <span style={{ color: "#A93226" }}> Configure a série e o número dele em Configurações → Parâmetros Fiscais (NF-e), aba MDF-e.</span>}
+                  </div>
+                )}
                 {(() => {
                   const sel = empresasTransp.find(e => e.id === form.emitente_id);
                   const cte = ctes.find(c => form.cte_ids.includes(c.id));
@@ -1687,6 +1747,23 @@ function MdfePageInner() {
                   </div>
                 ))}
                 <OperationalButton data-arato-button="secondary" type="button" onClick={() => setForm(f => ({ ...f, nfe_chaves: [...f.nfe_chaves, ""] }))} style={{ ...btnR, fontSize: 12, padding: "6px 14px", alignSelf: "flex-start" }}>+ Adicionar NF-e</OperationalButton>
+                {/* Sem CT-e, a descarga vem das NF-e: local de entrega ou destinatário do XML (notas emitidas pelo Arato).
+                    Nota emitida fora do Arato: informe aqui (UF = UF Fim do MDF-e). */}
+                {!form.cte_ids.length && form.nfe_chaves.some(c => c.trim()) && (
+                  <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8, marginTop: 4 }}>
+                    <div>
+                      <label data-arato-label="true" style={lbl}>Município de descarga ({form.uf_fim})</label>
+                      <input value={form.descarga_nome} placeholder="Automático pela NF-e emitida no Arato"
+                        onChange={e => setForm(f => ({ ...f, descarga_nome: e.target.value, descarga_ibge: "" }))}
+                        onBlur={async e => { const v = e.target.value.trim(); if (v && !form.descarga_ibge) { const ibge = await buscarIbgeMdfe(v, form.uf_fim); if (ibge) setForm(f => ({ ...f, descarga_ibge: ibge })); } }}
+                        style={inp} />
+                    </div>
+                    <div>
+                      <label data-arato-label="true" style={lbl}>Cód. IBGE descarga {form.descarga_ibge ? <span style={{ color: "#16A34A", fontWeight: 600 }}>✓</span> : null}</label>
+                      <input value={form.descarga_ibge} onChange={e => setForm(f => ({ ...f, descarga_ibge: e.target.value.replace(/\D/g, "").slice(0, 7) }))} style={{ ...inp, fontFamily: "monospace" }} placeholder="—" maxLength={7} />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* ── Carga ── */}

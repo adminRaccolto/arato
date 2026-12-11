@@ -78,3 +78,15 @@ test("conjunto: cavalo 03 + carretas em veicReboque, na ordem e depois do veicTr
 test("sem conjunto: nenhum veicReboque", () => {
   assert.doesNotMatch(buildMDFe(entrada()).xml, /veicReboque/);
 });
+
+test("produtor pessoa física (carga própria): emitente com CPF e IE, chave com o CPF e só NF-e", () => {
+  const input = entrada();
+  input.emitente = { ...input.emitente, cpf_cnpj: "52998224725", razao_social: "Produtor de teste", ie: "132725134", tpEmit: "2" };
+  input.municipios_descarga = [{ municipio_ibge: "5107925", municipio_nome: "Sorriso", cte_chaves: [], nfe_chaves: ["5".repeat(44)] }];
+  const { xml, chave } = buildMDFe(input);
+  assert.match(xml, /<emit><CPF>52998224725<\/CPF><IE>132725134<\/IE>/);
+  assert.match(xml, /<tpEmit>2<\/tpEmit>/);
+  assert.equal(chave.slice(6, 20), "00052998224725");
+  assert.match(xml, /<infMunDescarga><cMunDescarga>5107925<\/cMunDescarga><xMunDescarga>Sorriso<\/xMunDescarga><infNFe><chNFe>5{44}<\/chNFe>/);
+  assert.doesNotMatch(xml, /<infResp>|<RNTRC>/);
+});
