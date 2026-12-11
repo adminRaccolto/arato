@@ -869,3 +869,13 @@ Reteste: "Neste depósito" da Semente de Soja Exemplo continua 144.000 kg e o cu
 backfill das saídas antigas resolve (aguarda dono). Custo: o valor aparecia apenas como placeholder cinza no campo
 (o item da TRF-019656 até gravou custo 6). `updateItem` agora preenche `custo_unitario` com custo médio || valor do
 cadastro ao escolher o item.
+
+### Sessão de 11 de dezembro de 2026 — Backfill do depósito nas baixas antigas (aprovado pelo dono)
+
+Prévia: 199 movimentos sem `deposito_id` com depósito do item (`deposito_id ?? deposito_padrao_id`) na mesma fazenda
+(195 saídas + 4 estornos). Em 17 dos 31 pares item×depósito o saldo do depósito ficaria negativo (item só tem saída
+naquela fazenda/depósito — quase todos Ogliari: TOPINAM, Dual Gold, FIX OIL, GUNTER PRO…) → ficaram de fora (130
+movimentos). Aplicado só nos 14 pares que ficam ≥ 0: 69 movimentos (Raccolto 4, DEMO 50, Ogliari 15), UPDATE
+`deposito_id` com guarda `deposito_id IS NULL`; 69/69. Conferência: Semente de Soja Exemplo no Barracão = 74.000 kg.
+Prévia `relatorios/backfill-deposito-saidas-2026-12-11.xlsx`; backup `backup/mov_estoque_deposito_backfill_2026-12-11.json`
+(desfazer = `deposito_id = null` nesses ids).
