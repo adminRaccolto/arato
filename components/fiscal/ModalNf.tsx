@@ -434,6 +434,7 @@ export default function ModalNf({
   const [produtoresAbast, setProdutoresAbast] = useState<{ id: string; nome: string }[]>([]);
   const [pedidos, setPedidos]     = useState<PedidoMin[]>([]);
   const [pedidoItensVinculado, setPedidoItensVinculado] = useState<PedidoCompraItem[]>([]);
+  const [avisoPedidoItens, setAvisoPedidoItens] = useState("");
   const [regrasClass, setRegrasClass] = useState<RegraClassificacao[]>([]);
   // Dados do wizard — recarregados para a fazenda específica desta NF
   const [wCentros,    setWCentros]    = useState<CentroCusto[]>([]);
@@ -730,6 +731,7 @@ export default function ModalNf({
       valor_ipi: "", valor_st: "", valor_fcp_st: "", valor_difal: "", valor_desconto: "", valor_icms_deson: "",
     });
     setItens([ITEM_VAZIO()]);
+    setAvisoPedidoItens("");
     setErr("");
     setXmlSemItens(false);
     setSiegChave("");
@@ -751,6 +753,7 @@ export default function ModalNf({
     // contra um array vazio e nunca auto-preenchia o Produtor.
     await carregarWizardData(nf.fazenda_id ?? fazendaId ?? "");
     setNfEdit(nf);
+    setAvisoPedidoItens("");
     setOrig((nf.origem ?? "manual") as OrigEscolha);
     // "combustivel" não é um TipoEntrada base — mapeia para "insumos" + e_combustivel=true
     // Sem tipo gravado, o CFOP sugere: simples faturamento → Entrega Futura (VEF); remessa de entrega futura → Entrega
@@ -2568,9 +2571,12 @@ export default function ModalNf({
   // Antes o vínculo só preenchia fornecedor/safra/vencimento e o passo 2 abria com "0 item(s)" (Aula 24, 11/12/2026).
   // Nota com itens (XML, SIEG, leitor ou já digitados) nunca é tocada.
   async function trazerItensDoPedido() {
+    setAvisoPedidoItens("");
     if (!cab.pedido_compra_id) return;
     if (itens.some(i => i.descricao_nf.trim() || i.insumo_id || i.valor_total)) return;
-    const linhas = await listarPedidoCompraItens(cab.pedido_compra_id).catch(() => [] as PedidoCompraItem[]);
+    let linhas: PedidoCompraItem[] = [];
+    try { linhas = await listarPedidoCompraItens(cab.pedido_compra_id); }
+    catch { setAvisoPedidoItens("Não foi possível ler as linhas do pedido. Lance os itens à mão ou volte e avance de novo."); return; }
     const novos = linhas.flatMap(l => {
       const saldo = arred2(Number(l.quantidade ?? 0) - Number(l.qtd_cancelada ?? 0) - Number(l.qtd_entregue ?? 0));
       if (saldo <= 0) return [];
@@ -2591,6 +2597,12 @@ export default function ModalNf({
       }];
     });
     if (novos.length) setItens(novos);
+    // Diz o que aconteceu: sem isso, pedido já todo entregue (saldo zero) parecia "não trouxe os itens"
+    setAvisoPedidoItens(novos.length
+      ? `${novos.length} linha(s) do pedido trazida(s) com a quantidade em aberto. Confira com a nota e ajuste.`
+      : linhas.length
+        ? "O pedido vinculado não tem saldo em aberto (tudo entregue ou cancelado). Lance os itens à mão."
+        : "O pedido vinculado não tem itens. Lance os itens à mão.");
   }
 
   // ── Atualizar item ─────────────────────────────────────────
@@ -3552,6 +3564,11 @@ export default function ModalNf({
                           {wizardResyncando ? "Re-sincronizando…" : "🔄 Re-sincronizar do SIEG"}
                         </button>
                       )}
+                    </div>
+                  )}
+                  {avisoPedidoItens && !viewOnly && (
+                    <div style={{ background: "#D5E8F5", border: "0.5px solid #1A487040", borderRadius: 8, padding: "8px 14px", marginBottom: 14, fontSize: 12, color: "#0B2D50" }}>
+                      {avisoPedidoItens}
                     </div>
                   )}
                   {/* Cabeçalho da etapa */}

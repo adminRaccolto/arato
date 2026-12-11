@@ -819,3 +819,9 @@ foram apagados a pedido (backup `backup/nf-rascunhos-1234-raccolto-2026-12-11.js
   linhas (só fornecedor/safra/vencimento; as linhas eram só para conferir associação de XML). Agora "Próximo: Itens →"
   em nota sem itens com pedido preenche as linhas com saldo (pedida − cancelada − entregue), insumo, pedido_item_id e
   preço líquido de desconto. Rascunho nº 1234 de 16h17 UTC (04a93eaa) ficou para o dono excluir pela 🗑 após o deploy.
+- Quarta rodada: "itens do pedido continuam não vindo". NF 5afa7990 criada 18h07 UTC, deploy pronto ~18h02; o item foi
+  digitado à mão ("HERBICIDA EXEMPLO 480") e a nota processada (pedido #645 agora entregue 200/200). Código do
+  preenchimento conferido (nenhum efeito sobrescreve os itens depois); causa mais provável: aba aberta antes do deploy
+  com o JS antigo. Não reproduzido em navegador. Acrescentada faixa azul no passo 2 com o resultado (n linhas trazidas /
+  pedido sem saldo / sem itens / falha de leitura) para o próximo teste dizer o que aconteceu. A exclusão (🗑) funcionou:
+  o rascunho 04a93eaa saiu.

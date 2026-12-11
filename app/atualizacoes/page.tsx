@@ -14,6 +14,7 @@ const RELEASES = [
     itens: [
       { tipo: "correcao", texto: "Excluir NF (🗑 na lista ou no passo 2 da ficha) dava erro no servidor (\"pendencias_fiscais.nf_entrada_id does not exist\") e a nota ficava. Agora a nota é excluída. Conferido: nenhuma nota processada ficou sem estoque ou sem título por causa do erro." },
       { tipo: "melhoria", texto: "Nota manual vinculada a Pedido de Compra: ao clicar em Próximo: Itens, o passo 2 já vem com as linhas do pedido que faltam entregar (produto do catálogo, quantidade em aberto e preço do pedido). Confira e ajuste à nota real. Nota com XML ou com itens já digitados não muda." },
+      { tipo: "melhoria", texto: "O passo 2 avisa o resultado: quantas linhas do pedido vieram, ou que o pedido não tem saldo em aberto (tudo entregue ou cancelado) e os itens precisam ser lançados à mão." },
     ],
     onde: "Documentos Fiscais → Entradas → Notas de Fornecedores",
   },
