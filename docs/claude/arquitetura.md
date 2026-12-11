@@ -276,3 +276,15 @@ desconto. Nota com itens (XML, SIEG, leitor ou digitados) nunca é sobrescrita.
 2 casas. Preço unitário com 4–6 casas usa `InputNumerico decimais={n}` (digitação natural, retorna string → parseFloat).
 Os dois selecionam o conteúdo ao receber foco (11/12/2026).
 
+### Saída de estoque herda o depósito do item (Seção 484)
+
+`trg_mov_estoque_deposito_do_item` (BEFORE INSERT em `movimentacoes_estoque`): saída ou `estorno%` sem `deposito_id`
+recebe `coalesce(insumos.deposito_id, insumos.deposito_padrao_id)` quando esse depósito é da mesma fazenda da
+movimentação. Writers novos não precisam passar depósito para a baixa entrar no saldo do depósito; se a operação tem
+depósito próprio, passe-o (o gatilho só preenche vazio).
+
+### Kardex permite saldo negativo
+
+O Kardex reproduz a Posição: saída maior que o saldo deixa saldo negativo (não trava em 0); sem saldo, a saída vale
+`custo_unitario_na_baixa`. Entrada que só cobre saldo negativo redefine o custo médio pelo custo da entrada.
+

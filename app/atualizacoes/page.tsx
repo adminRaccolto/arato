@@ -7,6 +7,19 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-k",
+    data: "11/12/2026",
+    titulo: "Kardex com saldo negativo, data do saldo inicial e estoque por depósito",
+    modulos: ["Estoque", "Cadastros"],
+    itens: [
+      { tipo: "correcao", texto: "Kardex: uma saída maior que o saldo deixava o saldo em zero, com custo R$ 0,00, e a entrada seguinte somava por cima (Kardex 400 L × Posição 200 L). Agora o Kardex mostra o saldo negativo, igual à Posição, e a saída vale pelo custo gravado na baixa." },
+      { tipo: "novidade", texto: "Cadastro de item com estoque atual: novo campo Data do saldo inicial (padrão hoje). Na implantação com operações retroativas, informe a data em que o estoque tinha aquele saldo." },
+      { tipo: "correcao", texto: "Plantio, adubação, pulverização, correção de solo, WhatsApp e App Campo davam baixa sem depósito, e o saldo do depósito (\"Neste depósito\", na transferência) não descontava o consumo. Daqui em diante a baixa vai para o depósito padrão do item, quando ele é da mesma fazenda (requer a Seção 484). Baixas antigas não mudam." },
+      { tipo: "correcao", texto: "Transferência: item sem custo médio (criado em Cadastros com saldo inicial, sem NF de compra) vinha com custo R$ 0,00. Agora usa o valor do cadastro, e o saldo inicial do cadastro já grava o custo médio." },
+    ],
+    onde: "Comercial & Logística → Relatórios → Kardex (Ficha de Estoque) · Cadastros → Catálogo de Insumos · Comercial & Logística → Estoque → Transferência entre Fazendas",
+  },
+  {
     versao: "2026.12.11-j",
     data: "11/12/2026",
     titulo: "Valor Unitário da NF não junta mais os números",

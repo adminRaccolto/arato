@@ -843,3 +843,21 @@ qualquer conteúdo no campo vira prefixo do que se digita. ModalNf: os 4 campos 
 `InputNumerico decimais={5}` (digitação natural, esquerda→direita, vírgula respeitada). `InputMonetario` e
 `InputNumerico` (todo o sistema) selecionam o conteúdo ao receber foco (mouseup seguinte ignorado uma vez, senão o
 Chrome/Safari desfaz a seleção) — digitar substitui. Não testado em navegador.
+
+### Sessão de 11 de dezembro de 2026 — Kardex, saldo por depósito e custo na transferência (banco de dúvidas 49–52)
+
+Diagnóstico (conta Raccolto, só leitura) aprovado pelo dono; aplicado:
+- 49 Kardex: `app/estoque/kardex` travava saldo em 0 (Math.max/min) e valia a saída a R$ 0 — Herbicida: saída 200 L em
+  05/11, saldo inicial 200 L em 10/12, NF 200 L em 11/12 → Kardex 400 × Posição 200. Agora saldo negativo permitido,
+  saída sem saldo vale `custo_unitario_na_baixa`; consultas paginadas (`.range` + `order("id")`). Saldo inicial do
+  cadastro saía com `current_date`: Cadastros pergunta "Data do saldo inicial" e, se ≠ hoje, a rota nova
+  `/api/estoque/data-saldo-inicial` corrige a data da entrada `estoque_inicial` (sem coluna nova no banco).
+- 50 Depósito: as operações gravam saída sem `deposito_id` (946 no sistema: 195 com depósito do item na mesma fazenda,
+  516 com depósito em outra fazenda, 235 item sem depósito). Seção 484: gatilho BEFORE INSERT
+  `trg_mov_estoque_deposito_do_item` (saída e `estorno%` sem depósito → depósito do item, se da mesma fazenda).
+  Só daqui em diante — backfill das 195 fica para decisão do dono (adiado em 04/11).
+- 51 Custo: transferência usava só `insumos.custo_medio`; item com saldo inicial pelo cadastro não tem custo médio
+  (89 no sistema). Tela usa custo médio || valor do cadastro e grava esse custo no item quando em branco; Seção 484
+  faz o gatilho do saldo inicial gravar `custo_medio` vazio = `valor_unitario`.
+- 52 (transferência só mexe no estoque ao emitir NF): comportamento previsto, documentado na Olívia.
+

@@ -93,6 +93,12 @@ const STATUS_LABEL: Record<string, { txt: string; bg: string; cor: string }> = {
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 
+// Custo do item na transferência: custo médio; sem ele, o valor do cadastro (o mesmo que as operações usam na baixa).
+// Item criado em Cadastros com saldo inicial não tem custo médio até a 1ª NF, e a semente vinha a R$ 0,00 (aula 11/12/2026).
+function custoDoItem(ins?: { custo_medio?: number | null; valor_unitario?: number | null } | null): number {
+  return Number(ins?.custo_medio) || Number(ins?.valor_unitario) || 0;
+}
+
 export default function TransferenciasEstoquePage() {
   const { fazendaId, contaId } = useAuth();
 
@@ -529,7 +535,8 @@ export default function TransferenciasEstoquePage() {
         insumo_id:      it.insumo_id,
         quantidade:     parseFloat(it.quantidade.replace(",", ".")),
         unidade_medida: it.unidade_medida,
-        custo_unitario: it.custo_unitario ? parseFloat(it.custo_unitario.replace(",", ".")) : null,
+        // Em branco: grava o custo que a tela mostrou (custo médio ou valor do cadastro) — a entrada no destino fica valorizada
+        custo_unitario: it.custo_unitario ? parseFloat(it.custo_unitario.replace(",", ".")) : (custoDoItem(todosInsumos.find(x => x.id === it.insumo_id)) || null),
         variedade:      it.variedade || null,
         lote_semente:   it.lote_semente || null,
         ...(() => { const d = donoDoItem(it).dono; return d && d !== form.fazendaOrigemId ? { fazenda_estoque_id: d } : {}; })(),
@@ -1205,7 +1212,7 @@ export default function TransferenciasEstoquePage() {
                     {itens.map((it, i) => {
                       const insumoSel = todosInsumos.find(x => x.id === it.insumo_id);
                       const qtd = parseFloat(it.quantidade.replace(",", ".")) || 0;
-                      const custo = parseFloat(it.custo_unitario.replace(",", ".")) || (insumoSel?.custo_medio ?? 0);
+                      const custo = parseFloat(it.custo_unitario.replace(",", ".")) || custoDoItem(insumoSel);
                       const total = qtd * custo;
                       const isSemente = insumoSel?.categoria === "semente";
                       return (
@@ -1425,7 +1432,7 @@ export default function TransferenciasEstoquePage() {
         const itensD = detalhe.itens ?? [];
         const totalProd = itensD.reduce((s, it) => {
           const ins = todosInsumos.find(x => x.id === it.insumo_id);
-          return s + (it.valor_total ?? (it.custo_unitario ?? ins?.custo_medio ?? 0) * it.quantidade);
+          return s + (it.valor_total ?? (it.custo_unitario ?? custoDoItem(ins)) * it.quantidade);
         }, 0);
 
         // Monta infCpl
@@ -1621,7 +1628,7 @@ export default function TransferenciasEstoquePage() {
                         {itensD.map((it, idx) => {
                           const ins = todosInsumos.find(x => x.id === it.insumo_id);
                           const nome = ins?.nome ?? it.insumo_id;
-                          const vlUnit = it.custo_unitario ?? ins?.custo_medio ?? 0;
+                          const vlUnit = it.custo_unitario ?? custoDoItem(ins);
                           const vlTotal = it.valor_total ?? vlUnit * it.quantidade;
                           const tdSt: React.CSSProperties = { padding: "3px 4px", borderRight: B, borderBottom: idx < itensD.length - 1 ? B : "none", verticalAlign: "top" };
                           return (

@@ -530,12 +530,37 @@ function CadastrosInner() {
   // tem depósito) e com mais de uma fazenda no cliente, a tela pergunta a fazenda — antes caía sempre na fazenda do
   // contexto e a operação feita na outra fazenda deixava o saldo dela negativo (relatório de aula, 11/12/2026).
   const [fFazSaldo, setFFazSaldo] = useState("");
+  // Data do saldo inicial: a entrada de "estoque_inicial" nascia com a data do cadastro, depois das operações retroativas
+  // já lançadas (aula 11/12/2026: Kardex do Herbicida fechava 400 L com a Posição em 200 L). Padrão: hoje.
+  const [fDataSaldo, setFDataSaldo] = useState("");
+  const pedeDataSaldo = () => !editIns && (parseFloat(fIns.estoque) || 0) !== 0;
+  async function gravarDataSaldoInicial(insumoId: string) {
+    if (!fDataSaldo || fDataSaldo === hojeLocal() || !insumoId) return;
+    const res = await fetch("/api/estoque/data-saldo-inicial", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ insumo_id: insumoId, data: fDataSaldo }),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({})) as { error?: string };
+      alert(`Item salvo, mas a data do saldo inicial ficou como hoje: ${j.error ?? `erro ${res.status}`}. Ajuste em Estoque → Kardex.`);
+    }
+  }
   const rotuloDeposito = (d: Deposito) => fazendas.length > 1 ? `${d.nome} · ${fazendas.find(f => f.id === d.fazenda_id)?.nome ?? ""}` : d.nome;
   const pedeFazendaSaldo = (semDeposito = false) => !editIns && fazendas.length > 1 && (parseFloat(fIns.estoque) || 0) > 0 && (semDeposito || !fIns.deposito_id);
   const fazendaDoItemNovo = (semDeposito = false) =>
     (!semDeposito && depositos.find(d => d.id === fIns.deposito_id)?.fazenda_id) || (pedeFazendaSaldo(semDeposito) ? fFazSaldo : "") || fazIdEff!;
   const faltaFazendaSaldo = (semDeposito = false) => pedeFazendaSaldo(semDeposito) && !fFazSaldo;
-  const campoFazendaSaldo = (semDeposito = false) => pedeFazendaSaldo(semDeposito) ? (
+  const campoFazendaSaldo = (semDeposito = false) => <>
+    {pedeDataSaldo() && (
+      <div>
+        <label data-arato-label="true" style={lbl}>Data do saldo inicial</label>
+        <input type="date" style={inp} value={fDataSaldo || hojeLocal()} max={hojeLocal()} onChange={e => setFDataSaldo(e.target.value)} />
+        <div style={{ fontSize: 10, color: "#666", marginTop: 3 }}>Dia em que o estoque tinha esse saldo. Operações lançadas com data anterior saem antes dele.</div>
+      </div>
+    )}
+    {campoFazendaSaldoSo(semDeposito)}
+  </>;
+  const campoFazendaSaldoSo = (semDeposito = false) => pedeFazendaSaldo(semDeposito) ? (
     <div>
       <label data-arato-label="true" style={lbl}>Fazenda do saldo inicial *</label>
       <SelectField style={inp} value={fFazSaldo} onChange={e => setFFazSaldo(e.target.value)}>
@@ -3783,7 +3808,7 @@ function CadastrosInner() {
                 deposito_id: ins.deposito_id ?? "", bomba_id: "", principio_ativo_id: "",
                 numero_serie: "", foto_url: "",
               } : { nome: "", categoria: cat, subgrupo: "", cultura_id: "", ncm: "", unidade: defaultUnit as Insumo["unidade"], fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setFFazSaldo(""); setModalIns(true);
+              setFFazSaldo(""); setFDataSaldo(""); setModalIns(true);
             };
 
             const salvarCombLubri = async () => {
@@ -3814,6 +3839,7 @@ function CadastrosInner() {
                   setInsumos(x => x.map(r => r.id === editIns.id ? { ...r, ...semEstoque } : r));
                 } else {
                   const n = await criarInsumo(payload);
+                  await gravarDataSaldoInicial(n.id);
                   setInsumos(x => [...x, n].sort((a,b) => a.nome.localeCompare(b.nome)));
                 }
                 setModalIns(false);
@@ -4919,7 +4945,7 @@ function CadastrosInner() {
                 principio_ativo_id: ins.principio_ativo_id ?? "",
                 numero_serie: "", foto_url: "",
               } : { nome: "", categoria: "defensivo", subgrupo: "", cultura_id: "", ncm: "", unidade: "L", fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setFFazSaldo(""); setModalIns(true);
+              setFFazSaldo(""); setFDataSaldo(""); setModalIns(true);
             };
 
             const salvarIns = async () => {
@@ -4966,6 +4992,7 @@ function CadastrosInner() {
                   });
                   if (!res.ok) { const j = await res.json(); setErroModal(j.erro || "Erro ao salvar insumo"); return; }
                   const n = await res.json() as Insumo;
+                  await gravarDataSaldoInicial(n.id);
                   setInsumos(x => [...x, n].sort((a, b) => a.nome.localeCompare(b.nome)));
                 }
                 setModalIns(false);
@@ -5357,7 +5384,7 @@ function CadastrosInner() {
                 lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "",
                 numero_serie: "", foto_url: "",
               });
-              setFFazSaldo(""); setModalIns(true);
+              setFFazSaldo(""); setFDataSaldo(""); setModalIns(true);
             };
 
             const salvarProd = async () => {
@@ -5396,6 +5423,7 @@ function CadastrosInner() {
                   setInsumos(x => x.map(r => r.id === editIns.id ? { ...r, ...semEstoque } : r));
                 } else {
                   const n = await criarInsumo(payload);
+                  await gravarDataSaldoInicial(n.id);
                   setInsumos(x => [...x, n].sort((a, b) => a.nome.localeCompare(b.nome)));
                 }
                 setModalIns(false);
@@ -5665,7 +5693,7 @@ function CadastrosInner() {
                 deposito_id: ins.deposito_id ?? "", bomba_id: ins.bomba_id ?? "", principio_ativo_id: "",
                 numero_serie: ins.numero_serie ?? "", foto_url: ins.foto_url ?? "",
               } : { nome: "", categoria: "geral" as Insumo["categoria"], subgrupo: "", cultura_id: "", ncm: "", unidade: "un", fabricante: "", estoque: "0", estoque_minimo: "0", valor_unitario: "0", lote: "", validade: "", deposito_id: "", bomba_id: "", principio_ativo_id: "", numero_serie: "", foto_url: "" });
-              setFFazSaldo(""); setModalIns(true);
+              setFFazSaldo(""); setFDataSaldo(""); setModalIns(true);
             };
 
             const salvarIt = async () => {
@@ -5699,6 +5727,7 @@ function CadastrosInner() {
                   setInsumos(x => x.map(r => r.id === editIns.id ? { ...r, ...semEstoque } : r));
                 } else {
                   const n = await criarInsumo(payload);
+                  await gravarDataSaldoInicial(n.id);
                   setInsumos(x => [...x, n].sort((a, b) => a.nome.localeCompare(b.nome)));
                 }
                 setModalIns(false);

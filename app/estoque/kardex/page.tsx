@@ -106,31 +106,27 @@ export default function Kardex() {
     setCarregando(true);
     setGerado(false);
 
-    // 1. Movimentações ANTES do período — de todas as fazendas da conta
-    let qAntes = supabase
-      .from("movimentacoes_estoque")
-      .select("*, ciclos(descricao)")
-      .in("fazenda_id", fazendaIds)
-      .eq("insumo_id", insumoId)
-      .lt("data", dataIni)
-      .order("data", { ascending: true });
-    // Supabase builder é imutável — reatribuir para aplicar filtro
-    if (depositoId) qAntes = qAntes.eq("deposito_id", depositoId);
-
-    // 2. Movimentações NO período
-    let qPeriodo = supabase
-      .from("movimentacoes_estoque")
-      .select("*, ciclos(descricao)")
-      .in("fazenda_id", fazendaIds)
-      .eq("insumo_id", insumoId)
-      .gte("data", dataIni)
-      .lte("data", dataFim)
-      .order("data", { ascending: true });
-    if (depositoId) qPeriodo = qPeriodo.eq("deposito_id", depositoId);
-
-    const [{ data: antes, error: e1 }, { data: periodo, error: e2 }] = await Promise.all([qAntes, qPeriodo]);
-    if (e1) console.error("Kardex antes:", e1);
-    if (e2) console.error("Kardex período:", e2);
+    // Movimentações de todas as fazendas da conta, em páginas de 1.000 (o Supabase corta em 1.000 linhas por consulta;
+    // item com muito movimento perdia o fim do histórico e o saldo final). A ordem final é a de ordenarCronologico.
+    const buscarMovs = async (antesDoPeriodo: boolean) => {
+      const out: MovComCiclo[] = [];
+      for (let pag = 0; ; pag++) {
+        let q = supabase
+          .from("movimentacoes_estoque")
+          .select("*, ciclos(descricao)")
+          .in("fazenda_id", fazendaIds)
+          .eq("insumo_id", insumoId);
+        q = antesDoPeriodo ? q.lt("data", dataIni) : q.gte("data", dataIni).lte("data", dataFim);
+        // Supabase builder é imutável — reatribuir para aplicar filtro
+        if (depositoId) q = q.eq("deposito_id", depositoId);
+        const { data, error } = await q.order("id").range(pag * 1000, pag * 1000 + 999);
+        if (error) { console.error(antesDoPeriodo ? "Kardex antes:" : "Kardex período:", error); break; }
+        out.push(...((data ?? []) as MovComCiclo[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      return out;
+    };
+    const [antes, periodo] = await Promise.all([buscarMovs(true), buscarMovs(false)]);
 
     // Calcula saldo inicial por custo médio ponderado
     let saldo_qty   = 0;
@@ -142,16 +138,18 @@ export default function Kardex() {
         custo_total = custo_total + m.quantidade * unit;
         saldo_qty   = saldo_qty + m.quantidade;
       } else if (m.tipo === "saida") {
+        // Saldo pode ficar negativo (saída lançada antes da entrada): o Kardex mostra como está, igual à Posição.
+        // Sem saldo, a saída vale pelo custo gravado na baixa.
         const cm = saldo_qty > 0 ? custo_total / saldo_qty : unit;
-        custo_total = Math.max(0, custo_total - m.quantidade * cm);
-        saldo_qty   = Math.max(0, saldo_qty - m.quantidade);
+        custo_total = custo_total - m.quantidade * cm;
+        saldo_qty   = saldo_qty - m.quantidade;
       } else {
         saldo_qty   = m.quantidade;
         custo_total = m.quantidade * unit;
       }
     }
 
-    const cm_inicial = saldo_qty > 0 ? custo_total / saldo_qty : 0;
+    const cm_inicial = saldo_qty !== 0 ? custo_total / saldo_qty : 0;
 
     const resultado: LinhaKardex[] = [];
 
@@ -181,8 +179,9 @@ export default function Kardex() {
       if (m.tipo === "entrada") {
         const novaQtd   = saldo_qty + m.quantidade;
         const novoTotal = custo_total + m.quantidade * unit;
-        cm              = novaQtd > 0 ? novoTotal / novaQtd : unit;
-        custo_total     = novoTotal;
+        // Entrada que só cobre saldo negativo (ou zera): o custo médio passa a ser o da entrada
+        cm              = novaQtd > 0 && saldo_qty >= 0 ? novoTotal / novaQtd : unit;
+        custo_total     = novaQtd > 0 && saldo_qty >= 0 ? novoTotal : novaQtd * unit;
         saldo_qty       = novaQtd;
 
         resultado.push({
@@ -206,9 +205,13 @@ export default function Kardex() {
         });
 
       } else if (m.tipo === "saida") {
-        const qty_saida = Math.min(m.quantidade, saldo_qty);
-        custo_total     = Math.max(0, custo_total - qty_saida * cm);
-        saldo_qty       = Math.max(0, saldo_qty - qty_saida);
+        // Sem travar em zero: saída maior que o saldo (lançada antes da entrada) deixa o saldo negativo, como na
+        // Posição de Estoque. Antes o Kardex parava em 0, valia a saída a R$ 0,00 e a entrada seguinte somava por
+        // cima (Herbicida: Kardex 400 L × Posição 200 L — aula 11/12/2026). Sem saldo, vale o custo gravado na baixa.
+        const custoSaida = saldo_qty > 0 && cm > 0 ? cm : (m.custo_unitario_na_baixa ?? m.valor_unitario ?? cm);
+        if (!(saldo_qty > 0 && cm > 0)) cm = custoSaida;
+        saldo_qty       = saldo_qty - m.quantidade;
+        custo_total     = saldo_qty * cm;
 
         resultado.push({
           id:            m.id,
@@ -221,8 +224,8 @@ export default function Kardex() {
           ciclo_descricao,
           entrada_qty:   0, entrada_unit: 0, entrada_total: 0,
           saida_qty:     m.quantidade,
-          saida_unit:    cm,
-          saida_total:   m.quantidade * cm,
+          saida_unit:    custoSaida,
+          saida_total:   m.quantidade * custoSaida,
           saldo_qty,
           custo_medio:   cm,
           saldo_total:   saldo_qty * cm,

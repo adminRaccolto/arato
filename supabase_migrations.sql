@@ -24825,3 +24825,51 @@ GRANT EXECUTE ON FUNCTION public.gestao_editar_composicao_planos(uuid,jsonb,text
 
 COMMIT;
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+-- Seção 484 — Saída de estoque sem depósito vai para o depósito do item; saldo inicial grava custo médio (11/12/2026)
+-- (1) Plantio, adubação, pulverização, correção de solo, WhatsApp e App Campo gravavam a saída sem depósito, e o saldo
+--     por depósito (transferência: "Neste depósito") não descontava esse consumo — Semente: 144.000 kg no depósito ×
+--     72.000 kg na Posição. Agora, saída (e estorno de exclusão) sem depósito recebe o depósito do item (deposito_id,
+--     senão deposito_padrao_id) quando esse depósito é da mesma fazenda da movimentação. Vale para todas as telas.
+--     Só daqui em diante: as saídas antigas sem depósito não são alteradas (decisão do dono).
+-- (2) Item criado em Cadastros com saldo inicial ficava sem custo médio até a 1ª NF; a transferência mostrava custo
+--     R$ 0,00. O gatilho do saldo inicial passa a gravar custo_medio = valor do cadastro quando estiver vazio.
+CREATE OR REPLACE FUNCTION fn_mov_estoque_deposito_do_item() RETURNS trigger AS $$
+DECLARE v_dep uuid;
+BEGIN
+  IF NEW.deposito_id IS NULL AND NEW.insumo_id IS NOT NULL
+     AND (NEW.tipo = 'saida' OR coalesce(NEW.motivo, '') LIKE 'estorno%') THEN
+    SELECT d.id INTO v_dep
+      FROM insumos i
+      JOIN depositos d ON d.id = coalesce(i.deposito_id, i.deposito_padrao_id)
+     WHERE i.id = NEW.insumo_id
+       AND d.fazenda_id = NEW.fazenda_id;
+    IF v_dep IS NOT NULL THEN NEW.deposito_id := v_dep; END IF;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_mov_estoque_deposito_do_item ON movimentacoes_estoque;
+CREATE TRIGGER trg_mov_estoque_deposito_do_item BEFORE INSERT ON movimentacoes_estoque
+  FOR EACH ROW EXECUTE FUNCTION fn_mov_estoque_deposito_do_item();
+
+CREATE OR REPLACE FUNCTION fn_insumos_saldo_inicial() RETURNS trigger AS $$
+DECLARE v_fazenda uuid;
+BEGIN
+  IF coalesce(NEW.estoque, 0) <> 0 THEN
+    SELECT d.fazenda_id INTO v_fazenda FROM depositos d WHERE d.id = NEW.deposito_id;
+    INSERT INTO movimentacoes_estoque (insumo_id, fazenda_id, deposito_id, tipo, quantidade, data, motivo, origem, observacao, auto, valor_unitario)
+    VALUES (NEW.id, coalesce(v_fazenda, NEW.fazenda_id), NEW.deposito_id, CASE WHEN NEW.estoque > 0 THEN 'entrada' ELSE 'saida' END, abs(NEW.estoque),
+            current_date, 'estoque_inicial', 'cadastro', 'Saldo inicial informado no cadastro do item', true, coalesce(NEW.custo_medio, NEW.valor_unitario));
+    IF NEW.custo_medio IS NULL AND coalesce(NEW.valor_unitario, 0) > 0 THEN
+      UPDATE insumos SET custo_medio = NEW.valor_unitario WHERE id = NEW.id AND custo_medio IS NULL;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- Conferência: deve voltar 1 linha (o gatilho novo)
+SELECT tgname FROM pg_trigger WHERE tgname = 'trg_mov_estoque_deposito_do_item';
+
+NOTIFY pgrst, 'reload schema';
