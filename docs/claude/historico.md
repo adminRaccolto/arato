@@ -980,5 +980,5 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
 - Seção 486: backup + apaga as 18 chaves "Composição do pacote" de cadastros/empresas e tira as duas da composição.
 - Teste novo em `lib/modulos.test.ts`.
 - Pendente com o dono: rodar Seção 486 (Empresas só volta com ela; Cadastros volta com o deploy ou com ela);
-  confirmar se Automações fora de Essencial/Gestão foi intencional (hoje só afeta a conta "teste").
+  Automações fora de Essencial/Gestão: o dono decidiu deixar desligado (12/12), não religar.
 
