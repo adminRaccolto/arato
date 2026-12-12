@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-gestao",
+    data: "12/12/2026",
+    titulo: "Desvinculação da Gestão Arato do MentoraSys",
+    modulos: ["Gestão Arato"],
+    itens: [
+      { tipo: "melhoria", texto: "O cadastro do teste continua no Arato durante a transição do painel comercial. Os novos cadastros ficam no Arato, e o novo ERP terá uma conexão própria." },
+    ],
+    onde: "Cadastro de teste e Admin → Planos & Preços",
+  },
+  {
     versao: "2026.12.11-r",
     data: "11/12/2026",
     titulo: "Expedição de Grãos vira a tela única da saída de grãos",

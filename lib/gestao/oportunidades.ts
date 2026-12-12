@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export function destinoCrmArato() {
-  const endpoint = process.env.ARATO_CRM_WEBHOOK_URL;
-  const token = process.env.ARATO_CRM_WEBHOOK_TOKEN;
+  const endpoint = process.env.ARATO_ERP_CRM_WEBHOOK_URL;
+  const token = process.env.ARATO_ERP_CRM_WEBHOOK_TOKEN;
   if (!endpoint || !token || token.length < 32) return null;
   const url = URL.parse(endpoint);
-  if (!url || url.protocol !== "https:" || url.username || url.password) return null;
+  if (!url || url.protocol !== "https:" || url.username || url.password
+    || url.hostname === "app.raccolto.com.br" || /^(mentora|mentorasys)(-|\.)/i.test(url.hostname)) return null;
   return { url, token };
 }
 
