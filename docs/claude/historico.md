@@ -1002,6 +1002,14 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
   Conciliação compara com extrato importado. Para conferir o saldo: Posição Bancária ou Fluxo de Caixa Realizado (Olívia atualizada).
 - Excluir carga deixava o CR "Receita Grãos (ROM-…)" órfão (Aula 35, título 64086 — já excluído pela tela às 14:45 UTC).
   `DELETE /api/romaneios` agora apaga o título intocado junto e recusa se houver recebimento/borderô/conciliação/adiantamento abatido.
-- Achado para o dono decidir: 4 títulos órfãos iguais no Grupo Ogliari (19853, 19852, 19828 da CJ Selecta e 1799 da BRF, de ago–set,
-  em aberto, R$ 64.684,81 no total). Não mexido.
+- Levantamento dos títulos órfãos (pedido do dono, 12/12), nada alterado:
+  - Ogliari / CJ Selecta: 19828, 19852, 19853 (R$ 61.124,84) — 3 cargas ROM-0001 criadas e apagadas em minutos em 03/09 no contrato
+    barter BRT-2026-085877, que segue com 0 sc entregue. Sobras puras.
+  - Ogliari / BRF: 1799 (R$ 3.559,97, carga do CTR-2026/131) e 1801 (R$ 720.000, Pedido de Venda do CTR-2026/132): os contratos
+    131/132 foram apagados em 25/09 e refeitos como 152/153, que têm os próprios títulos (23928/23929). 1801 duplica o 23929.
+  - Varredura no sistema todo achou mais 2 Pedidos de Venda de contrato apagado: Flávio 18595 (R$ 1.357.104, BRT-2026-FF1D34
+    apagado 12/11; o contrato atual de mesmo número não tem título) e Anderson Matte 21761 (R$ 2.411.308,34, CTR-2026/068 criado e
+    apagado em 9 min em 11/09, sem comprador).
+  - Mesma causa em contratos: `excluirContrato` (lib/db.ts) apaga itens e contrato e deixa o CR "Pedido de Venda" órfão. Proposto ao
+    dono aplicar a regra da carga; aguardando.
 
