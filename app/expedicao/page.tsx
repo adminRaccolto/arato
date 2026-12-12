@@ -236,7 +236,7 @@ function Expedicao() {
       alert(`A carga ${l.r.numero} já tem NF-e (${l.r.nfe_numero ?? "autorizada"}). Cancele a nota no Painel de Notas antes de excluir a carga.`);
       return;
     }
-    if (!(await confirmarAcao({ titulo: "Excluir carga", mensagem: `Excluir a carga ${l.r.numero}? As sacas voltam para o saldo do contrato ${l.contrato?.numero ?? ""}. O título a receber criado por ela não é apagado: confira no Contas a Receber.` }))) return;
+    if (!(await confirmarAcao({ titulo: "Excluir carga", mensagem: `Excluir a carga ${l.r.numero}? As sacas voltam para o saldo do contrato ${l.contrato?.numero ?? ""} e o título a receber criado por ela é excluído junto (se já tiver recebimento, a exclusão é recusada).` }))) return;
     try { await excluirRomaneio(l.r.id); recarregar(); }
     catch (e) { alert("Não foi possível excluir: " + (e instanceof Error ? e.message : String(e))); }
   }

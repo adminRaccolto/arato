@@ -52,6 +52,16 @@ for (const tela of TELAS) {
   }
 }
 
+// Aula 37 (12/12/2026): o CR buscava no banco só os títulos do status da aba aberta ("Em aberto"); depois da baixa o
+// título sumia de Todos/Baixados, que só refiltram o que já foi carregado. Status e origem ficam fora da consulta.
+test("CP/CR não filtram status nem origem na consulta ao banco (as abas refiltram em memória)", () => {
+  for (const tela of TELAS) {
+    const src = readFileSync(new URL(`../../${tela}`, import.meta.url), "utf8");
+    assert.ok(!src.includes('q.in("status_normalizado"'), `${tela}: status voltou para a consulta ao banco`);
+    assert.ok(!src.includes('q.in("origem_tabela"'), `${tela}: origem voltou para a consulta ao banco`);
+  }
+});
+
 // Sincronização automática do SIEG (19/10/2026): sem este cron nenhuma conta atualiza NFs sozinha
 test("vercel.json agenda a sincronização automática do SIEG", () => {
   const v = readFileSync(new URL("../../vercel.json", import.meta.url), "utf8");

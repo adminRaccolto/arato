@@ -994,3 +994,14 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
   O erro "relation t_lanc does not exist" que o editor mostrou deve ter vindo de rodar de novo só um trecho, já sem as tabelas
   temporárias; não afetou nada.
 
+### Sessão de 12 de dezembro de 2026 — Aula 37 (recebimento no CR) e títulos órfãos de carga
+- Título 64090 (R$ 15.000, José Antônio Ribeiro) baixado e certo no banco (conta BANCO DO BRASIL), mas sumia de todas as abas do CR.
+  Causa: o CR abria em "Em aberto" e mandava o status (e a origem) para a consulta; as abas só refiltram em memória, então o título
+  recém-baixado não voltava até clicar Atualizar. Status e origem saíram da consulta, como no CP; guarda em `guarda-telas.test.ts`.
+- "Não achei os R$ 15.000 na Tesouraria nem na Conciliação": a Tesouraria lista só lançamentos `origem_lancamento = 'tesouraria'` e a
+  Conciliação compara com extrato importado. Para conferir o saldo: Posição Bancária ou Fluxo de Caixa Realizado (Olívia atualizada).
+- Excluir carga deixava o CR "Receita Grãos (ROM-…)" órfão (Aula 35, título 64086 — já excluído pela tela às 14:45 UTC).
+  `DELETE /api/romaneios` agora apaga o título intocado junto e recusa se houver recebimento/borderô/conciliação/adiantamento abatido.
+- Achado para o dono decidir: 4 títulos órfãos iguais no Grupo Ogliari (19853, 19852, 19828 da CJ Selecta e 1799 da BRF, de ago–set,
+  em aberto, R$ 64.684,81 no total). Não mexido.
+

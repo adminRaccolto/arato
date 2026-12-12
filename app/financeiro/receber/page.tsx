@@ -321,10 +321,9 @@ export default function ContasAReceberPage() {
       // Crédito de estorno no cartão ('receber' com status 'cartao') vive na fatura, não é conta a receber
       let q = supabase.from("rel_lancamentos").select("*").eq("tipo", "receber").neq("status_normalizado", "cartao");
       q = q.eq("conta_id", contaId);
-      if (fOrigem.size > 0) q = q.in("origem_tabela", Array.from(fOrigem));
-      // "Em aberto" inclui vencidos e parciais; "Vencidos" inclui em aberto com vencimento passado (o status do banco só
-      // vira "vencido" no cron) — a tela refina depois, com o mesmo critério do CP
-      if (fStatus.size > 0) q = q.in("status_normalizado", [...new Set([...fStatus].flatMap(st => st === "em_aberto" || st === "vencido" ? ["em_aberto", "vencido", "vencendo", "parcial"] : [st]))]);
+      // Origem e status NÃO entram na consulta: as abas (Em aberto, Todos, Baixados…) só refiltram o que já está
+      // carregado, como no CP. Antes a tela abria em "Em aberto" e buscava só os abertos; depois de uma baixa o título
+      // sumia de todas as abas até clicar Atualizar (Aula 37, 12/12/2026 — título 64090).
       // Buscando cliente ou nº de NF, o período de vencimento é ignorado: aparecem todas as parcelas
       const nfBusca = (filtrosCol.nf ?? "").trim();
       // Período padrão (hoje até hoje + 60 dias) também é ignorado em atalho/status que olha o passado (Vencidos,
@@ -367,7 +366,7 @@ export default function ContasAReceberPage() {
   // nenhum ao clicar Atualizar). O efeito abaixo NÃO depende de carregar —
   // só de fazenda/conta — pra não disparar uma consulta nova a cada tecla.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazendaId, fazendaIds?.join(","), contaId, fOrigem, fStatus, fDataDe, fDataAte, fBusca, filtrosCol.nf, periodoManual, fAtalho]);
+  }, [fazendaId, fazendaIds?.join(","), contaId, fDataDe, fDataAte, fBusca, filtrosCol.nf, periodoManual, fAtalho]);
 
   // Carrega automaticamente ao abrir a tela (período padrão) — nunca espera
   // o usuário escolher filtro primeiro. Refiltrar é sempre sobre o que já

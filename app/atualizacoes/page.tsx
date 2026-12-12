@@ -7,6 +7,26 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-cr-baixados",
+    data: "12/12/2026",
+    titulo: "Título recebido continua visível no Contas a Receber",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "correcao", texto: "No Contas a Receber, o título recebido sumia de todas as abas (Em aberto, Todos e Baixados) até clicar Atualizar. Agora a tela carrega todos os títulos do período, e as abas só filtram: depois da baixa, o título aparece na hora em Baixados e em Todos, como no Contas a Pagar." },
+    ],
+    onde: "Financeiro → Contas a Receber",
+  },
+  {
+    versao: "2026.12.12-expedicao-exclusao",
+    data: "12/12/2026",
+    titulo: "Excluir carga leva junto o título a receber dela",
+    modulos: ["Comercial & Logística", "Financeiro"],
+    itens: [
+      { tipo: "correcao", texto: "Ao excluir uma carga na Expedição de Grãos (ou um romaneio no Contrato de Grãos), o título a receber que ela criou agora é excluído junto. Antes ele ficava no Contas a Receber sem carga nenhuma. Se o título já tiver recebimento, estiver em borderô ou conciliado, ou se a carga abateu adiantamento do cliente, a exclusão é recusada e a mensagem diz o que desfazer antes." },
+    ],
+    onde: "Comercial & Logística → Expedição de Grãos",
+  },
+  {
     versao: "2026.12.12-financeiro-filtro",
     data: "12/12/2026",
     titulo: "Filtro de produtor fica salvo no Contas a Pagar e a Receber",

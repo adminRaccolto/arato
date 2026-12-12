@@ -105,6 +105,9 @@ _Origem: Sessão 17 — 18 de abril de 2026 · refeita em 11 de dezembro de 2026
   Expedição e pelo Contratos.
 - Regras financeiras do romaneio (iguais às de antes, só mudaram de tela): CR "Receita Grãos" na criação, salvo `recebimento_por_carga`
   (CR nasce da NF) ou adiantamento abatido (FIFO em `adiantamentos_cliente` + `aplicacoes_adiantamento`); reduz o CR previsto do contrato.
+- Excluir carga (`DELETE /api/romaneios`) apaga junto o CR com `romaneio_id` dela e devolve o valor ao CR previsto do contrato.
+  Regra em `lib/expedicao/exclusao-carga.ts` (`planoExclusaoCarga`): título com recebimento, borderô ou conciliado, ou carga com
+  `aplicacoes_adiantamento`, recusa a exclusão (409). A FK `lancamentos.romaneio_id` é ON DELETE SET NULL: sem isso o título ficava órfão.
 - MDF-e real só em Transporte (`/transporte/mdfe?from_carga=1` + `sessionStorage mdfe_prefill_nfe_chave`).
 
 ## Arquitetura — LCDPR + SPED ECD

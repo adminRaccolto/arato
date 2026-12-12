@@ -1286,7 +1286,7 @@ export default function Contratos() {
 
   // ── excluir romaneio ──────────────────────────────────────────
   const deletarRomaneio = async (r: Romaneio & { contratoNumero?: string }) => {
-    if (!confirm(`Excluir romaneio ${r.numero}? As sacas serão estornadas do contrato.`)) return;
+    if (!confirm(`Excluir romaneio ${r.numero}? As sacas serão estornadas do contrato e o título a receber criado por ele é excluído junto.`)) return;
     try {
       // API route usa service_role_key — ignora RLS e já recalcula entregue_sc no banco
       const resultado = await excluirRomaneio(r.id);
