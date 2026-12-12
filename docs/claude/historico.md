@@ -967,5 +967,5 @@ Aprovado: Expedição como tela única, em cima do romaneio de saída.
   quadro de NF aproximada sem romaneio ("Registrar romaneio do destino"), excluir só sem NF, cargas antigas só consulta.
 - Contratos: modal de romaneio, `gerarRomaneio`, `abrirEditarRomaneio` e cópias da classificação removidos; botões levam à
   Expedição. Faturamento: `?remessa_romaneio=` e "+ Nova venda (na Expedição)" no modo contrato.
-- Pendente com o dono: rodar Seção 485; decidir as 3 cargas antigas de `cargas_expedicao` (manter como consulta ou migrar).
+- Pendente com o dono: rodar Seção 485. Decidido 12/12: as 3 cargas antigas de `cargas_expedicao` ficam só como consulta (não migrar).
 

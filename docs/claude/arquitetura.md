@@ -92,7 +92,7 @@ _Origem: Sessão 17 — 18 de abril de 2026 · refeita em 11 de dezembro de 2026
 
 - **Romaneio de saída (`romaneios`) = registro único do caminhão.** Nasce só na Expedição (`components/expedicao/ModalRomaneioSaida.tsx`);
   Contratos de Grãos e Venda por Contrato só têm atalhos (`/expedicao?contrato=<id>&nova=1` / `&editar=<rid>`, `?aba=contratos`).
-  `cargas_expedicao` é legado (3 linhas): só leitura na Expedição; não criar mais.
+  `cargas_expedicao` é legado (3 linhas): só leitura na Expedição ("Cargas do registro anterior"); não criar mais. Decisão do dono 12/12/2026: manter como consulta, não migrar.
 - Rotas por carga (`romaneios.rota`, Seção 485): `direto_comprador` (NF de venda), `transbordo_com_remessa` (NF de remessa —
   `/comercial/faturamento?remessa_romaneio=<id>` abre a remessa com `romaneio_id`), `transbordo_sem_nf` (sem documento, sem MDF-e).
 - Etapa e próximo passo calculados, nunca gravados: `lib/expedicao/etapas.ts` (`etapaDaCarga`). NF = `nfe_status autorizada` ou chave
