@@ -979,7 +979,7 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
   antes de ler `conta_modulos`. A composição não aceita mais `cadastros` (fora de `RECURSOS_EDITAVEIS`).
 - Seção 486: backup + apaga as 18 chaves "Composição do pacote" de cadastros/empresas e tira as duas da composição.
 - Teste novo em `lib/modulos.test.ts`.
-- Pendente com o dono: rodar Seção 486 (Empresas só volta com ela; Cadastros volta com o deploy ou com ela);
+- Seção 486 executada e conferida em 12/12: nenhuma chave "Composição do pacote" de cadastros/empresas restou (backup 18), composição só com automacoes=false em Essencial/Gestão; o único Empresas desligado é o manual do Habio (25/08), que fica.
   Automações fora de Essencial/Gestão: o dono decidiu deixar desligado (12/12), não religar.
 
 ### Sessão de 12 de dezembro de 2026 — Banco de Dúvidas 68–69 (aula de Contas a Pagar)
