@@ -42,8 +42,6 @@ import {
   criarPessoa,
   listarIEsDoProdutor,
   listarCentrosCustoGeralDaConta,
-  listarRegrasClassificacao,
-  aplicarRegraClassificacao,
   listarOperacoesGerenciaisAtivasDaConta,
   verificarExclusaoNf,
   listarMaquinas, criarMaquina, ogDaLista, listarVeiculosUnificados, listarFuncionarios, type VeiculoUnificado,
@@ -57,8 +55,9 @@ import type { ItemDevolucao } from "../../lib/db";
 import { ieDaDevolucao, ieDoDestinatarioNoXml, itemDevolvivel, itensDoXmlNfe, municipioDoDestinatarioNoXml, podeDevolverNf, precoEDescontoDoItem, valoresDaDevolucao, type ValoresDevolucao } from "../../lib/fiscal/devolucao-compra";
 import { SeletorIE, useDadosEmissao } from "./EmissaoNfe";
 import { useAuth } from "../AuthProvider";
-import type { NfEntrada, NfEntradaItem, Insumo, Deposito, BombaCombustivel, Pessoa, CentroCusto, RegraClassificacao, OperacaoGerencial, Maquina, AnoSafra, Ciclo, ProdutorIE, PedidoCompraItem } from "../../lib/supabase";
+import type { NfEntrada, NfEntradaItem, Insumo, Deposito, BombaCombustivel, Pessoa, CentroCusto, OperacaoGerencial, Maquina, AnoSafra, Ciclo, ProdutorIE, PedidoCompraItem } from "../../lib/supabase";
 import { supabase } from "../../lib/supabase";
+import { regraParaItem, regraDoFornecedor, preenchimentoDoItem, ogDaNota, regraDoItemProcessado, mesmaChave, type RegraNf } from "../../lib/fiscal/regras-classificacao";
 import { tipoMaquinaDaDescricao, aquisicaoParaAtualizar } from "../../lib/maquinas/da-nf";
 import InputNumerico from "../InputNumerico";
 import SelectBusca from "../SelectBusca";
@@ -434,7 +433,11 @@ export default function ModalNf({
   const [pedidos, setPedidos]     = useState<PedidoMin[]>([]);
   const [pedidoItensVinculado, setPedidoItensVinculado] = useState<PedidoCompraItem[]>([]);
   const [avisoPedidoItens, setAvisoPedidoItens] = useState("");
-  const [regrasClass, setRegrasClass] = useState<RegraClassificacao[]>([]);
+  // Regras de Classificação: aviso de itens preenchidos e "guardar como regra" ao processar (decisão do dono 11/12/2026)
+  const [avisoRegras, setAvisoRegras] = useState("");
+  const [guardarRegra, setGuardarRegra] = useState(false);
+  const regrasAplicadasRef = useRef("");
+  const [regrasClass, setRegrasClass] = useState<RegraNf[]>([]);
   // Dados do wizard — recarregados para a fazenda específica desta NF
   const [wCentros,    setWCentros]    = useState<CentroCusto[]>([]);
   const [wDepositos,  setWDepositos]  = useState<Deposito[]>([]);
@@ -658,7 +661,12 @@ export default function ModalNf({
     try { setVeiculosAbast(await listarVeiculosUnificados(idsParaNf, "todos")); } catch {}
     try { setMotoristas((await listarFuncionarios(idsParaNf)).filter(f => f.ativo !== false).map(f => ({ id: f.id, nome: f.nome }))); } catch {}
     if (contaId) { try { setProdutoresAbast((await listarProdutoresDaConta(contaId)).map(p => ({ id: p.id, nome: p.nome })).sort((a, b) => a.nome.localeCompare(b.nome))); } catch {} }
-    try { setRegrasClass(await listarRegrasClassificacao(fazendaIds.length ? fazendaIds : fazendaId)); } catch {}
+    // Regras de Classificação do cliente (todas as fazendas): preenchem insumo / centro de custo / OG (ver efeito abaixo)
+    try {
+      const { data: regrasRows } = await supabase.from("regras_classificacao_nf").select("*")
+        .in("fazenda_id", idsParaNf).eq("ativo", true);
+      setRegrasClass((regrasRows ?? []) as RegraNf[]);
+    } catch {}
     // OGs marcadas para NF de Produtos (Seção 455; sem a marca vale a regra antiga: Notas Fiscais ou Contas a Pagar)
     try {
       const ogs = await listarOperacoesGerenciaisAtivasDaConta({ tipo: "despesa", permite: "nf_produtos" }, fazendaId).catch(() => [] as OperacaoGerencial[]);
@@ -731,6 +739,7 @@ export default function ModalNf({
     });
     setItens([ITEM_VAZIO()]);
     setAvisoPedidoItens("");
+    setAvisoRegras(""); setGuardarRegra(false); regrasAplicadasRef.current = "";
     setErr("");
     setXmlSemItens(false);
     setSiegChave("");
@@ -753,6 +762,7 @@ export default function ModalNf({
     await carregarWizardData(nf.fazenda_id ?? fazendaId ?? "");
     setNfEdit(nf);
     setAvisoPedidoItens("");
+    setAvisoRegras(""); setGuardarRegra(false); regrasAplicadasRef.current = "";
     setOrig((nf.origem ?? "manual") as OrigEscolha);
     // "combustivel" não é um TipoEntrada base — mapeia para "insumos" + e_combustivel=true
     // Sem tipo gravado, o CFOP sugere: simples faturamento → Entrega Futura (VEF); remessa de entrega futura → Entrega
@@ -1036,8 +1046,8 @@ export default function ModalNf({
       setIeDestXml((dest?.querySelector("IE")?.textContent ?? "").replace(/\D/g, ""));
 
       // Tenta classificação automática com o CNPJ/nome do emitente
-      const regraHeader = aplicarRegraClassificacao(regrasClass, cnpj, xNome, "", "", "");
-      setSugestaoNome(regraHeader?.nome ?? null);
+      const regraHeader = regraDoFornecedor(regrasClass, cnpj);
+      setSugestaoNome(regraHeader?.operacao_gerencial_id ? (regraHeader.nome_regra || "Regra do fornecedor") : null);
 
       // Pagamento — <pag><detPag><tPag>
       const TPAG_MAP: Record<string, string> = {
@@ -1093,7 +1103,6 @@ export default function ModalNf({
         produtor_id: produtorPorCnpj(destCnpj, destNome) || p.produtor_id,
         // aplica sugestão apenas se o campo ainda não foi preenchido
         operacao_gerencial_id: regraHeader?.operacao_gerencial_id ?? p.operacao_gerencial_id,
-        centro_custo_id:       regraHeader?.centro_custo_id       ?? p.centro_custo_id,
         // Pagamento extraído do XML
         forma_pagamento:   formaPagXml  || p.forma_pagamento,
         data_vencimento_cp: vencISO     || p.data_vencimento_cp,
@@ -1176,8 +1185,7 @@ export default function ModalNf({
           const icmsRetido = CSTS_ST_RETIDO.includes(cstIcms);
           const vIcmsSt = icmsFilho ? parseFloat(getTag(icmsFilho, "vICMSST") || "0") || 0 : 0;
 
-          // tenta regra específica de item; fallback para regra do header
-          const regraItem = aplicarRegraClassificacao(regrasClass, cnpj, xNome, NCM, CFOP, xProd) ?? regraHeader;
+          // insumo / centro de custo vindos das Regras de Classificação: efeito "aplicar regras aos itens"
           return {
             key: crypto.randomUUID(),
             descricao_nf: xProd, ncm: NCM, cfop: CFOP,
@@ -1193,7 +1201,7 @@ export default function ModalNf({
             lotes_semente: [],
             tipo_apropiacao: tipoApropDeCfop(CFOP, "estoque"),
             deposito_id: "", bomba_id: "", maquina_id: "",
-            centro_custo_id: regraItem?.centro_custo_id ?? "",
+            centro_custo_id: "",
             maquinas_rateio: [], horimetro: 0, veiculo_id: "", funcionario_id: "", produtor_id: "",
             cst_icms: cstIcms, icms_retido: icmsRetido, valor_icms_st: vIcmsSt,
           };
@@ -1904,6 +1912,12 @@ export default function ModalNf({
         if (pedAtual && !pedAtual.fiscal) {
           await supabase.from("pedidos_compra").update({ fiscal: true }).eq("id", pedidoVinculadoId);
         }
+      }
+
+      // 3c. "Guardar como regra" marcado: a classificação destes itens vale para as próximas notas do fornecedor
+      if (guardarRegra) {
+        try { await guardarItensComoRegra(); }
+        catch (e) { window.alert(`NF processada, mas as regras não foram guardadas: ${e instanceof Error ? e.message : String(e)}`); }
       }
 
       onSaved();
@@ -2650,6 +2664,71 @@ export default function ModalNf({
     }));
   };
 
+  // ── Regras de Classificação → itens ─────────────────────────
+  // Nota nova (XML/SIEG) ou pendente aberta: item ainda sem insumo e sem centro de custo recebe o que a regra mais
+  // específica do fornecedor/NCM/descrição aponta. Nunca mexe em item já preenchido (pelo usuário, pedido ou import),
+  // nem em ano-safra/ciclo. Roda uma vez por nota (quando regras, catálogo e itens estão carregados).
+  useEffect(() => {
+    if (nfEdit?.status === "processada" || nfEdit?.status === "transferencia") return;
+    if (!regrasClass.length || !insumos.length || !itens.length) return;
+    const cnpj = (cab.emitente_cnpj || "").replace(/\D/g, "");
+    if (!cnpj) return;
+    const chave = `${nfEdit?.id ?? "nova"}|${cnpj}|${itens.map(i => i.key).join(",")}`;
+    if (regrasAplicadasRef.current === chave) return;
+    regrasAplicadasRef.current = chave;
+    const validosIns = new Set(insumos.map(i => i.id));
+    const validosCc = new Set(centros.map(c => c.id));
+    const livres = (it: ItemRascunho) => !it.insumo_id && !it.centro_custo_id && !it.pedido_item_id && !!it.descricao_nf;
+    const regras = itens.map(it => livres(it) ? regraParaItem(regrasClass, cnpj, { ncm: it.ncm, descricao: it.descricao_nf }) : null);
+    const pre = regras.map(r => preenchimentoDoItem(r, validosIns, validosCc));
+    const livresIdx = itens.map((it, i) => livres(it) ? i : -1).filter(i => i >= 0);
+    // Centro de custo da regra só vale em apropriação direta: quando a nota já é direta ou todos os itens livres são diretos
+    const todosDiretos = livresIdx.length > 0 && livresIdx.every(i => pre[i].direto) && itens.every(it => livres(it) || it.tipo_apropiacao === "direto");
+    const usaCc = tipo === "custo_direto" || (todosDiretos && tipo === "insumos" && itens.every(livres));
+    let n = 0;
+    const novos = itens.map((it, i) => {
+      if (!livres(it)) return it;
+      const p = pre[i];
+      if (p.insumo_id && tipo !== "custo_direto") { n++; return { ...it, insumo_id: p.insumo_id }; }
+      if (p.direto && usaCc) { n++; return { ...it, centro_custo_id: p.centro_custo_id ?? "", tipo_apropiacao: "direto" as const }; }
+      return it;
+    });
+    const og = ogDaNota(regrasClass, cnpj, regras);
+    const total = itens.length;
+    // Aplica fora do corpo do efeito (o ref acima garante que roda uma vez por nota)
+    queueMicrotask(() => {
+      if (og) setCab(p => p.operacao_gerencial_id ? p : { ...p, operacao_gerencial_id: og });
+      if (!n) return;
+      if (usaCc && tipo === "insumos") setTipo("custo_direto");
+      setItens(novos);
+      setAvisoRegras(`${n} de ${total} item(ns) preenchido(s) pelas Regras de Classificação. Confira, aponte ano-safra/ciclo e processe.`);
+    });
+  }, [regrasClass, insumos, centros, itens, cab.emitente_cnpj, cab.operacao_gerencial_id, tipo, nfEdit?.id, nfEdit?.status]);
+
+  /** "Guardar como regra": cada item classificado vira (ou atualiza) a regra fornecedor + descrição + NCM. */
+  async function guardarItensComoRegra() {
+    if (!nfEdit) return;
+    const cnpj = (cab.emitente_cnpj || nfEdit.emitente_cnpj || "").replace(/\D/g, "");
+    if (!cnpj) return;
+    const fazRegra = nfEdit.fazenda_id ?? fazendaId ?? "";
+    for (const it of itens) {
+      const direto = it.tipo_apropiacao === "direto";
+      const nova = regraDoItemProcessado({
+        fazenda_id: fazRegra, cnpj, emitente: cab.emitente_nome, descricao: it.descricao_nf, ncm: it.ncm,
+        insumo_id: it.insumo_id, centro_custo_id: it.centro_custo_id, direto, operacao_gerencial_id: cab.operacao_gerencial_id,
+      });
+      if (!nova) continue;
+      const existente = regrasClass.find(r => mesmaChave(r, cnpj, it.descricao_nf, it.ncm));
+      if (existente) {
+        await supabase.from("regras_classificacao_nf").update({
+          insumo_id: nova.insumo_id, centro_custo_id: nova.centro_custo_id, operacao_gerencial_id: nova.operacao_gerencial_id, ativo: true,
+        }).eq("id", existente.id);
+      } else {
+        await supabase.from("regras_classificacao_nf").insert(nova);
+      }
+    }
+  }
+
   // Associação automática por princípio ativo desligada (27/10/2026): casava a descrição da NF palavra por palavra com
   // nomes comerciais ("SOJA" → inoculante Bradyrhizobium) e mandava sementes e outros produtos para o estoque por
   // princípio ativo em vez do item do cadastro. Todo item de NF vai para um item do cadastro.
@@ -3137,16 +3216,13 @@ export default function ModalNf({
                           // Classificação automática + match de fornecedor ao sair do campo CNPJ
                           const cnpj = e.target.value;
                           const pessoaId = pessoaPorCnpj(cnpj);
-                          const regra = aplicarRegraClassificacao(regrasClass, cnpj, cab.emitente_nome, "", "", "");
+                          const regra = regraDoFornecedor(regrasClass, cnpj);
                           setCab(p => ({
                             ...p,
                             pessoa_id: pessoaId || p.pessoa_id,
-                            ...(regra ? {
-                              operacao_gerencial_id: regra.operacao_gerencial_id ?? p.operacao_gerencial_id,
-                              centro_custo_id:       regra.centro_custo_id       ?? p.centro_custo_id,
-                            } : {}),
+                            operacao_gerencial_id: p.operacao_gerencial_id || regra?.operacao_gerencial_id || "",
                           }));
-                          if (regra) setSugestaoNome(regra.nome);
+                          if (regra?.operacao_gerencial_id) setSugestaoNome(regra.nome_regra || "Regra do fornecedor");
                         }}
                         placeholder="00.000.000/0001-00"
                         style={inp}
@@ -3563,6 +3639,11 @@ export default function ModalNf({
                           {wizardResyncando ? "Re-sincronizando…" : "🔄 Re-sincronizar do SIEG"}
                         </button>
                       )}
+                    </div>
+                  )}
+                  {avisoRegras && !viewOnly && (
+                    <div style={{ background: "#D5E8F5", border: "0.5px solid #1A487040", borderRadius: 8, padding: "8px 14px", marginBottom: 14, fontSize: 12, color: "#0B2D50" }}>
+                      {avisoRegras}
                     </div>
                   )}
                   {avisoPedidoItens && !viewOnly && (
@@ -4433,6 +4514,13 @@ export default function ModalNf({
                             style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#7A5200", cursor: "pointer" }}>
                             <input type="checkbox" checked={enviarAprovacao} onChange={e => setEnviarAprovacao(e.target.checked)} />
                             Enviar para Aprovação
+                          </label>
+                        )}
+                        {nfEdit?.status !== "processada" && (cab.emitente_cnpj || "").replace(/\D/g, "") && (
+                          <label title="Na próxima nota deste fornecedor, os mesmos produtos já vêm com o insumo (ou o centro de custo) que você escolheu aqui. A regra aparece em Configurações → Regras de Classificação."
+                            style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#7A5200", cursor: "pointer" }}>
+                            <input type="checkbox" checked={guardarRegra} onChange={e => setGuardarRegra(e.target.checked)} />
+                            Guardar como regra
                           </label>
                         )}
                         <button data-arato-button="secondary" style={btnR} onClick={async () => {

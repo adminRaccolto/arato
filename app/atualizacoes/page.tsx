@@ -7,6 +7,20 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-n",
+    data: "11/12/2026",
+    titulo: "Regras de Classificação passam a preencher as notas (pré-lançamento)",
+    modulos: ["Documentos Fiscais", "Configurações"],
+    itens: [
+      { tipo: "correcao", texto: "As Regras de Classificação nunca eram aplicadas: só uma importação antiga do SIEG, que nenhum cliente usava, as lia, e a tela de lançar a nota procurava as regras num lugar que não existe. Agora a importação do SIEG (7h, 10h, 13h e 16h) e a nota lançada por XML preenchem os itens pela regra mais específica (fornecedor + descrição vale mais que só NCM)." },
+      { tipo: "novidade", texto: "Notas de Fornecedores: nota pendente com itens já associados aparece como Pré-lançada (ou Pré-lançada 3/5). Nada entra no estoque nem no financeiro até alguém conferir, apontar ano-safra/ciclo e processar." },
+      { tipo: "novidade", texto: "Ao processar uma nota, marque Guardar como regra: na próxima nota do mesmo fornecedor, os mesmos produtos já chegam com o insumo (ou o centro de custo) escolhido." },
+      { tipo: "melhoria", texto: "Tela de regras: NF Produto agora aceita insumo (entra no estoque) e centro de custo (apropriação direta); a Operação Gerencial da regra preenche a nota; as regras valem para todas as fazendas do cliente. Ano-safra e ciclo nunca ficam na regra." },
+      { tipo: "melhoria", texto: "Automações: o card Importação Automática SIEG mostra a importação de verdade (CPF/CNPJ monitorados, horários e última busca), com Pausar/Retomar e Executar. O card antigo, que nunca importou nenhuma nota, foi retirado." },
+    ],
+    onde: "Documentos Fiscais → Regras de Classificação Automática · Documentos Fiscais → Notas de Fornecedores · Comercial & Logística → ⚡ Ligar / Desligar SIEG",
+  },
+  {
     versao: "2026.12.11-m",
     data: "11/12/2026",
     titulo: "Novos valores de agentes de IA e Arato Campo avulso",

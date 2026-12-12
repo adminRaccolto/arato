@@ -1,4 +1,9 @@
 /**
+ * ⚠ DESLIGADA em 11/12/2026: saiu do vercel.json e do card de Automações. Gravava num painel antigo
+ * (nf_importadas_sieg, sem uso — 0 notas) e nunca rodou em nenhum cliente. A importação automática de
+ * verdade é /api/cron/sieg-auto → /api/integracoes/sieg-sync (nf_entradas), que agora aplica as Regras
+ * de Classificação (lib/fiscal/regras-classificacao.ts). Mantida só como referência; não religar.
+ *
  * GET /api/cron/sieg-sync
  * Cron 1× ao dia: 11h UTC (8h BRT) — comentário antigo dizia "2× ao dia"
  * (11h + 20h UTC), mas vercel.json só tem a entrada das 11h; corrigido pra

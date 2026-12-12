@@ -606,6 +606,34 @@ export default function DocumentosFiscaisPage() {
     if (fBuscaEm === "chave") return chave();
     return num() || nome(d.participante_nome, d.participante_cnpj) || nome(d.destinatario_nome, d.destinatario_cnpj) || chave();
   };
+  // "Pré-lançada": NF pendente com itens já associados (pelas Regras de Classificação na importação ou pelo usuário).
+  // Continua pendente — nada no estoque nem no financeiro até alguém conferir, apontar ano-safra/ciclo e processar.
+  const [preLanc, setPreLanc] = useState<Record<string, { ok: number; total: number }>>({});
+  useEffect(() => {
+    const ids = (resultado ?? []).filter(d => d.tipo_doc === "NF" && d.origem_tabela === "nf_entradas" && d.status_normalizado === "pendente").map(d => d.id);
+    if (!ids.length) { setPreLanc({}); return; }
+    let vivo = true;
+    (async () => {
+      const mapa: Record<string, { ok: number; total: number }> = {};
+      for (let i = 0; i < ids.length; i += 150) {
+        const lote = ids.slice(i, i + 150);
+        for (let de = 0; ; de += 1000) {
+          const { data, error } = await supabase.from("nf_entrada_itens").select("id, nf_entrada_id, insumo_id, centro_custo_id, tipo_apropiacao")
+            .in("nf_entrada_id", lote).order("id").range(de, de + 999);
+          if (error || !vivo) return;
+          for (const it of data ?? []) {
+            const m = (mapa[it.nf_entrada_id as string] ??= { ok: 0, total: 0 });
+            m.total++;
+            if (it.insumo_id || (it.tipo_apropiacao === "direto" && it.centro_custo_id)) m.ok++;
+          }
+          if (!data || data.length < 1000) break;
+        }
+      }
+      if (vivo) setPreLanc(mapa);
+    })();
+    return () => { vivo = false; };
+  }, [resultado]);
+
   const linhas = (resultado ?? []).filter(d => {
     if (fTipo.size > 0 && !fTipo.has(d.tipo_doc)) return false;
     if (fStatus.size > 0 && !fStatus.has(d.status_normalizado ?? "")) return false;
@@ -979,7 +1007,16 @@ export default function DocumentosFiscaisPage() {
                     </td>
                     <td style={{ padding: "7px 10px", textAlign: "right", fontWeight: 600 }}>{fmtBRL(d.valor_total)}</td>
                     <td style={{ padding: "7px 10px" }}>
-                      <span style={{ fontSize: 10, fontWeight: 700, background: sm?.bg ?? "#eee", color: sm?.color ?? "#555", padding: "2px 8px", borderRadius: 8 }}>{sm?.label ?? d.status_normalizado}</span>
+                      {(() => {
+                        const pl = d.status_normalizado === "pendente" ? preLanc[d.id] : undefined;
+                        if (pl && pl.ok > 0) return (
+                          <span title={`${pl.ok} de ${pl.total} item(ns) já associados (Regras de Classificação ou lançamento). Falta conferir, apontar ano-safra/ciclo e processar — nada entrou no estoque nem no financeiro.`}
+                            style={{ fontSize: 10, fontWeight: 700, background: "#D5E8F5", color: "#0B2D50", padding: "2px 8px", borderRadius: 8, whiteSpace: "nowrap" }}>
+                            Pré-lançada{pl.ok < pl.total ? ` ${pl.ok}/${pl.total}` : ""}
+                          </span>
+                        );
+                        return <span style={{ fontSize: 10, fontWeight: 700, background: sm?.bg ?? "#eee", color: sm?.color ?? "#555", padding: "2px 8px", borderRadius: 8 }}>{sm?.label ?? d.status_normalizado}</span>;
+                      })()}
                       {/* Ações na própria linha: abrir/excluir não dependem do resumo que abre no clique (Aula 24) */}
                       {d.tipo_doc === "NF" && (
                         <button type="button" onClick={e => { e.stopPropagation(); setPopover(null); abrirDocumento(d); }} title="Abrir a NF"

@@ -13,6 +13,7 @@ import { createClient } from "../../../../lib/supabase-servidor";
 import { baixarXmlsSieg, baixarXmlsSiegChunked, buscarXmlNfePorChaveSieg, baixarEventosCancelamentoSieg, parseEventoCancelamentoXml, parseNFeXml, parseCTeXml, parseEventoCancelamentoCteXml, credenciaisEnv, credenciaisValidas } from "../../../../lib/sieg";
 import { exigirAcessoFazenda, ehChamadaInterna } from "../../../../lib/api-auth";
 import { atualizarFalhas, documentosMonitorados, falhasParaTentar, janelaDaEmissao, type FalhaRodada, type FalhaSieg } from "../../../../lib/fiscal/sieg-monitoramento";
+import { regraParaItem, preenchimentoDoItem, ogDaNota, type RegraNf } from "../../../../lib/fiscal/regras-classificacao";
 import { prepararConsultaSieg, periodoSieg, correspondeConsultaSieg, autenticacaoSiegRecusada, mensagemCredencialSieg, type PedidoConsultaSieg } from "../../../../lib/fiscal/sieg-consulta";
 
 // Teto de trabalho por chamada: passou disso, para de buscar/processar (sem avançar a marca) e responde normalmente,
@@ -267,6 +268,44 @@ export async function POST(req: NextRequest) {
       const candidatas = new Set(xmlsNFe.map(x => parseNFeXml(x.xml)).filter(n => n && correspondeConsultaSieg(n, consulta, cnpjs)).map(n => n!.chave));
       if (candidatas.size > 1) return NextResponse.json({ erro: "Mais de uma NF-e corresponde à busca. Informe a série ou a chave de acesso; nenhuma nota foi importada." }, { status: 409 });
     }
+    // Regras de Classificação do cliente (todas as fazendas da conta): preenchem insumo / centro de custo / OG dos itens.
+    // A nota continua pendente ("pré-lançada") — ano-safra, ciclo e a confirmação ficam com o usuário ao processar.
+    const { data: regrasRows } = await db.from("regras_classificacao_nf")
+      .select("id, tipo_nf, cnpj_emitente, ncm, descricao_contem, insumo_id, centro_custo_id, operacao_gerencial_id, ativo, created_at, qtd_aplicacoes")
+      .in("fazenda_id", fazendaIdsDaConta).eq("ativo", true);
+    const regrasNf = (regrasRows ?? []) as RegraNf[];
+    const idsInsumoRegras = [...new Set(regrasNf.map(r => r.insumo_id).filter(Boolean) as string[])];
+    const idsCcRegras = [...new Set(regrasNf.map(r => r.centro_custo_id).filter(Boolean) as string[])];
+    const insumosValidos = new Set<string>();
+    const centrosValidos = new Set<string>();
+    for (let i = 0; i < idsInsumoRegras.length; i += 200) {
+      const { data } = await db.from("insumos").select("id").in("id", idsInsumoRegras.slice(i, i + 200)).is("mesclado_em", null);
+      (data ?? []).forEach(x => insumosValidos.add(x.id as string));
+    }
+    for (let i = 0; i < idsCcRegras.length; i += 200) {
+      const { data } = await db.from("centros_custo").select("id").in("id", idsCcRegras.slice(i, i + 200));
+      (data ?? []).forEach(x => centrosValidos.add(x.id as string));
+    }
+    const aplicacoesRegra = new Map<string, number>();
+    /** Itens com o que a regra preenche + OG / tipo de entrada da nota (só quando todos os itens são apropriação direta). */
+    function classificarPelasRegras<T extends { descricao_produto: string; ncm: string | null }>(cnpjEmit: string, itens: T[]) {
+      if (!regrasNf.length || !itens.length) return { itens, og: null as string | null, tipoEntrada: null as string | null };
+      const regras = itens.map(it => regraParaItem(regrasNf, cnpjEmit, { ncm: it.ncm, descricao: it.descricao_produto }));
+      const pre = regras.map(r => preenchimentoDoItem(r, insumosValidos, centrosValidos));
+      const todosDiretos = pre.every(p => p.direto);
+      const saida = itens.map((it, i) => {
+        const p = pre[i];
+        if (p.insumo_id) return { ...it, insumo_id: p.insumo_id };
+        // Centro de custo só faz sentido em apropriação direta: aplica quando a nota inteira é direta
+        if (p.direto && todosDiretos) return { ...it, centro_custo_id: p.centro_custo_id, tipo_apropiacao: "direto" };
+        return it;
+      });
+      for (const p of pre) {
+        if (p.regra_id && (p.insumo_id || (p.direto && todosDiretos))) aplicacoesRegra.set(p.regra_id, (aplicacoesRegra.get(p.regra_id) ?? 0) + 1);
+      }
+      return { itens: saida, og: ogDaNota(regrasNf, cnpjEmit, regras), tipoEntrada: todosDiretos ? "custo_direto" : null };
+    }
+
     let importados_nfe = 0;
     let duplicados_nfe = 0;
     const erros: string[] = [...falhaDownload, ...avisosRetry];
@@ -324,7 +363,7 @@ export async function POST(req: NextRequest) {
       }
 
       const fazNf = fazendaDoDestino.get(soDig(nfe.cnpj_destinatario || cnpj_destino)) ?? fazenda_id;
-      const itensPayload = nfe.itens.map(item => ({
+      const itensBrutos = nfe.itens.map(item => ({
         fazenda_id: dup?.fazenda_id ?? fazNf,
         descricao_produto: item.descricao,
         descricao_nf:      item.descricao,
@@ -338,6 +377,8 @@ export async function POST(req: NextRequest) {
         tipo_apropiacao:   "estoque",
         alerta_preco:      false,
       }));
+      const pelasRegras = classificarPelasRegras(nfe.cnpj_emitente, itensBrutos);
+      const itensPayload = pelasRegras.itens;
 
       // Salva XML no Storage (sempre — novo ou reimport)
       const xmlPath = `nfs-sieg/${fazenda_id}/${nfe.chave}.xml`;
@@ -386,6 +427,8 @@ export async function POST(req: NextRequest) {
           if (!itensExistentes?.length) {
             const { error: itensErr } = await db.from("nf_entrada_itens").insert(itensPayload.map(it => ({ ...it, nf_entrada_id: dup.id })));
             if (itensErr) { erros.push(`NF ${nfe.numero}: ${itensErr.message}`); falha(nfe, cnpj_destino, itensErr.message); continue; }
+            const extrasCab = { ...(pelasRegras.og ? { operacao_gerencial_id: pelasRegras.og } : {}), ...(pelasRegras.tipoEntrada ? { tipo_entrada: pelasRegras.tipoEntrada } : {}) };
+            if (Object.keys(extrasCab).length) await db.from("nf_entradas").update(extrasCab).eq("id", dup.id).is("operacao_gerencial_id", null);
           }
         }
         importados_nfe++;
@@ -414,6 +457,9 @@ export async function POST(req: NextRequest) {
           nome_destinatario: nfe.nome_destinatario,
           status:            "pendente",
           origem:            "sieg",
+          // Preenchido pelas Regras de Classificação (nota segue pendente até alguém confirmar)
+          ...(pelasRegras.og ? { operacao_gerencial_id: pelasRegras.og } : {}),
+          ...(pelasRegras.tipoEntrada ? { tipo_entrada: pelasRegras.tipoEntrada } : {}),
           xml_storage_path:  xmlStorageOk ? xmlPath : null,
           observacao:        `Importado via Sieg DFe em ${new Date().toLocaleDateString("pt-BR")}${nfe.ie_emitente ? ` — IE: ${nfe.ie_emitente}` : ""}`,
         })
@@ -570,6 +616,13 @@ export async function POST(req: NextRequest) {
       total_importado:  String((parseInt(String(cfg.total_importado || "0")) + importados_nfe)),
       ultima_execucao_ts: new Date().toISOString(),
     };
+
+    // Contador da tela de regras (Aplicações / Última)
+    const agoraRegra = new Date().toISOString();
+    for (const [regraId, n] of aplicacoesRegra) {
+      const atual = regrasNf.find(r => r.id === regraId)?.qtd_aplicacoes ?? 0;
+      await db.from("regras_classificacao_nf").update({ qtd_aplicacoes: atual + n, ultima_aplicacao: agoraRegra }).eq("id", regraId);
+    }
 
     // relê a config antes de gravar: a sincronização de NFS-e pode ter gravado a marca dela neste intervalo
     const { data: fresca } = await db.from("configuracoes_modulo").select("config").eq("fazenda_id", fazCfg).eq("modulo", "sieg").maybeSingle();

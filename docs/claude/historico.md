@@ -879,3 +879,22 @@ movimentos). Aplicado só nos 14 pares que ficam ≥ 0: 69 movimentos (Raccolto 
 `deposito_id` com guarda `deposito_id IS NULL`; 69/69. Conferência: Semente de Soja Exemplo no Barracão = 74.000 kg.
 Prévia `relatorios/backfill-deposito-saidas-2026-12-11.xlsx`; backup `backup/mov_estoque_deposito_backfill_2026-12-11.json`
 (desfazer = `deposito_id = null` nesses ids).
+
+### Sessão de 11 de dezembro de 2026 — Regras de Classificação passam a valer (pré-lançamento)
+
+Pergunta do dono: a regra de classificação funciona? Diagnóstico: 169 regras, 0 aplicações. Só `/api/cron/sieg-sync`
+(painel antigo `nf_importadas_sieg`, 0 notas, nenhuma config ativa) lia `regras_classificacao_nf` — e comparava NCM por
+igualdade ("3808.93" ≠ "38089329"). A importação real (`/api/cron/sieg-auto` → `/api/integracoes/sieg-sync`, 1.217 NFs/mês
+em `nf_entradas`) não usava regra; o ModalNf lia a tabela `regras_classificacao`, que não existe (erro engolido).
+Decisões do dono: sem "aprender sozinho" (vale o seletor explícito); centro de custo na regra; ano-safra/ciclo sempre
+manuais (apropriação direta sugere o vigente, com confirmação); tudo fica em pré-lançamento — nada processa sozinho.
+Feito: `lib/fiscal/regras-classificacao.ts` (+ teste) — regra mais específica (CNPJ > descrição > NCM por prefixo),
+preenchimento (insumo → estoque; só CC → direto), OG da nota, "guardar como regra". sieg-sync aplica no insert dos
+itens (regras de todas as fazendas da conta; insumo/CC validados; CC só quando a nota inteira é direta →
+`tipo_entrada = custo_direto`; contador `qtd_aplicacoes`). ModalNf: efeito aplica nos itens vazios (nota nova e
+pendente aberta), aviso azul, checkbox "Guardar como regra" ao processar. Documentos: selo "Pré-lançada" (itens com
+insumo ou direto+CC). Tela de regras: insumo/CC em NF Produto, textos. Automações: card do SIEG real (pausar =
+`config.pausado` respeitado pelo sieg-auto), card/modal antigos removidos; cron `sieg-sync` fora do vercel.json.
+Simulação (só leitura, 300 NFs pendentes do SIEG, 902 itens): 71 batem por NCM, 0 preenchidos — as regras atuais
+só têm categoria; o ganho vem das regras com insumo (Guardar como regra). Tela antiga /compras/nf não mexida. NFS-e
+não recebe regras (fica para depois). Não testado em navegador.

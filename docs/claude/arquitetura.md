@@ -288,3 +288,17 @@ depósito próprio, passe-o (o gatilho só preenche vazio).
 O Kardex reproduz a Posição: saída maior que o saldo deixa saldo negativo (não trava em 0); sem saldo, a saída vale
 `custo_unitario_na_baixa`. Entrada que só cobre saldo negativo redefine o custo médio pelo custo da entrada.
 
+
+## Regras de Classificação de NF (11/12/2026)
+
+- Tabela única: `regras_classificacao_nf` (a `regras_classificacao` não existe). Lógica em `lib/fiscal/regras-classificacao.ts`;
+  usada por `/api/integracoes/sieg-sync` (importação real do SIEG) e pelo `ModalNf`. Regras valem para todas as fazendas
+  da conta (carregar com `in("fazenda_id", fazendas da conta)`).
+- Regra mais específica vence: CNPJ (1000) > descrição (100 + tamanho) > NCM por prefixo de dígitos (10 + dígitos); empate
+  = mais recente. Regra sem critério é ignorada. Só categoria = não preenche item.
+- Regra só PREENCHE: insumo (item de estoque) ou centro de custo (apropriação direta, só se a nota inteira for direta).
+  Nunca ano-safra/ciclo. Nunca processa: a nota fica pendente ("Pré-lançada" na lista) até o usuário processar.
+- Item já preenchido (usuário, pedido, import) nunca é sobrescrito.
+- "Guardar como regra" (checkbox no passo 2) cria/atualiza regra fornecedor + descrição exata + NCM.
+- `/api/cron/sieg-sync` e `nf_importadas_sieg` são legado desligado — não religar. Pausa do SIEG automático =
+  `configuracoes_modulo(sieg).config.pausado = true` (sieg-auto pula; sincronização manual segue).

@@ -3,6 +3,7 @@ import { OperationalButton } from "../../../components/OperationalUI";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import { useState, useEffect, useCallback } from "react";
 import TopNav from "../../../components/TopNav";
+import Link from "next/link";
 import { useAuth } from "../../../components/AuthProvider";
 import { supabase } from "../../../lib/supabase";
 import PlanoGate from "../../../components/PlanoGate";
@@ -58,18 +59,6 @@ const AUTOMACOES: Automacao[] = [
     icone:         "📈",
     categoria:     "mercado",
   },
-  {
-    id:            "sieg-sync",
-    nome:          "Importação Automática SIEG",
-    descricao:     "Busca na SIEG as notas fiscais de produtos e de serviços recebidas, cadastra o fornecedor novo, lança a Conta a Pagar, guarda o XML e classifica os itens.",
-    schedule:      "0 11 * * *",
-    scheduleLabel: "Todo dia às 8h (Brasília)",
-    endpoint:      "/api/cron/sieg-sync",
-    cor:           "#16A34A",
-    icone:         "🔄",
-    categoria:     "fiscal",
-    temConfig:     true,
-  },
 ];
 
 const CAT_LABEL: Record<string, string> = {
@@ -78,6 +67,113 @@ const CAT_LABEL: Record<string, string> = {
   mercado:    "Mercado",
   fiscal:     "Fiscal — SIEG",
 };
+
+// ─── Importação automática do SIEG (a real: /api/cron/sieg-auto → /api/integracoes/sieg-sync) ───
+// Liga quando a Raccolto cadastra os CPF/CNPJ monitorados em Configurações → Integrações → Sieg
+// (configuracoes_modulo, modulo "sieg"). O cliente pode pausar/retomar aqui (config.pausado).
+type SiegLinha = { fazenda_id: string; config: Record<string, unknown> };
+
+function CardSieg({ fazendaIds }: { fazendaIds: string[] }) {
+  const [linha, setLinha] = useState<SiegLinha | null>(null);
+  const [carregado, setCarregado] = useState(false);
+  const [st, setSt] = useState<StatusExec>("idle");
+  const [msg, setMsg] = useState("");
+
+  const [revisao, setRevisao] = useState(0);
+  const carregar = useCallback(() => setRevisao(n => n + 1), []);
+  const chaveFazendas = fazendaIds.join(",");
+  useEffect(() => {
+    const ids = chaveFazendas ? chaveFazendas.split(",") : [];
+    if (!ids.length) return;
+    let vivo = true;
+    (async () => {
+      const { data } = await supabase.from("configuracoes_modulo").select("fazenda_id, config").in("fazenda_id", ids).eq("modulo", "sieg");
+      if (!vivo) return;
+      const docs = (c: Record<string, unknown>) => (Array.isArray(c.cnpjs_destino) ? (c.cnpjs_destino as string[]).length : 0) + (c.cnpj_destino ? 1 : 0);
+      const rows = ((data ?? []) as SiegLinha[]).sort((a, b) => docs(b.config ?? {}) - docs(a.config ?? {}));
+      setLinha(rows[0] ?? null);
+      setCarregado(true);
+    })();
+    return () => { vivo = false; };
+  }, [chaveFazendas, revisao]);
+
+  const cfg = (linha?.config ?? {}) as Record<string, unknown>;
+  const documentos = [...(Array.isArray(cfg.cnpjs_destino) ? (cfg.cnpjs_destino as string[]) : []), ...(cfg.cnpj_destino ? [String(cfg.cnpj_destino)] : [])];
+  const configurada = documentos.length > 0;
+  const pausada = cfg.pausado === true;
+  const ativa = configurada && !pausada;
+  const ultima = (cfg.ultima_execucao_ts ?? cfg.ultima_sync_ts) as string | undefined;
+
+  async function alternar() {
+    if (!linha || !configurada) return;
+    if (!(await confirmarAcao({ titulo: pausada ? "Retomar a importação do SIEG?" : "Pausar a importação do SIEG?", mensagem: pausada
+      ? "As notas voltam a chegar sozinhas 4 vezes ao dia."
+      : "As notas param de chegar sozinhas. O botão Executar e a sincronização em Notas de Fornecedores continuam funcionando.", perigo: !pausada }))) return;
+    // relê antes de gravar: a sincronização pode ter acabado de atualizar a marca
+    const { data: atual } = await supabase.from("configuracoes_modulo").select("config").eq("fazenda_id", linha.fazenda_id).eq("modulo", "sieg").maybeSingle();
+    const novo = { ...((atual?.config ?? cfg) as Record<string, unknown>), pausado: !pausada };
+    await supabase.from("configuracoes_modulo").update({ config: novo }).eq("fazenda_id", linha.fazenda_id).eq("modulo", "sieg");
+    carregar();
+  }
+
+  async function executar() {
+    if (!linha) return;
+    setSt("running"); setMsg("");
+    try {
+      const res = await fetch("/api/integracoes/sieg-sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fazenda_id: linha.fazenda_id }) });
+      const j = await res.json().catch(() => ({})) as Record<string, unknown>;
+      if (!res.ok || j.erro) { setSt("error"); setMsg(String(j.erro ?? `Erro HTTP ${res.status}`)); }
+      else { setSt("ok"); setMsg(`${Number(j.importados_nfe ?? 0)} nota(s) nova(s), ${Number(j.duplicados_nfe ?? 0)} já estavam no sistema. Veja em Documentos Fiscais → Notas de Fornecedores.`); }
+    } catch (e) { setSt("error"); setMsg(String(e)); }
+    carregar();
+    setTimeout(() => setSt("idle"), 10000);
+  }
+
+  return (
+    <div data-arato-statistic="action" style={{ background: "var(--bg-card)", border: `0.5px solid ${st === "ok" ? "#86EFAC" : st === "error" ? "#FECACA" : ativa ? "#93C5FD" : "var(--border)"}`, borderRadius: 10, padding: "16px 20px", display: "flex", alignItems: "flex-start", gap: 16 }}>
+      <div data-arato-statistic="display" style={{ width: 44, height: 44, borderRadius: 10, background: "#16A34A18", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>🔄</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text-1)" }}>Importação Automática SIEG</span>
+          <span style={{ fontSize: 11, color: "var(--text-3)", background: "var(--bg-page)", padding: "2px 8px", borderRadius: 20, border: "0.5px solid var(--border)" }}>🕐 4× ao dia: 7h, 10h, 13h e 16h (Brasília)</span>
+          {ativa && <span style={{ fontSize: 10, color: "#166534", background: "#DCFCE7", padding: "2px 8px", borderRadius: 20, border: "0.5px solid #86EFAC", fontWeight: 600 }}>● Ativa</span>}
+          {pausada && configurada && <span style={{ fontSize: 10, color: "#92400E", background: "#FEF3C7", padding: "2px 8px", borderRadius: 20, border: "0.5px solid #FCD34D", fontWeight: 600 }}>⏸ Pausada</span>}
+          {carregado && !configurada && <span style={{ fontSize: 10, color: "#92400E", background: "#FEF3C7", padding: "2px 8px", borderRadius: 20, border: "0.5px solid #FCD34D", fontWeight: 600 }}>⚠ Falta cadastrar os CPF/CNPJ</span>}
+        </div>
+        <p style={{ fontSize: 13, color: "var(--text-2)", margin: 0, lineHeight: 1.5 }}>
+          Busca no SIEG as NF-e e NFS-e recebidas e traz para Documentos Fiscais → Notas de Fornecedores. Os itens que batem numa
+          Regra de Classificação já vêm preenchidos e a nota fica <strong>Pré-lançada</strong>: nada entra no estoque nem no financeiro até alguém conferir, apontar ano-safra/ciclo e processar.
+        </p>
+        <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-3)" }}>
+          {configurada ? <>CPF/CNPJ monitorados: <strong>{documentos.join(", ")}</strong></> : <>Os CPF/CNPJ monitorados são cadastrados pela Raccolto em Configurações → Integrações → Sieg.</>}
+          {ultima && <> · Última busca: <strong>{new Date(ultima).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</strong></>}
+        </div>
+        {msg && (
+          <div style={{ marginTop: 8, fontSize: 12, padding: "6px 10px", borderRadius: 6, background: st === "error" ? "#FEF2F2" : "#F0FDF4", color: st === "error" ? "#991B1B" : "#166534", border: `0.5px solid ${st === "error" ? "#FECACA" : "#86EFAC"}` }}>
+            {st === "error" ? "✗ " : "✓ "}{msg}
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-end", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 11, color: "var(--text-3)" }}>{ativa ? "Ativa" : pausada && configurada ? "Pausada" : "Inativa"}</span>
+          <OperationalButton data-arato-button="toggle" onClick={alternar} disabled={!configurada}
+            title={configurada ? (pausada ? "Retomar" : "Pausar") : "Cadastre os CPF/CNPJ em Integrações → Sieg"}
+            style={{ width: 44, height: 24, borderRadius: 12, border: "none", cursor: configurada ? "pointer" : "not-allowed", background: ativa ? "#16A34A" : "var(--border)", position: "relative", transition: "background 0.25s", flexShrink: 0 }}>
+            <span style={{ position: "absolute", top: 4, left: ativa ? 23 : 4, width: 16, height: 16, borderRadius: "50%", background: "var(--bg-card)", transition: "left 0.25s", display: "block", boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }} />
+          </OperationalButton>
+        </div>
+        <Link href="/configuracoes/classificacao" style={{ padding: "6px 12px", borderRadius: 6, border: "0.5px solid var(--border)", background: "var(--bg-card)", color: "var(--text-2)", fontSize: 11, fontWeight: 600, textDecoration: "none" }}>
+          Regras de Classificação
+        </Link>
+        <OperationalButton data-arato-button="toggle" onClick={executar} disabled={st === "running" || !configurada}
+          style={{ padding: "7px 14px", borderRadius: 7, border: "none", cursor: st === "running" || !configurada ? "not-allowed" : "pointer", background: st === "running" || !configurada ? "var(--bg-page)" : st === "ok" ? "#16A34A" : st === "error" ? "#E24B4A" : "#16A34A", color: st === "running" || !configurada ? "var(--text-muted)" : "#fff", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", minWidth: 90 }}>
+          {st === "running" ? "Buscando…" : st === "ok" ? "✓ OK" : st === "error" ? "✗ Erro" : "▶ Executar"}
+        </OperationalButton>
+      </div>
+    </div>
+  );
+}
 
 // ─── Página ───────────────────────────────────────────────────
 
@@ -90,11 +186,7 @@ export default function AutomacoesPage() {
   // Toggle e config por automação
   const [ativas,   setAtivas]   = useState<Record<string, boolean>>({});
   const [configs,  setConfigs]  = useState<Record<string, Record<string, string>>>({});
-  const [salvando, setSalvando] = useState<Record<string, boolean>>({});
 
-  // Modal config SIEG
-  const [modalSieg, setModalSieg] = useState(false);
-  const [siegForm,  setSiegForm]  = useState({ api_key: "", cnpjs: "" });
   const [linhaIds,  setLinhaIds]  = useState<Record<string, string>>({}); // automação → linha gravada (em qualquer fazenda do cliente)
 
   // ── Carrega configurações salvas ─────────────────────────
@@ -119,12 +211,6 @@ export default function AutomacoesPage() {
     setAtivas(ativasMap);
     setConfigs(cfgMap);
     setLinhaIds(idsMap);
-    if (cfgMap["sieg-sync"]) {
-      setSiegForm({
-        api_key: cfgMap["sieg-sync"].api_key ?? "",
-        cnpjs:   cfgMap["sieg-sync"].cnpjs   ?? "",
-      });
-    }
   }, [fazendaId, fazendaIds]);
 
   useEffect(() => { carregarConfigs(); }, [carregarConfigs]);
@@ -143,27 +229,6 @@ export default function AutomacoesPage() {
         .select("id").single();
       if (nova) setLinhaIds(prev => ({ ...prev, [autId]: nova.id }));
     }
-  }
-
-  // ── Salva config SIEG ────────────────────────────────────
-
-  async function salvarSieg() {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar sieg)", perigo: false }))) return;
-    if (!fazendaId) return;
-    setSalvando(prev => ({ ...prev, "sieg-sync": true }));
-    const cfg = { api_key: siegForm.api_key, cnpjs: siegForm.cnpjs };
-    const idLinha = linhaIds["sieg-sync"];
-    if (idLinha) {
-      await supabase.from("configuracoes_automacao").update({ config: cfg }).eq("id", idLinha);
-    } else {
-      const { data: nova } = await supabase.from("configuracoes_automacao")
-        .insert({ fazenda_id: fazendaIds[0] ?? fazendaId, automacao_id: "sieg-sync", ativa: false, config: cfg })
-        .select("id").single();
-      if (nova) setLinhaIds(prev => ({ ...prev, "sieg-sync": nova.id }));
-    }
-    setConfigs(prev => ({ ...prev, "sieg-sync": cfg }));
-    setSalvando(prev => ({ ...prev, "sieg-sync": false }));
-    setModalSieg(false);
   }
 
   // ── Executar manualmente ────────────────────────────────
@@ -270,19 +335,6 @@ export default function AutomacoesPage() {
                         </div>
                         <p style={{ fontSize: 13, color: "var(--text-2)", margin: 0, lineHeight: 1.5 }}>{aut.descricao}</p>
 
-                        {/* Config SIEG resumida */}
-                        {aut.temConfig && cfg.cnpjs && (
-                          <div style={{ marginTop: 6, fontSize: 11, color: "#111111", background: "#EEEEEE", padding: "4px 10px", borderRadius: 6, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                            <span>CNPJ(s) monitorados: <strong>{cfg.cnpjs}</strong></span>
-                            <OperationalButton data-arato-button="secondary"
-                              onClick={() => { setSiegForm({ api_key: cfg.api_key ?? "", cnpjs: cfg.cnpjs ?? "" }); setModalSieg(true); }}
-                              style={{ background: "none", border: "none", color: "#111111", fontSize: 11, cursor: "pointer", fontWeight: 600, padding: 0 }}
-                            >
-                              Editar
-                            </OperationalButton>
-                          </div>
-                        )}
-
                         {res && (
                           <div style={{
                             marginTop: 8, fontSize: 12, padding: "6px 10px", borderRadius: 6,
@@ -301,14 +353,7 @@ export default function AutomacoesPage() {
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ fontSize: 11, color: "var(--text-3)" }}>{ativa ? "Ativa" : "Inativa"}</span>
                           <OperationalButton data-arato-button="toggle"
-                            onClick={() => {
-                              if (aut.temConfig && !ativa && !cfg.api_key) {
-                                setSiegForm({ api_key: cfg.api_key ?? "", cnpjs: cfg.cnpjs ?? "" });
-                                setModalSieg(true);
-                              } else {
-                                toggleAtiva(aut.id, !ativa);
-                              }
-                            }}
+                            onClick={() => toggleAtiva(aut.id, !ativa)}
                             style={{
                               width: 44, height: 24, borderRadius: 12, border: "none", cursor: "pointer",
                               background: ativa ? "#16A34A" : "var(--border)",
@@ -324,19 +369,6 @@ export default function AutomacoesPage() {
                             }} />
                           </OperationalButton>
                         </div>
-
-                        {/* Botão config SIEG */}
-                        {aut.temConfig && (
-                          <OperationalButton data-arato-button="secondary"
-                            onClick={() => { setSiegForm({ api_key: cfg.api_key ?? "", cnpjs: cfg.cnpjs ?? "" }); setModalSieg(true); }}
-                            style={{
-                              padding: "6px 12px", borderRadius: 6, border: "0.5px solid var(--border)",
-                              background: "var(--bg-card)", color: "var(--text-2)", fontSize: 11, fontWeight: 600, cursor: "pointer",
-                            }}
-                          >
-                            ⚙️ Configurar
-                          </OperationalButton>
-                        )}
 
                         {/* Botão executar */}
                         <OperationalButton data-arato-button="toggle"
@@ -364,67 +396,16 @@ export default function AutomacoesPage() {
           );
         })}
 
+        {/* Fiscal — SIEG: card próprio (a importação real é ligada pelos CPF/CNPJ de Integrações → Sieg) */}
+        <div style={{ marginBottom: 28 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 10 }}>
+            {CAT_LABEL.fiscal}
+          </div>
+          <CardSieg fazendaIds={fazendaIds.length ? fazendaIds : fazendaId ? [fazendaId] : []} />
+        </div>
+
       </main>
 
-      {/* ── Modal Configuração SIEG ── */}
-      {modalSieg && (
-        <div data-arato-overlay="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex:2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div data-arato-dialog="form" style={{ background: "var(--bg-card)", borderRadius: 12, width: "min(560px, 97vw)", padding: 28 }}>
-            <div data-arato-dialog-body="true" style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>🔄 Configuração SIEG</div>
-            <p style={{ fontSize: 12, color: "#666", margin: "0 0 20px", lineHeight: 1.6 }}>
-              A chave da SIEG informada aqui vale para esta fazenda. Sem chave aqui, a importação usa a chave geral da Raccolto.
-            </p>
-
-            <div data-arato-dialog-body="true" style={{ marginBottom: 16 }}>
-              <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4, fontWeight: 600 }}>API Key SIEG</label>
-              <input
-                type="password"
-                value={siegForm.api_key}
-                onChange={e => setSiegForm(f => ({ ...f, api_key: e.target.value }))}
-                placeholder="Cole aqui a chave de API da SIEG..."
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, boxSizing: "border-box", fontFamily: "monospace" }}
-              />
-              <div data-arato-dialog-body="true" style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 3 }}>
-                Disponível no painel SIEG → Configurações → API Key. Se o campo estiver vazio, usa SIEG_API_KEY da Vercel.
-              </div>
-            </div>
-
-            <div data-arato-dialog-body="true" style={{ marginBottom: 24 }}>
-              <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4, fontWeight: 600 }}>CNPJ(s) para monitorar</label>
-              <input
-                value={siegForm.cnpjs}
-                onChange={e => setSiegForm(f => ({ ...f, cnpjs: e.target.value }))}
-                placeholder="00.000.000/0001-00, 11.111.111/0001-11"
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13, boxSizing: "border-box" }}
-              />
-              <div data-arato-dialog-body="true" style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 3 }}>
-                Separe múltiplos CNPJs com vírgula. O sistema consulta todos e importa NFs destinadas a eles.
-              </div>
-            </div>
-
-            <div data-arato-dialog-body="true" style={{ background: "#F0FDF4", border: "0.5px solid #86EFAC", borderRadius: 8, padding: "10px 14px", marginBottom: 20, fontSize: 12, color: "#166534" }}>
-              <strong>Após salvar:</strong> ative o toggle da automação SIEG para que o cron execute automaticamente 2× ao dia.
-              Você pode clicar em <strong>▶ Executar</strong> para testar manualmente.
-            </div>
-
-            <div data-arato-dialog-body="true" data-arato-dialog-actions="true" style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <OperationalButton data-arato-button="secondary"
-                onClick={() => setModalSieg(false)}
-                style={{ padding: "8px 20px", borderRadius: 7, border: "0.5px solid var(--border)", background: "var(--bg-card)", color: "var(--text-2)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
-              >
-                Cancelar
-              </OperationalButton>
-              <OperationalButton data-arato-button="primary"
-                onClick={salvarSieg}
-                disabled={salvando["sieg-sync"]}
-                style={{ padding: "8px 22px", borderRadius: 7, border: "none", background: "#111111", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
-              >
-                {salvando["sieg-sync"] ? "Salvando…" : "Salvar Configuração"}
-              </OperationalButton>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

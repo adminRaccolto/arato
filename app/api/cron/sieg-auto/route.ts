@@ -32,12 +32,14 @@ export async function GET(req: NextRequest) {
   const { data: rows, error } = await db.from("configuracoes_modulo").select("fazenda_id, conta_id, config").eq("modulo", "sieg");
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
 
-  type Cfg = { cnpjs_destino?: string[]; cnpj_destino?: string; ultima_sync_ts?: string };
+  type Cfg = { cnpjs_destino?: string[]; cnpj_destino?: string; ultima_sync_ts?: string; pausado?: boolean };
   const porConta = new Map<string, { fazenda_id: string; ts: string }>();
   for (const r of rows ?? []) {
     const c = (r.config ?? {}) as Cfg;
     const temDoc = (Array.isArray(c.cnpjs_destino) && c.cnpjs_destino.length > 0) || !!c.cnpj_destino;
     if (!temDoc) continue;
+    // Pausada pelo cliente em Configurações → Automações (a sincronização manual continua funcionando)
+    if (c.pausado === true) continue;
     const chave = (r.conta_id as string | null) ?? (r.fazenda_id as string);
     const ts = c.ultima_sync_ts ?? "";
     const atual = porConta.get(chave);

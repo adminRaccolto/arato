@@ -1,6 +1,7 @@
 "use client";
 import { OperationalButton, OperationalGrid, OperationalHeading } from "../../../components/OperationalUI";
 import SelectField from "../../../components/SelectField";
+import SelectBusca from "../../../components/SelectBusca";
 import { confirmarAcao } from "../../../components/ConfirmarAcao";
 import { useState, useEffect, useCallback } from "react";
 import TopNav from "../../../components/TopNav";
@@ -157,7 +158,6 @@ export default function ClassificacaoPage() {
     if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Salvar)", perigo: false }))) return;
     if (!fazendaId) return;
     setSaving(true);
-    const ehProduto = form.tipo_nf !== "servico";
     const payload = {
       fazenda_id:       fazendaId,
       nome_regra:       form.nome_regra       || null,
@@ -166,8 +166,10 @@ export default function ClassificacaoPage() {
       ncm:              form.ncm              || null,
       descricao_contem: form.descricao_contem || null,
       categoria:        form.categoria        || null,
-      insumo_id:             ehProduto ? null : (form.insumo_id             || null),
-      centro_custo_id:       ehProduto ? null : (form.centro_custo_id       || null),
+      // NF Produto: insumo = item de estoque; centro de custo = apropriação direta (frete, energia, peças…).
+      // Ano-safra e ciclo nunca ficam na regra: são apontados ao processar a nota.
+      insumo_id:             form.insumo_id       || null,
+      centro_custo_id:       form.centro_custo_id || null,
       operacao_gerencial_id: form.operacao_gerencial_id || null,
       ativo:                 form.ativo,
     };
@@ -292,8 +294,8 @@ export default function ClassificacaoPage() {
 
         {/* Banner */}
         <div style={{ background: "#EEEEEE", border: "0.5px solid #93C5FD", borderRadius: 10, padding: "12px 16px", marginBottom: 20, fontSize: 12, color: "#1e40af", lineHeight: 1.6 }}>
-          <strong>Fluxo NF Produto:</strong> regra classifica a categoria do CP e gera vencimento D+30. Centro de custo e insumo são completados em <em>Pendências</em> após a entrada.{" "}
-          <strong>Fluxo NFS Serviço:</strong> classificação completa na regra — sem pendências adicionais.
+          <strong>Como funciona:</strong> as notas que chegam do SIEG (e as lançadas por XML) têm os itens preenchidos pela regra mais específica — fornecedor + descrição vale mais que só NCM. Insumo = entra no estoque; só centro de custo = apropriação direta. A nota fica <strong>Pré-lançada</strong> em Documentos Fiscais → Notas de Fornecedores: ano-safra e ciclo são sempre apontados por quem processa.
+          Para criar regra sem digitar: ao processar uma nota, marque <strong>Guardar como regra</strong>.
         </div>
 
         {/* Busca */}
@@ -362,9 +364,9 @@ export default function ClassificacaoPage() {
                       <td style={{ padding: "10px 14px" }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                           {r.categoria && <span style={{ fontSize: 11, background: "#EEEEEE", color: "#111111", padding: "1px 7px", borderRadius: 8, display: "inline-block" }}>{CAT_LABEL[r.categoria] || r.categoria}</span>}
-                          {!isProd && insumo && <span style={{ fontSize: 11, color: "var(--text-2)" }}>↳ {insumo.nome}</span>}
-                          {!isProd && cc     && <span style={{ fontSize: 11, color: "var(--text-3)" }}>CC: {cc.nome}</span>}
-                          {isProd            && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>CC via Pendências</span>}
+                          {insumo && <span style={{ fontSize: 11, color: "var(--text-2)" }}>↳ {insumo.nome}</span>}
+                          {cc     && <span style={{ fontSize: 11, color: "var(--text-3)" }}>CC: {cc.nome}{isProd && !insumo ? " (apropriação direta)" : ""}</span>}
+                          {isProd && !insumo && !cc && <span style={{ fontSize: 10, color: "var(--text-muted)" }}>Só categoria — insumo apontado ao processar</span>}
                         </div>
                       </td>
                       <td style={{ padding: "10px 14px", fontWeight: 700, color: "#111111" }}>{(r.qtd_aplicacoes ?? 0).toLocaleString("pt-BR")}</td>
@@ -407,12 +409,12 @@ export default function ClassificacaoPage() {
               <div data-arato-dialog-body="true" style={{ marginBottom: 18 }}>
                 <div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase", marginBottom: 8, letterSpacing: "0.05em" }}>Tipo de NF</div>
                 <div style={{ display: "inline-flex", background: "var(--bg-page)", borderRadius: 8, padding: 3, gap: 2 }}>
-                  <OperationalButton data-arato-button="secondary" style={btnTab(ehProduto)} onClick={() => setForm(f => ({ ...f, tipo_nf: "produto", insumo_id: "", centro_custo_id: "" }))}>NF Produto</OperationalButton>
+                  <OperationalButton data-arato-button="secondary" style={btnTab(ehProduto)} onClick={() => setForm(f => ({ ...f, tipo_nf: "produto" }))}>NF Produto</OperationalButton>
                   <OperationalButton data-arato-button="secondary" style={btnTab(!ehProduto)} onClick={() => setForm(f => ({ ...f, tipo_nf: "servico" }))}>NFS Serviço</OperationalButton>
                 </div>
                 {ehProduto && (
                   <div style={{ marginTop: 8, fontSize: 11, color: "#1e40af", background: "#EEEEEE", border: "0.5px solid #93C5FD", borderRadius: 6, padding: "6px 10px" }}>
-                    Produto: o sistema gera o CP com vencimento D+30 e envia para <strong>Pendências</strong> para apontar centro de custo e insumo.
+                    A nota chega do SIEG (ou do XML) com os itens que batem nesta regra já preenchidos e fica <strong>Pré-lançada</strong> em Notas de Fornecedores. Nada entra no estoque nem no financeiro até alguém conferir, apontar ano-safra/ciclo e processar.
                   </div>
                 )}
               </div>
@@ -465,7 +467,7 @@ export default function ClassificacaoPage() {
               {/* Classificação Destino */}
               <div data-arato-dialog-body="true" style={{ marginBottom: 18 }}>
                 <div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase", marginBottom: 10, letterSpacing: "0.05em" }}>Classificação Destino</div>
-                <div data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: ehProduto ? "1fr 1fr" : "1fr 1fr 1fr", gap: 12 }}>
+                <div data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                   <div>
                     <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Categoria</label>
                     <SelectField
@@ -481,8 +483,8 @@ export default function ClassificacaoPage() {
                   {/* OG esperada — disponível para ambos os tipos */}
                   <div>
                     <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>
-                      Operação Gerencial esperada
-                      <span style={{ color: "var(--text-muted)", fontWeight: 400 }}> (auditoria)</span>
+                      Operação Gerencial
+                      <span style={{ color: "var(--text-muted)", fontWeight: 400 }}> (preenche a nota)</span>
                     </label>
                     <SelectField
                       value={form.operacao_gerencial_id ?? ""}
@@ -496,24 +498,21 @@ export default function ClassificacaoPage() {
                     </SelectField>
                   </div>
 
-                  {/* Insumo e CC só para serviço */}
-                  {!ehProduto && (
+                  {/* Insumo (item de estoque) e centro de custo (apropriação direta) — produto e serviço */}
+                  {(
                     <>
                       <div>
-                        <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Insumo</label>
-                        <SelectField
+                        <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Insumo{ehProduto ? " (entra no estoque)" : ""}</label>
+                        <SelectBusca
                           value={form.insumo_id ?? ""}
-                          onChange={e => setForm(f => ({ ...f, insumo_id: e.target.value }))}
+                          onChange={v => setForm(f => ({ ...f, insumo_id: v }))}
+                          placeholder="— Nenhum —"
                           style={{ width: "100%", padding: "8px 10px", borderRadius: 7, border: "0.5px solid var(--border)", fontSize: 13 }}
-                        >
-                          <option value="">— Nenhum —</option>
-                          {insumos
-                            .filter(ins => !form.categoria || ins.categoria === form.categoria)
-                            .map(ins => <option key={ins.id} value={ins.id}>{ins.nome}</option>)}
-                        </SelectField>
+                          options={[{ value: "", label: "— Nenhum —" }, ...insumos.map(ins => ({ value: ins.id, label: ins.nome }))]}
+                        />
                       </div>
                       <div>
-                        <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Centro de Custo</label>
+                        <label data-arato-label="true" style={{ fontSize: 11, color: "var(--text-3)", display: "block", marginBottom: 4 }}>Centro de Custo{ehProduto ? " (apropriação direta)" : ""}</label>
                         <SelectField
                           value={form.centro_custo_id ?? ""}
                           onChange={e => setForm(f => ({ ...f, centro_custo_id: e.target.value }))}
@@ -531,7 +530,7 @@ export default function ClassificacaoPage() {
 
                 {ehProduto && (
                   <div style={{ marginTop: 8, fontSize: 11, color: "var(--text-3)" }}>
-                    Centro de custo e insumo específico serão apontados na tela de <strong>Pendências</strong> após a entrada da NF.
+                    Com insumo, o item entra no estoque (o custo vai para a lavoura no consumo). Sem insumo e com centro de custo, a nota vira apropriação direta naquele centro de custo. Ano-safra e ciclo são sempre apontados ao processar.
                   </div>
                 )}
               </div>
