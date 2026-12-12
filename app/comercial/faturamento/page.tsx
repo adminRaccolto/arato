@@ -544,7 +544,7 @@ function FaturamentoInner() {
       !(comprador.municipio_ibge ?? "").trim() && "município (código IBGE)",
     ].filter(Boolean) as string[];
     setAvisoDestinatario(faltando.length
-      ? `${comprador?.nome ?? contrato.comprador ?? "Comprador"}: falta no cadastro ${faltando.join(", ")}. Complete em Cadastros → Pessoas (ou preencha aqui na aba Destinatário) antes de emitir.`
+      ? `${comprador?.nome ?? contrato.comprador ?? "Comprador"}: falta no cadastro ${faltando.join(", ")}. Complete em Cadastros → Entidades → Pessoas e Entidades (ou preencha aqui na aba Destinatário) antes de emitir.`
       : "");
     const cfopRaw  = contrato.cfop ?? "6.501";
     const cfopNorm = cfopRaw.includes(".") ? cfopRaw : cfopRaw.replace(/^(\d)(\d{3})$/, "$1.$2");
@@ -630,8 +630,8 @@ function FaturamentoInner() {
     const produtoNf = { nome: cadProd?.nome ?? contrato.produto, ncm: ncmCad || ncmRef || "1201.90.00" };
     const diretas = romaneio ? notasDiretasDoContrato(contrato.id) : [];
     const avisoProduto = !cadProd
-      ? `"${contrato.produto}" não está em Cadastros → Produtos Agrícolas: o NCM ${produtoNf.ncm} é o de referência${ncmRef ? "" : " (soja — confira!)"}. Cadastre o produto para a NF sair pelo cadastro.`
-      : !ncmCad ? `"${cadProd.nome}" está sem NCM no cadastro: usado ${produtoNf.ncm} de referência${ncmRef ? "" : " (soja — confira!)"}. Preencha o NCM em Cadastros → Produtos Agrícolas.` : "";
+      ? `"${contrato.produto}" não está em Cadastros → Agrícola → Produtos Agrícolas: o NCM ${produtoNf.ncm} é o de referência${ncmRef ? "" : " (soja — confira!)"}. Cadastre o produto para a NF sair pelo cadastro.`
+      : !ncmCad ? `"${cadProd.nome}" está sem NCM no cadastro: usado ${produtoNf.ncm} de referência${ncmRef ? "" : " (soja — confira!)"}. Preencha o NCM em Cadastros → Agrícola → Produtos Agrícolas.` : "";
     setAvisoProdutoNf([
       diretas.length ? `Este contrato já tem NF faturada sem romaneio (nº ${diretas.map(n => n.numero).join(", ")}): confira se esta carga já não foi faturada.` : "",
       preco.aviso, avisoProduto,
@@ -981,7 +981,7 @@ function FaturamentoInner() {
     if(!moduloFiscal)throw new Error("Escolha um emitente com configuração fiscal correspondente ao CPF/CNPJ.");
     const emit = moduloFiscal?.config ?? {};
 
-    // Numeração prévia: série e próximo número vêm de Parâmetros → Fiscal do emitente/IE que vai
+    // Numeração prévia: série e próximo número vêm de Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal do emitente/IE que vai
     // emitir (o número definitivo é reservado na transmissão). Antes gravava série "1" e a
     // contagem local de notas, que não tinham nada a ver com a configuração do cliente.
     let numPrevia: { serie: string | null; numero: number | null } = { serie: null, numero: null };
@@ -1146,7 +1146,7 @@ function FaturamentoInner() {
     if (nfeItens.length === 0) { setTabNFe("itens"); setErroForm("Adicione pelo menos um item."); return; }
     if (nfeItens.some(i => !i.item.trim())) { setTabNFe("itens"); setErroForm("Escolha o produto de todos os itens da nota."); return; }
     if (ehDevolucaoBem(fVenda.cfop) && fVenda.nf_ref_chave.length !== 44) { setTabNFe("referencias"); setErroForm("Devolução de bem: informe na aba Referências e observações a chave da NF de remessa (44 dígitos)."); return; }
-    if (!fVenda.dest_municipio_ibge) { setTabNFe("destinatario"); setErroForm("Código IBGE do município do destinatário é obrigatório. Selecione o comprador pelo cadastro (o sistema busca automaticamente pelo CEP) ou preencha o campo 'Cód. IBGE' na aba Destinatário."); return; }
+    if (!fVenda.dest_municipio_ibge) { setTabNFe("destinatario"); setErroForm(`Código IBGE do município do destinatário é obrigatório. Corrija o cadastro de ${fVenda.destinatario || "destinatário"} em Cadastros → Entidades → Pessoas e Entidades (informe o CEP: o IBGE vem sozinho) e escolha-o de novo em "Selecionar do Cadastro de Clientes", ou preencha o campo 'Cód. IBGE' aqui na aba Destinatário.`); return; }
     setEmitindo(true); setErroForm(null);
     try {
       const { payload, moduloFiscal } = await montarPayloadNota();
@@ -1365,7 +1365,7 @@ function FaturamentoInner() {
           </div>
           <div>
             <label data-arato-label="true" style={lbl}>Série</label>
-            <input style={{ ...inp, background:"var(--bg-page)" }} value="Auto" disabled title="A série e o número vêm de Parâmetros → Fiscal do emitente (e da IE) escolhido" />
+            <input style={{ ...inp, background:"var(--bg-page)" }} value="Auto" disabled title="A série e o número vêm de Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal do emitente (e da IE) escolhido" />
           </div>
           <div>
             <label data-arato-label="true" style={lbl}>Data Emissão</label>

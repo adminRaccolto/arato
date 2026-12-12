@@ -56,7 +56,7 @@ export function itemDoProdutoAgricola(p: { nome: string; ncm?: string | null; un
   const u = String(p.unidade ?? "").trim().toLowerCase();
   const unidade = u === "t" ? "ton" : u || "kg";
   const aviso = ncmCad ? "" : ref
-    ? `"${p.nome}" está sem NCM no cadastro: usado ${ref} de referência. Preencha o NCM em Cadastros → Produtos Agrícolas.`
-    : `"${p.nome}" está sem NCM no cadastro e não há NCM de referência: informe o NCM no item ou em Cadastros → Produtos Agrícolas.`;
+    ? `"${p.nome}" está sem NCM no cadastro: usado ${ref} de referência. Preencha o NCM em Cadastros → Agrícola → Produtos Agrícolas.`
+    : `"${p.nome}" está sem NCM no cadastro e não há NCM de referência: informe o NCM no item ou em Cadastros → Agrícola → Produtos Agrícolas.`;
   return { item: p.nome, ncm: ncmCad || ref, unidade, aviso };
 }

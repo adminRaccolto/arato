@@ -4,7 +4,7 @@ import { documentoDoCertificado, certificadoDoTitular } from "./identidade-certi
 import { pfxParaPem, type PemPair } from "./signer.ts";
 
 export const ERRO_CERTIFICADO_A1 = "Não foi possível abrir o certificado A1 com a senha informada. Confira a senha do arquivo .pfx/.p12 e envie o certificado novamente.";
-export const ERRO_CERTIFICADOS_CONSULTA = "Nenhum dos certificados A1 desta conta pôde ser aberto com a senha salva. Reenvie um certificado com a senha correta em Configurações → Parâmetros → Fiscal → Certificado Digital e tente consultar a IE novamente.";
+export const ERRO_CERTIFICADOS_CONSULTA = "Nenhum dos certificados A1 desta conta pôde ser aberto com a senha salva. Reenvie um certificado com a senha correta em Configurações → Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Certificado Digital e tente consultar a IE novamente.";
 
 /** Valida a senha antes de permitir que o upload substitua o certificado atual. */
 export function validarCertificadoA1(buffer: Buffer, senha: string, opcoes: {documento?:string; agora?:Date} = {}) {

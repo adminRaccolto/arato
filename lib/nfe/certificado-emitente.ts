@@ -60,7 +60,7 @@ export async function baixarA1Exato(db:SupabaseClient,caminho:string,ids:string[
 
 export async function carregarCertificadoEmitente(db:SupabaseClient,fazendaId:string,documento:string) {
   const {ids,candidatos}=await candidatosDoEmitente(db,fazendaId,documento);
-  if(!candidatos.length) throw new Error('Certificado A1 e senha não encontrados para este titular. Configure em Parâmetros → Fiscal.');
+  if(!candidatos.length) throw new Error('Certificado A1 e senha não encontrados para este titular. Configure em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal.');
   const vistos=new Set<string>();
   const validos=[];
   let erro:Error|undefined;

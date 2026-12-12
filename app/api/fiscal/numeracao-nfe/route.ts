@@ -1,6 +1,6 @@
 /**
  * POST /api/fiscal/numeracao-nfe
- * Devolve a série e o próximo número configurados em Parâmetros → Fiscal para o emitente
+ * Devolve a série e o próximo número configurados em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal para o emitente
  * (e IE) que vai emitir — sem reservar nada. Usado pelas telas pra gravar o rascunho da
  * NF-e com a numeração real, e não com um número/série "1" inventado no navegador.
  */

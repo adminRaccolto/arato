@@ -148,7 +148,7 @@ export default function RemessasMaquinas({ retornoId }: { retornoId?: string | n
     const dig = (cpfHint ?? "").replace(/\D/g, "");
     if (dig) { const e = emitentes.find(x => x.cpf.replace(/\D/g, "") === dig); if (e) return e; }
     if (emitentes.length === 1) return emitentes[0];
-    return { erro: emitentes.length === 0 ? "Nenhum emitente fiscal configurado em Parâmetros → Fiscal." : "Escolha o Emitente da NF (de quem é a máquina)." };
+    return { erro: emitentes.length === 0 ? "Nenhum emitente fiscal configurado em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal." : "Escolha o Emitente da NF (de quem é a máquina)." };
   }
 
   // Modal Retorno
@@ -778,7 +778,7 @@ export default function RemessasMaquinas({ retornoId }: { retornoId?: string | n
                       onChange={v => setF(p => ({ ...p, dest_ie_id: v, dest_ie: iesProdutores.find(ie => ie.id === v)?.inscricao_estadual ?? "" }))}
                       options={iesProdutores.filter(ie => ie.produtor_id === f.dest_produtor_id).map(ie => ({ value: ie.id, label: `${ie.inscricao_estadual}${ie.municipio ? ` · ${ie.municipio}` : ""}${ie.estado ? `/${ie.estado}` : ""}` }))} />
                     {f.dest_produtor_id && !iesProdutores.some(ie => ie.produtor_id === f.dest_produtor_id) && (
-                      <span style={{ fontSize: 11, color: "#B45309" }}>Este produtor não tem Inscrição Estadual ativa. Cadastre em Cadastros → Produtores.</span>
+                      <span style={{ fontSize: 11, color: "#B45309" }}>Este produtor não tem Inscrição Estadual ativa. Cadastre em Cadastros → Entidades → Produtores.</span>
                     )}
                   </div>
                 </>

@@ -49,7 +49,7 @@ export async function buscarConfEmitente(
 ): Promise<Record<string, string> | null> {
   // certificado_a1_* precisa ser buscado na conta inteira, não só na fazenda
   // recebida — o upload (Fiscal → Certificado Digital ou o card de emitente
-  // em Parâmetros → Fiscal) pode ter acontecido com outra fazenda ativa, e o
+  // em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal) pode ter acontecido com outra fazenda ativa, e o
   // mesmo titular (CPF/CNPJ) frequentemente emite por mais de uma fazenda do
   // cliente. Achado real 23/09/2026: certificado reenviado 2x pelo usuário e
   // a emissão continuava com "Certificado A1 não enviado para o emitente" —
@@ -103,7 +103,7 @@ export async function buscarConfEmitente(
   const documentoModulo = documentoDoModulo(moduloKey);
   const cfg = await configComIdentidade(sb(), fazendaIdsConta, moduloKey, { ...emitData.config } as Record<string, string>);
   if (documentoModulo && !cfg.razao_social) {
-    throw new Error(`O titular ${documentoModulo} não está em Cadastros → Produtores nem em Cadastros → Empresas. Cadastre antes de emitir.`);
+    throw new Error(`O titular ${documentoModulo} não está em Cadastros → Entidades → Produtores nem em Cadastros → Entidades → Empresas. Cadastre antes de emitir.`);
   }
 
   // Resolve IE: configs antigas (de antes do modelo "Parâmetros Fiscais por IE")
@@ -134,14 +134,14 @@ export async function buscarConfEmitente(
       const configsPorIe = new Map<string, Record<string, string>>();
       if (iesAtivas.length > 0) {
         // Sem filtro de fazenda_id: o nome do módulo já é único por IE (carrega o id dela), e cada
-        // IE grava na SUA PRÓPRIA fazenda (ver Parâmetros → Fiscal) — que pode ser diferente de
+        // IE grava na SUA PRÓPRIA fazenda (ver Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal) — que pode ser diferente de
         // `fazendaId` aqui. Filtrar por fazenda_id só excluía configs válidas de IEs de outras
         // fazendas do mesmo produtor/cliente.
         const { data: cfgsIe } = await sb()
           .from("configuracoes_modulo")
           .select("modulo, config")
           .in("modulo", iesAtivas.map(i => `${moduloKey}__ie_${i.id}`))
-          .order("updated_at", { ascending: true }); // havendo cópias, vale a mais recente, como em Parâmetros → Fiscal
+          .order("updated_at", { ascending: true }); // havendo cópias, vale a mais recente, como em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal
         for (const row of cfgsIe ?? []) {
           const ieId = (row.modulo as string).split("__ie_")[1];
           if (ieId) configsPorIe.set(ieId, row.config as Record<string, string>);
@@ -152,7 +152,7 @@ export async function buscarConfEmitente(
       const ieEscolhida = opcoes?.eventoDeNotaEmitida ? null : selecionarInscricaoFiscal(iesAtivas, ieAlvo, fazendaId);
       if (ieEscolhida) {
         const titular = prodRows?.find(p => p.id === ieEscolhida.produtor_id);
-        if (!titular?.nome) throw new Error("Nome do titular da IE não encontrado no cadastro do produtor.");
+        if (!titular?.nome) throw new Error("Nome do titular da IE não encontrado. Confira o produtor em Cadastros → Entidades → Produtores.");
         const cfgIeConfig = configsPorIe.get(ieEscolhida.id);
         Object.assign(cfg, aplicarInscricaoFiscal(cfg, ieEscolhida, titular, cfgIeConfig));
         if (cfgIeConfig) cfg.__ie_modulo = `${moduloKey}__ie_${ieEscolhida.id}`;
@@ -167,7 +167,7 @@ export async function buscarConfEmitente(
   }
 
   if (ieOverride && somenteDigitos(ieOverride) !== somenteDigitos(cfg.ie_emitente)) {
-    throw new Error("A IE selecionada não corresponde ao estabelecimento da configuração fiscal.");
+    throw new Error("A IE selecionada não corresponde ao estabelecimento da configuração fiscal. Confira a IE em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal.");
   }
 
   // Ambiente global sobrepõe o ambiente do emitente — é o "master switch"
@@ -218,7 +218,7 @@ export interface ResultadoEmissao {
   sucesso: boolean;
   chave?: string;
   numero?: string;
-  serie?: string;         // série realmente usada na emissão (de Parâmetros → Fiscal), sem zeros à esquerda
+  serie?: string;         // série realmente usada na emissão (de Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal), sem zeros à esquerda
   protocolo?: string;
   dhRecbto?: string;
   xmlUrl?: string;
@@ -461,14 +461,14 @@ export async function emitirNFe(
     return {
       sucesso: false,
       cStat: "CFG",
-      xMotivo: `Série "${confg.serie_nfe ?? ""}" inválida para emitente CPF${confg.ie_emitente ? ` (IE ${confg.ie_emitente})` : ""}. Configure a série (920 a 969) desta IE em Parâmetros → Fiscal → Inscrições Estaduais, ou escolha na emissão a IE que tem série.`,
+      xMotivo: `Série "${confg.serie_nfe ?? ""}" inválida para emitente CPF${confg.ie_emitente ? ` (IE ${confg.ie_emitente})` : ""}. Configure a série (920 a 969) desta IE em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Inscrições Estaduais, ou escolha na emissão a IE que tem série.`,
     };
   }
   if (!isCPFEmit && (isNaN(serieConfg) || serieConfg < 0 || serieConfg > 889)) {
     return {
       sucesso: false,
       cStat: "CFG",
-      xMotivo: `Série "${confg.serie_nfe ?? ""}" inválida para emitente CNPJ. Configure entre 0 e 889 em Parâmetros → Fiscal → Série NF-e.`,
+      xMotivo: `Série "${confg.serie_nfe ?? ""}" inválida para emitente CNPJ. Configure entre 0 e 889 em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Série NF-e.`,
     };
   }
   const serie = String(serieConfg).padStart(3, "0");
@@ -499,7 +499,7 @@ export async function emitirNFe(
 
   // 3b. Endereço do emitente incompleto (IBGE/CEP/logradouro): completa pela Inscrição Estadual
   // cadastrada do produtor (produtor_inscricoes_estaduais já guarda município, IBGE, CEP e
-  // logradouro por IE) em vez de exigir que o cliente repita tudo em Parâmetros → Fiscal.
+  // logradouro por IE) em vez de exigir que o cliente repita tudo em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal.
   // Achado 25/09/2026: NF de transferência de máquina parou com "IBGE do município não configurado".
   if ((!emitente.municipio_ibge || !/^\d{7}$/.test(emitente.municipio_ibge)) && emitente.ie) {
     try {
@@ -532,7 +532,7 @@ export async function emitirNFe(
       cStat: "CFG",
       xMotivo:
         "Código IBGE do município do emitente não configurado (campo obrigatório <cMun>). " +
-        `Emitente ${cpfCnpjEmit} (IE ${emitente.ie || "sem IE"}): acesse Parâmetros → Fiscal → esse emitente e preencha o CEP para auto-completar o IBGE, depois salve — ou cadastre a IE do produtor com município em Cadastros → Produtores.`,
+        `Emitente ${cpfCnpjEmit} (IE ${emitente.ie || "sem IE"}): acesse Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → esse emitente e preencha o CEP para auto-completar o IBGE, depois salve — ou cadastre a IE do produtor com município em Cadastros → Entidades → Produtores.`,
     };
   }
 
@@ -552,7 +552,7 @@ export async function emitirNFe(
   if (semDiferimento) infCplTela = removerTextoDiferido(infCplTela);
   // CND Federal do remetente e do destinatário vindas de Fiscal → Certidões (CND), válidas na data da nota
   const cnds = await cndsDaNota(fazendaId, emitente.cpf_cnpj, input.destinatario.cpf_cnpj, input.data_emissao);
-  // Texto livre e CND do emitente (Parâmetros → Fiscal); não repete quando a tela já mandou o mesmo texto (ex.: transferência).
+  // Texto livre e CND do emitente (Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal); não repete quando a tela já mandou o mesmo texto (ex.: transferência).
   // Com CND do remetente no controle, o campo CND dos Parâmetros deixa de entrar (e sai do texto da tela, se veio de lá).
   const cndConfig = String(confg.inf_cpl_cnd ?? "").trim();
   if (cnds.remetente && cndConfig) infCplTela = infCplTela.split(cndConfig).join(" ").replace(/\s{2,}/g, " ").trim();

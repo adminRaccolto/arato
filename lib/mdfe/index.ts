@@ -244,7 +244,7 @@ export async function emitirMDFe(
     try {
       const produtores = await produtoresDoDocumento(sb(), fazendaIds, docEmitente, "id, nome, cpf_cnpj");
       const titular = [...produtores].sort((a, b) => (a.nome ?? "").length - (b.nome ?? "").length)[0];
-      if (!titular) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `Produtor de CPF ${docEmitente} não encontrado em Cadastros → Produtores deste cliente.` };
+      if (!titular) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `Produtor de CPF ${docEmitente} não encontrado em Cadastros → Entidades → Produtores deste cliente.` };
       const { data: ies, error: erroIes } = await sb().from("produtor_inscricoes_estaduais").select("*")
         .in("produtor_id", produtores.map(p => p.id)).eq("ativa", true);
       if (erroIes) throw erroIes;
@@ -256,7 +256,7 @@ export async function emitirMDFe(
       const inscricao = selecionarInscricaoFiscal((ies ?? []) as InscricaoFiscal[], ieNfe || null, m.fazenda_id as string);
       if (inscricao) fc = aplicarInscricaoFiscal({ ...fc, cpf_cnpj_emitente: docEmitente }, inscricao, { nome: titular.nome, cpf_cnpj: docEmitente });
       if (!(fc.ie_emitente ?? "").replace(/\D/g, "")) {
-        return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `O produtor ${titular.nome} não tem Inscrição Estadual cadastrada. O MDF-e do produtor pessoa física sai com a IE da fazenda de origem: cadastre em Cadastros → Produtores.` };
+        return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: `O produtor ${titular.nome} não tem Inscrição Estadual cadastrada. O MDF-e do produtor pessoa física sai com a IE da fazenda de origem: cadastre em Cadastros → Entidades → Produtores.` };
       }
       // Emitente escolhido automaticamente (pelas NF-e): fica gravado no MDF-e para o DAMDFE e a lista mostrarem o produtor
       if (!previa && !(m.emitente_cnpj as string | null)) {
@@ -266,7 +266,7 @@ export async function emitirMDFe(
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       // selecionarInscricaoFiscal: várias IEs e nenhuma da fazenda do MDF-e (o MDF-e não tem seletor de IE)
-      if (msg.includes("várias inscrições")) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: "O produtor tem várias Inscrições Estaduais e nenhuma está ligada à fazenda deste MDF-e. Em Cadastros → Produtores, informe a fazenda de cada IE (ou emita a NF-e da carga pelo Arato, que registra a IE usada)." };
+      if (msg.includes("várias inscrições")) return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: "O produtor tem várias Inscrições Estaduais e nenhuma está ligada à fazenda deste MDF-e. Em Cadastros → Entidades → Produtores, informe a fazenda de cada IE (ou emita a NF-e da carga pelo Arato, que registra a IE usada)." };
       return { sucesso: false, cStat: "VALIDACAO_LOCAL", xMotivo: msg || "Não foi possível definir a Inscrição Estadual do produtor." };
     }
   }

@@ -465,7 +465,7 @@ function RemessasConteudo() {
         if (nfOrigem?.produtor_id) { const { data: pr } = await supabase.from("produtores").select("cpf_cnpj").eq("id", nfOrigem.produtor_id).maybeSingle(); cpfHint = pr?.cpf_cnpj ?? undefined; }
         // A IE escolhida define o titular (CPF/CNPJ) do emitente; sem IE, cai na regra antiga (dono da NF de origem)
         const ie = dados.inscricoes.find(i => i.id === ieSel);
-        if (ie && !ie.serie) { setAbaEmissao("emitente"); setErro(`A IE ${ie.ie} não tem série NF-e configurada. Configure em Parâmetros → Fiscal → Inscrições Estaduais ou escolha outra IE.`); setSalvando(false); return; }
+        if (ie && !ie.serie) { setAbaEmissao("emitente"); setErro(`A IE ${ie.ie} não tem série NF-e configurada. Configure em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Inscrições Estaduais ou escolha outra IE.`); setSalvando(false); return; }
         const em = resolverEmitente(dados.emitentes, emitenteSel, ie?.cpf ?? cpfHint);
         if ("erro" in em) { setAbaEmissao("emitente"); setErro(em.erro); setSalvando(false); return; }
         fazEmissao = em.fazenda_id;

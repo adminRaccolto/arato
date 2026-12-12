@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // Consulta Cadastro de Contribuintes (Sintegra) por IE/CNPJ/CPF — usada no
 // cadastro de Produtores para auto-preencher nome e endereço a partir da IE,
 // igual ao botão "Sintegra" do sistema de referência. Reaproveita o certificado
-// A1 já configurado em Parâmetros → Fiscal para essa fazenda: a consulta de
+// A1 já configurado em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal para essa fazenda: a consulta de
 // cadastro é um serviço de busca (qualquer certificado válido consulta
 // qualquer contribuinte daquela UF), não precisa ser o certificado do próprio
 // produtor consultado.
@@ -47,7 +47,7 @@ async function consultar(req: NextRequest) {
 
   if (candidatos.length === 0) {
     return NextResponse.json({
-      error: "Nenhum certificado A1 configurado nesta conta. Configure em Parâmetros → Fiscal antes de consultar o Sintegra.",
+      error: "Nenhum certificado A1 configurado nesta conta. Configure em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal antes de consultar o Sintegra.",
     }, { status: 400 });
   }
 

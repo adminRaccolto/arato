@@ -314,7 +314,7 @@ function RetornosConteudo() {
           if (nfo?.produtor_id) { const { data: pr } = await supabase.from("produtores").select("cpf_cnpj").eq("id", nfo.produtor_id).maybeSingle(); cpfHint = pr?.cpf_cnpj ?? undefined; }
         }
         const ie = dados.inscricoes.find(i => i.id === retIe);
-        if (ie && !ie.serie) { setRetErro(`A IE ${ie.ie} não tem série NF-e configurada. Configure em Parâmetros → Fiscal → Inscrições Estaduais ou escolha outra IE.`); setRetSalvando(false); return; }
+        if (ie && !ie.serie) { setRetErro(`A IE ${ie.ie} não tem série NF-e configurada. Configure em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Inscrições Estaduais ou escolha outra IE.`); setRetSalvando(false); return; }
         const em = resolverEmitente(dados.emitentes, retEmitente, ie?.cpf ?? cpfHint);
         if ("erro" in em) { setRetErro(em.erro); setRetSalvando(false); return; }
         fazEmissao = em.fazenda_id;

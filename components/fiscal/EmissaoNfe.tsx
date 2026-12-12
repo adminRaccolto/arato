@@ -11,7 +11,7 @@ export const TRANSP_VAZIO: Transp = { frete: "0", transportadora_id: "", veiculo
 type TransportadoraOp = { id: string; razao_social: string | null; nome_fantasia: string | null; cnpj: string | null; cpf: string | null; ie: string | null; rntrc: string | null; logradouro: string | null; numero: string | null; municipio: string | null; uf: string | null };
 type VeiculoOp = { id: string; placa: string; uf_placa: string | null; uf: string | null; rntrc: string | null; transportadora_id: string | null; motorista_habitual_id: string | null; modelo: string | null };
 type MotoristaOp = { id: string; nome: string; cpf?: string };
-/** Inscrição estadual (estabelecimento) de um emitente PF/PJ, com a série NF-e configurada para ela em Parâmetros → Fiscal. */
+/** Inscrição estadual (estabelecimento) de um emitente PF/PJ, com a série NF-e configurada para ela em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal. */
 export type InscricaoEmissao = { id: string; cpf: string; ie: string; municipio: string; uf: string; fazenda_id: string | null; serie: string };
 export type DadosEmissao = { emitentes: EmitenteFiscal[]; transportadoras: TransportadoraOp[]; veiculos: VeiculoOp[]; motoristas: MotoristaOp[]; inscricoes: InscricaoEmissao[] };
 
@@ -71,7 +71,7 @@ export function resolverEmitente(emitentes: EmitenteFiscal[], escolhido: string,
   const dig = (cpfHint ?? "").replace(/\D/g, "");
   if (dig) { const e = emitentes.find(x => x.cpf.replace(/\D/g, "") === dig); if (e) return e; }
   if (emitentes.length === 1) return emitentes[0];
-  return { erro: emitentes.length === 0 ? "Nenhum emitente fiscal configurado em Parâmetros → Fiscal." : "Escolha o Emitente da NF." };
+  return { erro: emitentes.length === 0 ? "Nenhum emitente fiscal configurado em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal." : "Escolha o Emitente da NF." };
 }
 
 /**
@@ -98,7 +98,7 @@ export function SeletorIE({ ies, value, onChange, inp, lbl }: { ies: InscricaoEm
         <option value="">— escolher a IE —</option>
         {ies.map(i => <option key={i.id} value={i.id}>IE {i.ie}{i.municipio ? ` · ${i.municipio}` : ""} · {i.serie ? `série ${i.serie}` : "sem série"}</option>)}
       </select>
-      {sel && !sel.serie && <div style={{ fontSize: 11, color: "#B91C1C", marginTop: 3 }}>Esta IE não tem série NF-e configurada (Parâmetros → Fiscal → Inscrições Estaduais).</div>}
+      {sel && !sel.serie && <div style={{ fontSize: 11, color: "#B91C1C", marginTop: 3 }}>Esta IE não tem série NF-e configurada (Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal → Inscrições Estaduais).</div>}
     </div>
   );
 }

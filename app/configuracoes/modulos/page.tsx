@@ -21,8 +21,8 @@ import AppearanceSettings from "../../../components/AppearanceSettings";
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 interface CfgModulo { [key: string]: string | number | boolean }
 
-interface EmpresaMin { id: string; razao_social?: string; nome?: string; cpf_cnpj?: string; inscricao_est?: string; logradouro?: string; numero?: string; bairro?: string; municipio?: string; estado?: string; cep?: string; telefone?: string; }
-interface ProdutorMin { id: string; nome: string; cpf_cnpj?: string; inscricao_est?: string; logradouro?: string; numero?: string; complemento?: string; bairro?: string; municipio?: string; estado?: string; cep?: string; telefone?: string; }
+interface EmpresaMin { id: string; razao_social?: string; nome?: string; cpf_cnpj?: string; inscricao_est?: string; logradouro?: string; numero?: string; bairro?: string; municipio?: string; estado?: string; cep?: string; telefone?: string; municipio_ibge?: string | null; }
+interface ProdutorMin { id: string; nome: string; cpf_cnpj?: string; inscricao_est?: string; logradouro?: string; numero?: string; complemento?: string; bairro?: string; municipio?: string; estado?: string; cep?: string; telefone?: string; municipio_ibge?: string | null; }
 interface EmitterEntry { type: "empresa" | "produtor"; id: string; nome: string; cpf_cnpj?: string; moduloKey: string; }
 
 interface NcmTributacao {
@@ -972,62 +972,84 @@ function ParametrosSistemaContent() {
     </div>
   );
 
-  // Preenche automaticamente o config fiscal a partir do cadastro do produtor/empresa
-  // forcar = clique no botão "Preencher do Cadastro": sobrescreve os dados de identificação com o
-  // cadastro E GRAVA DE VERDADE no banco (achado real: o botão só atualizava o estado local da
-  // tela via setCfgs — sem clicar depois em "Salvar Parâmetros" separadamente, nada era persistido,
-  // e mesmo clicando havia risco de corrida entre o setState e o salvar() ler um valor desatualizado
-  // — por isso parecia "sem ação"). Sem forcar (abertura do card): só preenche localmente, e só se o
-  // CPF/CNPJ ainda não foi configurado — não salva sozinho, pra não pedir confirmação a cada card aberto.
+  // Preenche automaticamente o config fiscal a partir do cadastro do produtor/empresa.
+  // forcar = clique no botão "Preencher do Cadastro": mostra os dados na tela PRIMEIRO e só então pergunta se grava
+  // (antes perguntava "Salvar?" com a tela ainda vazia — Aula, 11/12/2026). Campo vazio no cadastro nunca apaga o que já
+  // está configurado. Mesmo CPF/CNPJ cadastrado como empresa e como produtor (ex.: Agropecuária Boa Esperança): o que
+  // faltar num vem do outro. Sem código IBGE no cadastro, vem pelo CEP.
+  // Sem forcar (abertura do card): só preenche localmente, e só se o CPF/CNPJ ainda não foi configurado.
   async function autoPreencherDoCadastro(emitter: EmitterEntry, forcar = false) {
     const existente = cfgs[emitter.moduloKey] ?? {};
     if (!forcar && existente.cpf_cnpj_emitente) return;
-    let seed: Partial<CfgModulo> = {};
-    if (emitter.type === "produtor") {
-      const p = produtores.find(x => x.id === emitter.id);
-      if (!p) return;
-      seed = {
-        cpf_cnpj_emitente: p.cpf_cnpj ?? "",
-        razao_social:       p.nome,
-        ie_emitente:        p.inscricao_est ?? "",
-        logradouro:         p.logradouro ?? "",
-        numero:             p.numero ?? "S/N",
-        complemento:        p.complemento ?? "",
-        bairro:             p.bairro ?? "",
-        municipio_nome:     p.municipio ?? "",
-        uf_emitente:        p.estado ?? "MT",
-        cep:                (p.cep ?? "").replace(/\D/g, ""),
-        fone:               p.telefone ?? "",
-      };
-    } else {
-      const e = empresas.find(x => x.id === emitter.id);
-      if (!e) return;
-      seed = {
-        cpf_cnpj_emitente: e.cpf_cnpj ?? "",
-        razao_social:       e.razao_social ?? e.nome ?? "",
-        ie_emitente:        e.inscricao_est ?? "",
-        logradouro:         e.logradouro ?? "",
-        numero:             e.numero ?? "S/N",
-        bairro:             e.bairro ?? "",
-        municipio_nome:     e.municipio ?? "",
-        uf_emitente:        e.estado ?? "MT",
-        cep:                (e.cep ?? "").replace(/\D/g, ""),
-        fone:               e.telefone ?? "",
-      };
+    const dig = (v?: string | null) => (v ?? "").replace(/\D/g, "");
+    const doc = dig(emitter.cpf_cnpj);
+    const emp = emitter.type === "empresa" ? empresas.find(x => x.id === emitter.id) : undefined;
+    const prod = emitter.type === "produtor" ? produtores.find(x => x.id === emitter.id) : undefined;
+    if (!emp && !prod) return;
+    const outro: Partial<ProdutorMin & EmpresaMin> | undefined = doc
+      ? (emp ? produtores.find(p => dig(p.cpf_cnpj) === doc) : empresas.find(e => dig(e.cpf_cnpj) === doc))
+      : undefined;
+    const principal: Partial<ProdutorMin & EmpresaMin> = (emp ?? prod)!;
+    const campo = (k: keyof (ProdutorMin & EmpresaMin)) => {
+      const v = String(principal[k] ?? "").trim();
+      return v || String(outro?.[k] ?? "").trim();
+    };
+    // Endereço vem junto de um mesmo cadastro (não mistura rua de um com cidade do outro)
+    const temEnd = (c?: Partial<ProdutorMin & EmpresaMin>) => !!c && !!(String(c.logradouro ?? "").trim() || dig(c.cep));
+    const end = temEnd(principal) ? principal : temEnd(outro) ? outro! : principal;
+    const seed: Record<string, string> = {
+      cpf_cnpj_emitente: String(principal.cpf_cnpj ?? ""),
+      razao_social:      emp ? String(emp.razao_social ?? emp.nome ?? "") : String(prod?.nome ?? ""),
+      ie_emitente:       campo("inscricao_est"),
+      logradouro:        String(end.logradouro ?? ""),
+      numero:            String(end.numero ?? "") || (String(end.logradouro ?? "").trim() ? "S/N" : ""),
+      complemento:       String(end.complemento ?? ""),
+      bairro:            String(end.bairro ?? ""),
+      municipio:         String(end.municipio ?? ""),
+      municipio_nome:    String(end.municipio ?? ""),
+      municipio_ibge:    dig(end.municipio_ibge),
+      uf_emitente:       String(end.estado ?? ""),
+      cep:               dig(end.cep),
+      fone:              campo("telefone"),
+    };
+    const preenchidos = Object.fromEntries(Object.entries(seed).filter(([, v]) => v.trim())) as Record<string, string>;
+    // IBGE pelo CEP quando o cadastro não tem o código
+    if (!preenchidos.municipio_ibge && preenchidos.cep?.length === 8) {
+      try {
+        const via = await (await fetch(`https://viacep.com.br/ws/${preenchidos.cep}/json/`)).json() as { erro?: boolean; ibge?: string; localidade?: string; uf?: string };
+        if (!via.erro && via.ibge) {
+          preenchidos.municipio_ibge = via.ibge;
+          if (!preenchidos.municipio && via.localidade) { preenchidos.municipio = via.localidade; preenchidos.municipio_nome = via.localidade; }
+          if (!preenchidos.uf_emitente && via.uf) preenchidos.uf_emitente = via.uf;
+        }
+      } catch { /* sem internet: segue sem o IBGE */ }
     }
     if (forcar) {
-      // Clique explícito no botão — grava de verdade, sem depender de o
-      // usuário lembrar de clicar em "Salvar Parâmetros" depois.
       const atual = (cfgs[emitter.moduloKey] ?? {}) as Record<string, string>;
-      const resultado = { ...atual, ...seed } as CfgModulo;
-      await salvarComValor(emitter.moduloKey, resultado);
+      const resultado = { ...atual, ...preenchidos } as CfgModulo;
+      // Mostra na tela antes de perguntar
+      setCfgs(prev => ({ ...prev, [emitter.moduloKey]: resultado }));
+      const r = resultado as Record<string, unknown>;
+      const vazio = (k: string) => !String(r[k] ?? "").trim();
+      const faltam = [
+        vazio("logradouro") && "endereço (rua/estrada)",
+        vazio("municipio_ibge") && "município (código IBGE)",
+        vazio("cep") && "CEP",
+        vazio("ie_emitente") && "inscrição estadual",
+      ].filter(Boolean) as string[];
+      const ondeCad = emitter.type === "empresa" ? "Cadastros → Entidades → Empresas" : "Cadastros → Entidades → Produtores";
+      const mensagem = "Os dados do cadastro já estão na tela." +
+        (faltam.length ? `\n\nO cadastro não tem: ${faltam.join(", ")}. Complete em ${ondeCad} ou digite aqui.` : "") +
+        "\n\nSalvar os parâmetros agora? (Cancelar deixa os dados na tela, sem salvar.)";
+      if (!(await confirmarAcao({ titulo: "Preencher do Cadastro", mensagem, perigo: false }))) return;
+      await persistirConfig(emitter.moduloKey, resultado);
       return;
     }
     setCfgs(prev => {
       const atual = (prev[emitter.moduloKey] ?? {}) as Record<string, string>;
       // Campos já preenchidos (não vazios) prevalecem na abertura do card.
-      const preenchidos = Object.fromEntries(Object.entries(atual).filter(([, v]) => v !== "" && v != null));
-      const resultado = { ...seed, ...preenchidos };
+      const jaPreenchidos = Object.fromEntries(Object.entries(atual).filter(([, v]) => v !== "" && v != null));
+      const resultado = { ...preenchidos, ...jaPreenchidos };
       return { ...prev, [emitter.moduloKey]: resultado as CfgModulo };
     });
   }
@@ -1229,11 +1251,11 @@ function ParametrosSistemaContent() {
                           {secHeader(`Inscrições Estaduais (${ies.length})`)}
                           <p style={{ fontSize: 11, color: "var(--text-3)", margin: "0 0 12px" }}>
                             Série, numeração, CRT e IBS/CBS são configurados por IE — cada estabelecimento tem sua própria numeração perante a SEFAZ.
-                            Endereço e cadastro das IEs ficam em <strong>Cadastros → Produtores → Inscrições Estaduais</strong>, não aqui.
+                            Endereço e cadastro das IEs ficam em <strong>Cadastros → Entidades → Produtores → Inscrições Estaduais</strong>, não aqui.
                           </p>
                           {ies.length === 0 && (
                             <div style={{ fontSize: 12, color: "var(--text-3)", padding: "10px 0" }}>
-                              Nenhuma IE cadastrada pra este produtor ainda — cadastre em Cadastros → Produtores.
+                              Nenhuma IE cadastrada pra este produtor ainda — cadastre em Cadastros → Entidades → Produtores.
                             </div>
                           )}
                           {ies.map(ie => {
@@ -1250,7 +1272,7 @@ function ParametrosSistemaContent() {
                                 <div style={{ marginBottom: 10 }}>
                                   {semEndereco ? (
                                     <span style={{ fontSize: 11, color: "#E24B4A", fontWeight: 600 }}>
-                                      ⚠ Endereço não cadastrado — obrigatório pra emitir NF-e. Cadastre em Cadastros → Produtores → Inscrições Estaduais.
+                                      ⚠ Endereço não cadastrado — obrigatório pra emitir NF-e. Cadastre em Cadastros → Entidades → Produtores → Inscrições Estaduais.
                                     </span>
                                   ) : (
                                     <span style={{ fontSize: 11, color: "var(--text-3)" }}>

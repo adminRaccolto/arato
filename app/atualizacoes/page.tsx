@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-q",
+    data: "11/12/2026",
+    titulo: "Mensagens da NF-e com o caminho do cadastro; Preencher do Cadastro; origem no Painel",
+    modulos: ["Documentos Fiscais", "Configurações"],
+    itens: [
+      { tipo: "melhoria", texto: "As mensagens que bloqueiam a emissão da NF-e passam a dizer onde corrigir, com o caminho real do menu (ex.: Cadastros → Entidades → Pessoas e Entidades para o destinatário; Cadastros → Entidades → Produtores → aba Inscrições Estaduais para a IE)." },
+      { tipo: "correcao", texto: "Parâmetros Fiscais → ↺ Preencher do Cadastro: os dados aparecem na tela antes da pergunta de salvar; campo vazio no cadastro não apaga mais o endereço já configurado; o município aparece no campo certo, o código IBGE vem pelo CEP, e o endereço que falta na empresa vem do produtor com o mesmo CNPJ (e vice-versa)." },
+      { tipo: "correcao", texto: "Painel de Notas: a nota faturada pelo contrato aparece com origem \"⟳ contrato\" e o número do contrato, em vez de \"manual\"." },
+    ],
+    onde: "Documentos Fiscais → Saídas → Venda por Contrato · Documentos Fiscais → Painel de Notas · Configurações → Sistema → Parâmetros Fiscais (NF-e)",
+  },
+  {
     versao: "2026.12.11-p",
     data: "11/12/2026",
     titulo: "Padrões Arato passam a ajudar no lançamento da nota",

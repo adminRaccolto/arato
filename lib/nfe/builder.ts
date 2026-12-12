@@ -42,7 +42,7 @@ export interface DestinatarioCfg {
 
 // IBS/CBS (Reforma Tributária — LC 214/2025, NT 2023.001) — grupo opcional por
 // item. Só é preenchido pelo orquestrador (lib/nfe/index.ts) quando a fazenda
-// tem "Destacar IBS/CBS na NF-e" ativo em Parâmetros → Fiscal e o NCM do item
+// tem "Destacar IBS/CBS na NF-e" ativo em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal e o NCM do item
 // tem alíquotas configuradas na Tabela NCM. Alíquotas em % (ex: 0.1 = 0,1%);
 // reducaoPct em % (ex: 60 = 60% de redução, aplicada igualmente aos 3
 // componentes — IBS Estadual, IBS Municipal e CBS).
@@ -420,7 +420,7 @@ export function buildNFe(input: NFeInput): NFeBuiltResult {
     if(!/^\d{8}$/.test(soDigitos(item.ncm))||!/^\d{4}$/.test(soDigitos(item.cfop)))throw new Error("Confira NCM e CFOP do item "+(indice+1)+".");
   }
   if (!emit.ie.trim()) throw new Error(
-    "IE do emitente não configurada. Acesse Configurações → Parâmetros do Sistema → Fiscal e preencha o campo 'Inscrição Estadual' do emitente selecionado."
+    "IE do emitente não configurada. Preencha a IE do produtor em Cadastros → Entidades → Produtores → aba Inscrições Estaduais, ou o campo 'Inscrição Estadual' do emitente em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal."
   );
 
   const tpAmb = emit.ambiente === "producao" ? "1" : "2";
@@ -654,7 +654,7 @@ export function buildNFe(input: NFeInput): NFeBuiltResult {
   if (!emit.municipio_ibge || !/^\d{7}$/.test(emit.municipio_ibge)) {
     throw new Error(
       `cMun do emitente inválido ("${emit.municipio_ibge}"). ` +
-      "Configure o CEP do emitente em Parâmetros → Fiscal para auto-completar o código IBGE."
+      "Configure o CEP do emitente em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal para auto-completar o código IBGE."
     );
   }
 
@@ -679,8 +679,8 @@ export function buildNFe(input: NFeInput): NFeBuiltResult {
   if (!rawDestIbge || rawDestIbge.length !== 7) {
     throw new Error(
       `Código IBGE do município do destinatário não informado ou incompleto ("${rawDestIbge}"). ` +
-      `Se o destinatário é uma Pessoa/fornecedor: Cadastros → Pessoas → cadastro do comprador → informe o CEP para auto-preencher o IBGE, depois salve. ` +
-      `Se é um produtor/fazenda (ex: transferência entre propriedades): Cadastros → Produtores → aba Inscrições Estaduais → a IE usada precisa ter o CEP/endereço preenchido.`
+      `Se o destinatário é uma Pessoa/fornecedor: Cadastros → Entidades → Pessoas e Entidades → cadastro do comprador → informe o CEP para auto-preencher o IBGE, depois salve. ` +
+      `Se é um produtor/fazenda (ex: transferência entre propriedades): Cadastros → Entidades → Produtores → aba Inscrições Estaduais → a IE usada precisa ter o CEP/endereço preenchido.`
     );
   }
   const destCMun = rawDestIbge;
@@ -690,7 +690,7 @@ export function buildNFe(input: NFeInput): NFeBuiltResult {
     throw new Error(
       `Dígito verificador inválido no cMun do destinatário: "${destCMun}". ` +
       `O código correto deve terminar com ${dvEsperado} → "${destCMun.slice(0, 6)}${dvEsperado}". ` +
-      `Corrija o endereço do destinatário: Cadastros → Pessoas (fornecedor) ou Cadastros → Produtores → Inscrições Estaduais (produtor/fazenda) — o CEP auto-preenche o IBGE correto.`
+      `Corrija o endereço do destinatário: Cadastros → Entidades → Pessoas e Entidades (fornecedor) ou Cadastros → Entidades → Produtores → Inscrições Estaduais (produtor/fazenda) — o CEP auto-preenche o IBGE correto.`
     );
   }
 

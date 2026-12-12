@@ -934,3 +934,18 @@ com aviso; `opcoesInsumoDoItem` agrupa "Sugeridos pela regra — X" / "Demais it
 insumo (SelectBusca com group: todas as opções precisam de grupo, senão as sem grupo somem). Tela de regras: textos;
 preset diesel 2710.19 → 2710.19.2 e novo 2710.19.3 Óleos Lubrificantes (pecas). Regras já gravadas com 2710.19 não
 foram alteradas (a trava por NCM cobre). Também corrigidos 2 caminhos da Olívia do commit anterior (teste mapa-menu).
+
+### Sessão de 11 de dezembro de 2026 — Banco de Dúvidas 59–62 (aula)
+
+- **59 Mensagens sem caminho:** caminhos aproximados ("Parâmetros → Fiscal", "Cadastros → Pessoas/Produtores/Empresas",
+  "Cadastros → Produtos Agrícolas/Insumos") trocados pelos reais do `lib/navigation.ts` em 56 pontos (lib/nfe, lib/mdfe,
+  lib/cte, api/fiscal, faturamento, Painel, Remessas, Retornos, EmissaoNfe, RemessasMaquinas, ncm-*); mensagens sem
+  caminho (IE do emitente, titular da IE, IBGE do destinatário no faturamento) ganharam o caminho.
+- **60 Preencher do Cadastro:** pedia "Salvar?" com a tela vazia e gravava vazio por cima (empresa 98.765.432/0001-98 da
+  Raccolto não tem endereço; o produtor de mesmo CNPJ tem). Agora mostra na tela, depois confirma (lista o que falta e onde
+  completar); só campos não vazios; endereço do outro cadastro de mesmo documento; grava `municipio` (campo da tela) e
+  `municipio_nome` (o que a emissão lê) e IBGE pelo CEP.
+- **61 Origem "manual":** Painel mostrava só `nota.auto`; nota com `dados_nf_json.contrato_id/contrato_numero` agora
+  mostra "⟳ contrato CTR-…" (tooltip com romaneio).
+- **62 Ambiente SEFAZ da Raccolto:** `fiscal_global` (fazenda 5cb6e014) está `producao` desde 08/07/2026 e sobrepõe o
+  emitente (homologação). Mudança de dado — aguarda aprovação do dono.

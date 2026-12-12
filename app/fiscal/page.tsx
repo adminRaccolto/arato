@@ -633,9 +633,19 @@ function TabelaNFe({ notas, ieEmitente, onCancelar, onComplementar, onConsultarS
                   })()}
                 </td>
                 <td style={{ padding: "10px 14px", textAlign: "center" }}>
-                  <span style={{ fontSize: 10, background: nota.auto ? "#E8E8E8" : "#FBF0D8", color: nota.auto ? "#0D0D0D" : "#7A5A12", padding: "2px 7px", borderRadius: 8 }}>
-                    {nota.auto ? "⟳ auto" : "◈ manual"}
-                  </span>
+                  {(() => {
+                    // Nota faturada pelo contrato mostrava "manual" (Aula, 11/12/2026): a origem diz de onde ela veio
+                    const djO = (nota.dados_nf_json ?? {}) as { contrato_id?: string | null; contrato_numero?: string | null; romaneio_id?: string | null };
+                    const doContrato = !!(djO.contrato_id || djO.contrato_numero);
+                    const rotulo = doContrato ? `⟳ contrato${djO.contrato_numero ? ` ${djO.contrato_numero}` : ""}` : nota.auto ? "⟳ auto" : "◈ manual";
+                    const titulo = doContrato ? `Faturada pelo contrato${djO.contrato_numero ? ` ${djO.contrato_numero}` : ""}${djO.romaneio_id ? " (romaneio)" : ""}` : nota.auto ? "Gerada pelo sistema" : "Lançada à mão";
+                    const sistema = doContrato || nota.auto;
+                    return (
+                      <span title={titulo} style={{ fontSize: 10, background: sistema ? "#E8E8E8" : "#FBF0D8", color: sistema ? "#0D0D0D" : "#7A5A12", padding: "2px 7px", borderRadius: 8, whiteSpace: "nowrap" }}>
+                        {rotulo}
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td style={{ padding: "10px 14px", textAlign: "center" }}>
                   <span style={{ color: "#444", fontSize: 10, display: "inline-block", transform: exp ? "rotate(90deg)" : "rotate(0)", transition: "transform 0.15s" }}>▶</span>
@@ -1606,7 +1616,7 @@ function FiscalInner() {
     const nat = [...NATUREZAS_VENDA, ...NATUREZAS_DEVOLUCAO].find(n => n.codigo === fVenda.cfop);
     setSalvando(true);
     try {
-      // Numeração prévia de Parâmetros → Fiscal (emitente + IE escolhidos); o número definitivo é
+      // Numeração prévia de Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal (emitente + IE escolhidos); o número definitivo é
       // reservado na transmissão. Antes: série "1" e contagem local, sem relação com a configuração.
       let numPrevia: { serie: string | null; numero: number | null } = { serie: null, numero: null };
       try {
@@ -1686,7 +1696,7 @@ function FiscalInner() {
       return;
     }
     if (!fVenda.dest_municipio_ibge) {
-      alert("⚠ Código IBGE do município do destinatário não preenchido.\n\nAcesse a aba Destinatário e informe o Cód. IBGE.\nSe o comprador tiver CEP cadastrado em Cadastros → Pessoas, o sistema preenche automaticamente ao selecionar.");
+      alert("⚠ Código IBGE do município do destinatário não preenchido.\n\nAcesse a aba Destinatário e informe o Cód. IBGE.\nSe o comprador tiver CEP cadastrado em Cadastros → Entidades → Pessoas e Entidades, o sistema preenche automaticamente ao selecionar.");
       return;
     }
     // Produtor com múltiplas IEs: o usuário precisa selecionar qual usar nesta NF-e
@@ -2865,7 +2875,7 @@ function FiscalInner() {
                     </SelectField>
                     {empresasTotal.length === 0 && (
                       <div style={{ marginTop: 6, fontSize: 11, color: "#666", background: "#F4F6FA", borderRadius: 6, padding: "7px 10px", lineHeight: 1.5 }}>
-                        Para adicionar e-CNPJ (empresa): <strong>Cadastros → Produtores → + Novo</strong> · preencha o CNPJ no campo CPF/CNPJ. A empresa aparecerá aqui automaticamente.
+                        Para adicionar e-CNPJ (empresa): <strong>Cadastros → Entidades → Produtores → + Novo</strong> · preencha o CNPJ no campo CPF/CNPJ. A empresa aparecerá aqui automaticamente.
                       </div>
                     )}
                   </div>
@@ -2880,7 +2890,7 @@ function FiscalInner() {
                       </div>
                       {empresasTotal.length === 0 && (
                         <div style={{ fontSize: 11, color: "#666", background: "#F4F6FA", borderRadius: 6, padding: "7px 10px", lineHeight: 1.5 }}>
-                          Para adicionar e-CNPJ (empresa): <strong>Cadastros → Produtores → + Novo</strong> · preencha o CNPJ no campo CPF/CNPJ.
+                          Para adicionar e-CNPJ (empresa): <strong>Cadastros → Entidades → Produtores → + Novo</strong> · preencha o CNPJ no campo CPF/CNPJ.
                         </div>
                       )}
                     </>
@@ -3144,7 +3154,7 @@ function FiscalInner() {
                             {filtrados.length === 0 ? (
                               <div style={{ padding:"12px 14px", fontSize:12, color:"#888" }}>
                                 {pessoas.length === 0
-                                  ? "Nenhuma pessoa cadastrada. Vá em Cadastros → Pessoas."
+                                  ? "Nenhuma pessoa cadastrada. Vá em Cadastros → Entidades → Pessoas e Entidades."
                                   : `Nenhum resultado para "${buscaPessoa}"`
                                 }
                               </div>
@@ -3287,7 +3297,7 @@ function FiscalInner() {
                           <option value="57">57 — CT-e</option>
                           <option value="65">65 — NFC-e</option>
                         </SelectField>, "0 0 140px"),
-                      field("Série", <input style={{ ...inSt, textAlign:"center", background:"var(--bg-page)" }} value="Auto" disabled title="A série e o número vêm de Parâmetros → Fiscal do emitente (e da IE) escolhido" />, "0 0 60px"),
+                      field("Série", <input style={{ ...inSt, textAlign:"center", background:"var(--bg-page)" }} value="Auto" disabled title="A série e o número vêm de Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal do emitente (e da IE) escolhido" />, "0 0 60px"),
                       field("Data Emissão", <InputData style={inSt} type="date" value={fVenda.data_emissao} onChange={e => fv({data_emissao:e.target.value})} />, "0 0 140px"),
                       field("Data Ent./Saída", <InputData style={inSt} type="date" value={fVenda.data_saida} onChange={e => fv({data_saida:e.target.value})} />, "0 0 140px"),
                       field("Hora Ent./Saída", <input style={inSt} type="time" step="1" value={fVenda.hora_saida} onChange={e => fv({hora_saida:e.target.value})} />, "0 0 110px"),

@@ -18,4 +18,4 @@ export function maiorNumeroDaSerie(chaves: (string | null | undefined)[], docume
 }
 
 export const mensagemNumeroEmUso = (serie: string | number, numero: string | number, xMotivo: string | null | undefined) =>
-  `A série ${serie} já tem nota com o número ${numero}, e a nota NÃO foi emitida. Ajuste o próximo número desta IE em Parâmetros → Fiscal para depois do último usado. Resposta da SEFAZ: ${xMotivo ?? ""}`;
+  `A série ${serie} já tem nota com o número ${numero}, e a nota NÃO foi emitida. Ajuste o próximo número desta IE em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal para depois do último usado. Resposta da SEFAZ: ${xMotivo ?? ""}`;

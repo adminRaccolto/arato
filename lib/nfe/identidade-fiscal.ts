@@ -31,7 +31,7 @@ export const documentoDoModulo = (modulo: string): string | null => modulo.match
  */
 export function aplicarIdentidadeTitular(config: Record<string, string>, documento: string, titular: TitularCadastro | null): Record<string, string> {
   const preenchido = somenteDigitos(config.cpf_cnpj_emitente);
-  if (preenchido && preenchido !== documento) throw new Error("O CPF/CNPJ da configuração fiscal não corresponde ao titular selecionado. Confira Parâmetros → Fiscal.");
+  if (preenchido && preenchido !== documento) throw new Error("O CPF/CNPJ da configuração fiscal não corresponde ao titular selecionado. Confira Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal.");
   const municipioDoCadastro = !!titular?.municipio_ibge || !config.municipio_ibge;
   const campo = (doCadastro: string | null | undefined, chave: string) => doCadastro || config[chave] || "";
   return {
@@ -78,7 +78,7 @@ export function selecionarInscricaoFiscal<T extends { inscricao_estadual: string
 ): T | null {
   if (somenteDigitos(ie)) {
     const exatas = inscricoes.filter(i => somenteDigitos(i.inscricao_estadual) === somenteDigitos(ie));
-    if (exatas.length !== 1) throw new Error("A IE informada não identifica um único estabelecimento desse titular. Confira o cadastro antes de emitir.");
+    if (exatas.length !== 1) throw new Error("A IE informada não identifica um único estabelecimento desse titular. Confira as IEs em Cadastros → Entidades → Produtores → aba Inscrições Estaduais antes de emitir.");
     return exatas[0];
   }
   const locais = fazendaId ? inscricoes.filter(i => i.fazenda_id === fazendaId) : [];
@@ -92,17 +92,17 @@ export function aplicarInscricaoFiscal(
   config: Record<string, string>, inscricao: InscricaoFiscal,
   titular: { nome: string; cpf_cnpj: string | null }, configIe?: Record<string, string>,
 ): Record<string, string> {
-  if (somenteDigitos(titular.cpf_cnpj) !== somenteDigitos(config.cpf_cnpj_emitente)) throw new Error("O titular da IE não corresponde ao CPF/CNPJ do emitente.");
+  if (somenteDigitos(titular.cpf_cnpj) !== somenteDigitos(config.cpf_cnpj_emitente)) throw new Error("O titular da IE não corresponde ao CPF/CNPJ do emitente. Confira o CPF/CNPJ em Cadastros → Entidades → Produtores e em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal.");
   // A configuração por IE fornece parâmetros de emissão, nunca outra identidade/endereço/certificado.
   const resultado = { ...config };
   const protegidos = new Set(["razao_social", "cpf_cnpj_emitente", "ie_emitente", "uf_emitente", "municipio_ibge", "municipio_nome", "cep", "logradouro", "numero", "complemento", "bairro", "cert_a1_path", "cert_a1_senha"]);
   for (const [campo, valor] of Object.entries(configIe ?? {})) if (!protegidos.has(campo)) resultado[campo] = valor;
   // Endereço vem da IE quando ela tem o campo preenchido (o estabelecimento pode ser
   // mesmo um endereço diferente do cadastro base) — mas NUNCA apaga um campo já
-  // preenchido em Parâmetros → Fiscal só porque a IE (Cadastros → Produtores) ainda
+  // preenchido em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal só porque a IE (Cadastros → Entidades → Produtores) ainda
   // não tem esse campo específico. Achado real 09/10/2026: toda primeira emissão de
   // cliente novo falhava com "Código IBGE do emitente não configurado" mesmo com o
-  // município preenchido certinho em Parâmetros → Fiscal — a IE escolhida aqui vinha
+  // município preenchido certinho em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal — a IE escolhida aqui vinha
   // sem município_ibge próprio (comum: o cadastro de IE raramente repete o endereço
   // completo) e sobrescrevia o valor correto por um vazio, incondicionalmente.
   return {

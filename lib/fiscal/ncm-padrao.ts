@@ -27,7 +27,7 @@ export type NcmCadastro = {
 // PIS/COFINS: CST 06 (alíquota zero) — Lei 10.925/2004 para grãos
 // IBS/CBS: CST 200 / cClassTrib 200036, redução de 60% — produto agropecuário in natura (LC 214/2025,
 // art. 137), conforme tabela trazida pelo dono em 13/11/2026. Só vale para emitente marcado como
-// contribuinte de IBS/CBS em Parâmetros → Fiscal; não contribuinte emite sem IBS/CBS.
+// contribuinte de IBS/CBS em Configurações → Sistema → Parâmetros Fiscais (NF-e) → aba Fiscal; não contribuinte emite sem IBS/CBS.
 export const NCM_PRESETS_MT: NcmCadastro[] = [
   {
     ncm: "12019000", descricao: "Soja em grão",
