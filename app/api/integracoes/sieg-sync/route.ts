@@ -13,7 +13,7 @@ import { createClient } from "../../../../lib/supabase-servidor";
 import { baixarXmlsSieg, baixarXmlsSiegChunked, buscarXmlNfePorChaveSieg, baixarEventosCancelamentoSieg, parseEventoCancelamentoXml, parseNFeXml, parseCTeXml, parseEventoCancelamentoCteXml, credenciaisEnv, credenciaisValidas } from "../../../../lib/sieg";
 import { exigirAcessoFazenda, ehChamadaInterna } from "../../../../lib/api-auth";
 import { atualizarFalhas, documentosMonitorados, falhasParaTentar, janelaDaEmissao, type FalhaRodada, type FalhaSieg } from "../../../../lib/fiscal/sieg-monitoramento";
-import { regraParaItem, preenchimentoDoItem, ogDaNota, type RegraNf } from "../../../../lib/fiscal/regras-classificacao";
+import { regraParaItem, preenchimentoDoItem, ogDaNota, tipoDaNotaPelaCategoria, type RegraNf } from "../../../../lib/fiscal/regras-classificacao";
 import { prepararConsultaSieg, periodoSieg, correspondeConsultaSieg, autenticacaoSiegRecusada, mensagemCredencialSieg, type PedidoConsultaSieg } from "../../../../lib/fiscal/sieg-consulta";
 
 // Teto de trabalho por chamada: passou disso, para de buscar/processar (sem avançar a marca) e responde normalmente,
@@ -288,7 +288,7 @@ export async function POST(req: NextRequest) {
     }
     const aplicacoesRegra = new Map<string, number>();
     /** Itens com o que a regra preenche + OG / tipo de entrada da nota (só quando todos os itens são apropriação direta). */
-    function classificarPelasRegras<T extends { descricao_produto: string; ncm: string | null }>(cnpjEmit: string, itens: T[]) {
+    function classificarPelasRegras<T extends { descricao_produto: string; ncm: string | null }>(cnpjEmit: string, itens: T[], cfopNota?: string | null) {
       if (!regrasNf.length || !itens.length) return { itens, og: null as string | null, tipoEntrada: null as string | null };
       const regras = itens.map(it => regraParaItem(regrasNf, cnpjEmit, { ncm: it.ncm, descricao: it.descricao_produto }));
       const pre = regras.map(r => preenchimentoDoItem(r, insumosValidos, centrosValidos));
@@ -303,7 +303,10 @@ export async function POST(req: NextRequest) {
       for (const p of pre) {
         if (p.regra_id && (p.insumo_id || (p.direto && todosDiretos))) aplicacoesRegra.set(p.regra_id, (aplicacoesRegra.get(p.regra_id) ?? 0) + 1);
       }
-      return { itens: saida, og: ogDaNota(regrasNf, cnpjEmit, regras), tipoEntrada: todosDiretos ? "custo_direto" : null };
+      // Sem apropriação direta, a categoria das regras (Padrões Arato) define combustível / peças quando todos os itens são dela
+      const pelaCategoria = todosDiretos ? null : tipoDaNotaPelaCategoria(itens.map(it => ({ ncm: it.ncm, descricao: it.descricao_produto })), regras, cfopNota);
+      if (pelaCategoria) for (const id of new Set(regras.map(r => r?.id).filter(Boolean) as string[])) aplicacoesRegra.set(id, (aplicacoesRegra.get(id) ?? 0) + 1);
+      return { itens: saida, og: ogDaNota(regrasNf, cnpjEmit, regras), tipoEntrada: todosDiretos ? "custo_direto" : pelaCategoria };
     }
 
     let importados_nfe = 0;
@@ -377,7 +380,7 @@ export async function POST(req: NextRequest) {
         tipo_apropiacao:   "estoque",
         alerta_preco:      false,
       }));
-      const pelasRegras = classificarPelasRegras(nfe.cnpj_emitente, itensBrutos);
+      const pelasRegras = classificarPelasRegras(nfe.cnpj_emitente, itensBrutos, nfe.cfop);
       const itensPayload = pelasRegras.itens;
 
       // Salva XML no Storage (sempre — novo ou reimport)

@@ -920,3 +920,17 @@ não recebe regras (fica para depois). Não testado em navegador.
   da mesma cultura, se único); fallback = ano-safra do contrato.
 - Dados de teste da Raccolto não corrigidos (aguardam o dono): fornecedores f81ba71c/0a6d4a1a duplicados, cadastro da
   Trading sem CNPJ/IE/endereço, CTR-2026/006 sem ciclo e compra de terra 3c57465a com parcelas na mesma safra.
+
+### Sessão de 11 de dezembro de 2026 — Padrões Arato com função real
+
+Dono: "na prática o padrão é inútil" (169 regras só com categoria, 2 contas, 0 aplicações; histórico de
+fornecedor+descrição→insumo preencheria só 26 de 902 linhas pendentes). Aprovado fazer: (1) categoria define o tipo da
+nota e ordena a busca do insumo; (2) a tela explicar isso. `lib/fiscal/regras-classificacao.ts`:
+`tipoDaNotaPelaCategoria` (todos os itens combustível pela regra E pelo NCM — 2710.19.2x, 2710.12, 2207.10/20, 3826 —
+ou todos peças; só CFOP de compra comum 1/2/5/6 101/102, 402–405, 652/653/655/656, 5/6667), `insumoDaCategoria`,
+`CATEGORIAS_INSUMO_DA_REGRA` (+ 2 testes). sieg-sync grava `tipo_entrada` combustivel/pecas quando não é direta (conta
+aplicação). ModalNf: no efeito das regras, nota sem tipo gravado e em Insumos → `e_combustivel` ou `tipo = "pecas"`
+com aviso; `opcoesInsumoDoItem` agrupa "Sugeridos pela regra — X" / "Demais itens do catálogo" nos dois seletores de
+insumo (SelectBusca com group: todas as opções precisam de grupo, senão as sem grupo somem). Tela de regras: textos;
+preset diesel 2710.19 → 2710.19.2 e novo 2710.19.3 Óleos Lubrificantes (pecas). Regras já gravadas com 2710.19 não
+foram alteradas (a trava por NCM cobre). Também corrigidos 2 caminhos da Olívia do commit anterior (teste mapa-menu).

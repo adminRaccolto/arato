@@ -7,6 +7,18 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-p",
+    data: "11/12/2026",
+    titulo: "Padrões Arato passam a ajudar no lançamento da nota",
+    modulos: ["Documentos Fiscais"],
+    itens: [
+      { tipo: "melhoria", texto: "Nota em que todos os itens são combustível (diesel, gasolina, etanol, biodiesel) já chega marcada como Combustível; todos peças/manutenção, como Peças/Manutenção. Vale para a importação do SIEG e para a nota por XML; óleo lubrificante não marca combustível, e simples faturamento, entrega futura e bem do ativo seguem o CFOP." },
+      { tipo: "melhoria", texto: "Na linha do item, a busca do catálogo mostra primeiro os insumos da categoria do NCM (ex.: herbicida → defensivos), com o resto do catálogo logo abaixo." },
+      { tipo: "melhoria", texto: "Tela de regras explica o que a regra só com categoria faz; o padrão do diesel foi separado do óleo lubrificante (que agora é Peças/Manutenção)." },
+    ],
+    onde: "Documentos Fiscais → Regras de Classificação Automática · Documentos Fiscais → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-o",
     data: "11/12/2026",
     titulo: "Faturamento pelo contrato, ciclo do contrato e parcelas da compra de terra",

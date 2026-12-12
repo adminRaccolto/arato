@@ -66,9 +66,12 @@ const REGRAS_PADRAO_ARATO: PadraoNcm[] = [
   { ncm: "1007.10", nome_regra: "Sementes de Sorgo",             categoria: "sementes" },
   { ncm: "1001.19", nome_regra: "Sementes de Trigo",             categoria: "sementes" },
   // Combustível
-  { ncm: "2710.19", nome_regra: "Óleo Diesel / Combustível",     categoria: "combustivel" },
+  // 2710.19.2x = diesel; 2710.19.3x = óleo lubrificante (não é combustível). O padrão antigo "2710.19" pegava os dois:
+  // o tipo Combustível só é marcado quando o NCM do item é de combustível (lib/fiscal/regras-classificacao.ts).
+  { ncm: "2710.19.2", nome_regra: "Óleo Diesel",                 categoria: "combustivel" },
   // Peças e manutenção
   { ncm: "3403.19", nome_regra: "Graxas / Lubrificantes",        categoria: "pecas_manutencao" },
+  { ncm: "2710.19.3", nome_regra: "Óleos Lubrificantes",         categoria: "pecas_manutencao" },
   { ncm: "8708.99", nome_regra: "Peças para Máquinas Agrícolas", categoria: "pecas_manutencao" },
   { ncm: "4010.39", nome_regra: "Correias de Transmissão",       categoria: "pecas_manutencao" },
   // Embalagens
@@ -211,7 +214,7 @@ export default function ClassificacaoPage() {
     if (json.inseridos === 0) {
       setMsgPadroes(json.msg ?? "Todos os padrões Arato já estão cadastrados.");
     } else {
-      setMsgPadroes(`${json.inseridos} regra(s) padrão carregada(s) com sucesso.`);
+      setMsgPadroes(`${json.inseridos} regra(s) padrão carregada(s). Elas definem o tipo da nota (combustível, peças) e ordenam a busca do insumo; o insumo de cada produto vem do "Guardar como regra".`);
     }
     setCarregandoPad(false);
     carregar();
@@ -256,6 +259,7 @@ export default function ClassificacaoPage() {
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <OperationalButton data-arato-button="secondary"
+              title="Regras por NCM: marcam a nota como Combustível ou Peças/Manutenção e põem no topo da busca os insumos da categoria. Não escolhem o insumo."
               onClick={carregarPadroesArato}
               disabled={carregandoPad}
               style={{ padding: "9px 16px", borderRadius: 8, border: "0.5px solid #C9921B", background: "#FBF3E0", color: "#7A4300", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
@@ -296,6 +300,7 @@ export default function ClassificacaoPage() {
         <div style={{ background: "#EEEEEE", border: "0.5px solid #93C5FD", borderRadius: 10, padding: "12px 16px", marginBottom: 20, fontSize: 12, color: "#1e40af", lineHeight: 1.6 }}>
           <strong>Como funciona:</strong> as notas que chegam do SIEG (e as lançadas por XML) têm os itens preenchidos pela regra mais específica — fornecedor + descrição vale mais que só NCM. Insumo = entra no estoque; só centro de custo = apropriação direta. A nota fica <strong>Pré-lançada</strong> em Documentos Fiscais → Notas de Fornecedores: ano-safra e ciclo são sempre apontados por quem processa.
           Para criar regra sem digitar: ao processar uma nota, marque <strong>Guardar como regra</strong>.
+          <br /><strong>Regra só com categoria</strong> (como os Padrões Arato) não escolhe o insumo — cada cliente tem o seu catálogo. Ela marca a nota como <strong>Combustível</strong> ou <strong>Peças/Manutenção</strong> quando todos os itens são dessa categoria, e põe os insumos da categoria no topo da busca do item (ex.: NCM de herbicida → defensivos primeiro).
         </div>
 
         {/* Busca */}
@@ -317,7 +322,7 @@ export default function ClassificacaoPage() {
               {regras.length === 0 ? "Nenhuma regra criada ainda" : "Nenhuma regra encontrada"}
             </div>
             <div style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 20 }}>
-              Use <strong>Padrões Arato</strong> para carregar os NCMs mais comuns do agronegócio de uma vez.
+              Use <strong>Padrões Arato</strong> para carregar os NCMs mais comuns do agronegócio de uma vez: eles definem o tipo da nota (combustível, peças) e ordenam a busca do insumo. O insumo de cada produto vem do <strong>Guardar como regra</strong>.
             </div>
             {regras.length === 0 && (
               <OperationalButton data-arato-button="primary" onClick={carregarPadroesArato} disabled={carregandoPad}

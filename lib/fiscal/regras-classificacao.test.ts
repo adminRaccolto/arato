@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { regraParaItem, regraDoFornecedor, preenchimentoDoItem, ogDaNota, regraDoItemProcessado, mesmaChave, type RegraNf } from "./regras-classificacao.ts";
+import { regraParaItem, regraDoFornecedor, preenchimentoDoItem, ogDaNota, regraDoItemProcessado, mesmaChave, tipoDaNotaPelaCategoria, insumoDaCategoria, ncmDeCombustivel, type RegraNf } from "./regras-classificacao.ts";
 
 const r = (o: Partial<RegraNf>): RegraNf => ({ id: Math.random().toString(36).slice(2), ativo: true, tipo_nf: "produto", ...o });
 
@@ -60,4 +60,29 @@ test("guardar como regra: fornecedor + descrição exata + NCM; sem CNPJ ou sem 
   assert.equal(regraDoItemProcessado({ fazenda_id: "f", cnpj: "", emitente: "", descricao: "X", insumo_id: "i", direto: false }), null);
   assert.equal(regraDoItemProcessado({ fazenda_id: "f", cnpj: "1", emitente: "", descricao: "X", direto: true }), null);
   assert.ok(mesmaChave(r({ cnpj_emitente: "12345678000190", descricao_contem: "ureia 45%", ncm: "31021010" }), "12.345.678/0001-90", "UREIA 45%", "3102.10.10"));
+});
+
+test("categoria define o tipo da nota só quando todos os itens são combustível/peças e a compra é comum", () => {
+  const comb = r({ ncm: "2710.19", categoria: "combustivel" });
+  const peca = r({ ncm: "8708.99", categoria: "pecas_manutencao" });
+  const defe = r({ ncm: "3808.93", categoria: "defensivos" });
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "27101921" }], [comb], "5656"), "combustivel");
+  // óleo lubrificante bate no padrão 2710.19, mas não é combustível
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "27101932" }], [comb], "5102"), null);
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "87089990" }, { ncm: "87089990" }], [peca, peca], "6102"), "pecas");
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "87089990" }, { ncm: "38089329" }], [peca, defe], "5102"), null);
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "87089990" }, { ncm: "1" }], [peca, null], "5102"), null);
+  // simples faturamento / entrega futura: o CFOP decide
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "87089990" }], [peca], "5922"), null);
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "87089990" }], [peca], "5117"), null);
+  assert.equal(tipoDaNotaPelaCategoria([{ ncm: "38089329" }], [defe], "5102"), null);
+  assert.ok(ncmDeCombustivel("2710.12.59") && !ncmDeCombustivel("27101931"));
+});
+
+test("categoria da regra casa com a categoria do insumo do catálogo", () => {
+  assert.ok(insumoDaCategoria("defensivos", "Herbicida"));
+  assert.ok(insumoDaCategoria("fertilizantes", "nutrição foliar"));
+  assert.ok(!insumoDaCategoria("defensivos", "fertilizante"));
+  assert.ok(!insumoDaCategoria("outros", "outros"));
+  assert.ok(!insumoDaCategoria(null, "defensivo"));
 });

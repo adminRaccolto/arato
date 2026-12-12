@@ -29,7 +29,7 @@ import { confirmarAcao } from "../../components/ConfirmarAcao";
 import ModalCadastroFornecedor from "./ModalCadastroFornecedor";
 import { CFOPS_COMPRA_BEM, CFOPS_BEM_SEM_PAGAMENTO, CFOPS_RETORNO_DE_REMESSA, CFOPS_RETORNO_ARMAZENAGEM } from "../../lib/cfop-imobilizado";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   criarNfEntrada, atualizarNfEntrada,
   listarNfEntradaItens, criarNfEntradaItem,
@@ -57,7 +57,7 @@ import { SeletorIE, useDadosEmissao } from "./EmissaoNfe";
 import { useAuth } from "../AuthProvider";
 import type { NfEntrada, NfEntradaItem, Insumo, Deposito, BombaCombustivel, Pessoa, CentroCusto, OperacaoGerencial, Maquina, AnoSafra, Ciclo, ProdutorIE, PedidoCompraItem } from "../../lib/supabase";
 import { supabase } from "../../lib/supabase";
-import { regraParaItem, regraDoFornecedor, preenchimentoDoItem, ogDaNota, regraDoItemProcessado, mesmaChave, type RegraNf } from "../../lib/fiscal/regras-classificacao";
+import { regraParaItem, regraDoFornecedor, preenchimentoDoItem, ogDaNota, regraDoItemProcessado, mesmaChave, tipoDaNotaPelaCategoria, insumoDaCategoria, ROTULO_CATEGORIA_REGRA, type RegraNf } from "../../lib/fiscal/regras-classificacao";
 import { tipoMaquinaDaDescricao, aquisicaoParaAtualizar } from "../../lib/maquinas/da-nf";
 import InputNumerico from "../InputNumerico";
 import SelectBusca from "../SelectBusca";
@@ -2716,15 +2716,55 @@ export default function ModalNf({
     });
     const og = ogDaNota(regrasClass, cnpj, regras);
     const total = itens.length;
+    // Tipo da nota pela categoria das regras (Padrões Arato): todos os itens combustível → Combustível; todos peças →
+    // Peças/Manutenção. Só em nota ainda sem tipo gravado, como Insumos, e quando nada foi para apropriação direta.
+    const regrasTodos = itens.map(it => regraParaItem(regrasClass, cnpj, { ncm: it.ncm, descricao: it.descricao_nf }));
+    const pelaCategoria = !nfEdit?.tipo_entrada && tipo === "insumos" && !cab.e_combustivel && !(n && usaCc)
+      ? tipoDaNotaPelaCategoria(itens.map(it => ({ ncm: it.ncm, descricao: it.descricao_nf })), regrasTodos, cab.cfop)
+      : null;
     // Aplica fora do corpo do efeito (o ref acima garante que roda uma vez por nota)
     queueMicrotask(() => {
       if (og) setCab(p => p.operacao_gerencial_id ? p : { ...p, operacao_gerencial_id: og });
-      if (!n) return;
+      if (pelaCategoria === "combustivel") setCab(p => (p.e_combustivel ? p : { ...p, e_combustivel: true, deposito_destino_id: "" }));
+      if (pelaCategoria === "pecas") setTipo("pecas");
+      const msgTipo = pelaCategoria === "combustivel" ? "Nota marcada como Combustível pelo NCM dos itens (Regras de Classificação)."
+        : pelaCategoria === "pecas" ? "Nota marcada como Peças/Manutenção pelo NCM dos itens (Regras de Classificação)." : "";
+      if (!n) { if (msgTipo) setAvisoRegras(`${msgTipo} Confira antes de processar.`); return; }
       if (usaCc && tipo === "insumos") setTipo("custo_direto");
       setItens(novos);
-      setAvisoRegras(`${n} de ${total} item(ns) preenchido(s) pelas Regras de Classificação. Confira, aponte ano-safra/ciclo e processe.`);
+      setAvisoRegras(`${msgTipo ? msgTipo + " " : ""}${n} de ${total} item(ns) preenchido(s) pelas Regras de Classificação. Confira, aponte ano-safra/ciclo e processe.`);
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regrasClass, insumos, centros, itens, cab.emitente_cnpj, cab.operacao_gerencial_id, tipo, nfEdit?.id, nfEdit?.status]);
+
+  // Categoria que a regra aponta para cada item (ex.: NCM 3808.93 → defensivos): os insumos dessa categoria vão
+  // para o topo da busca do catálogo na linha do item.
+  const categoriaRegraDoItem = useMemo(() => {
+    const m = new Map<string, string>();
+    const cnpj = (cab.emitente_cnpj || "").replace(/\D/g, "");
+    if (!regrasClass.length) return m;
+    for (const it of itens) {
+      const cat = regraParaItem(regrasClass, cnpj, { ncm: it.ncm, descricao: it.descricao_nf })?.categoria;
+      if (cat && cat !== "outros") m.set(it.key, cat);
+    }
+    return m;
+  }, [regrasClass, itens, cab.emitente_cnpj]);
+
+  /** Opções do catálogo para a linha do item: com categoria pela regra, os insumos dessa categoria vêm primeiro (grupo
+   *  "Sugeridos — Defensivos") e o resto do catálogo logo abaixo — nada fica escondido. */
+  function opcoesInsumoDoItem(itemKey: string, insumoAtual: string) {
+    const lista = insumos.filter(i => insumoAtivo(i) || i.id === insumoAtual);
+    const cat = categoriaRegraDoItem.get(itemKey);
+    const sugeridos = cat ? lista.filter(i => insumoDaCategoria(cat, i.categoria)) : [];
+    if (!cat || !sugeridos.length) return lista.map(i => ({ value: i.id, label: `${i.nome} (${i.unidade})` }));
+    const ids = new Set(sugeridos.map(i => i.id));
+    const grupoSug = `Sugeridos pela regra — ${ROTULO_CATEGORIA_REGRA[cat] ?? cat}`;
+    return [
+      ...sugeridos.map(i => ({ value: i.id, label: `${i.nome} (${i.unidade})`, group: grupoSug })),
+      ...lista.filter(i => !ids.has(i.id)).map(i => ({ value: i.id, label: `${i.nome} (${i.unidade})`, group: "Demais itens do catálogo" })),
+    ];
+  }
+
 
   /** "Guardar como regra": cada item classificado vira (ou atualiza) a regra fornecedor + descrição + NCM. */
   async function guardarItensComoRegra() {
@@ -3886,7 +3926,7 @@ export default function ModalNf({
                                         }
                                         setItem(it.key, { insumo_id: nid, lotes_semente: autoLotes, pedido_item_id: linhas.length === 1 ? linhas[0].id : "", ...patchConv });
                                       }} style={{ ...inp, fontSize: 11, padding: "4px 8px", flex: 1 }}
-                                      options={insumos.filter(i => insumoAtivo(i) || i.id === it.insumo_id).map(i => ({ value: i.id, label: `${i.nome} (${i.unidade})` }))} />
+                                      options={opcoesInsumoDoItem(it.key, it.insumo_id)} />
                                     <button data-arato-button="icon"
                                       onClick={() => abrirNovoInsumo(it.key, it.descricao_nf)}
                                       title="Cadastrar novo produto"
@@ -4101,7 +4141,7 @@ export default function ModalNf({
                                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                                   <SelectBusca value={it.insumo_id} placeholder="— catálogo —" onChange={v => setItem(it.key, { insumo_id: v })}
                                     style={{ ...inp, fontSize: 11, padding: "4px 8px", flex: 1, borderColor: it.insumo_id ? undefined : "#F6C87A" }}
-                                    options={insumos.filter(i => insumoAtivo(i) || i.id === it.insumo_id).map(i => ({ value: i.id, label: `${i.nome} (${i.unidade})` }))} />
+                                    options={opcoesInsumoDoItem(it.key, it.insumo_id)} />
                                   <button data-arato-button="icon"
                                     onClick={() => abrirNovoInsumo(it.key, it.descricao_nf)}
                                     title="Cadastrar novo produto"

@@ -311,3 +311,10 @@ O Kardex reproduz a Posição: saída maior que o saldo deixa saldo negativo (n�
   se único da mesma cultura nesse ano-safra; fallback = ano-safra do contrato.
 - Faturamento por contrato com várias `operacoes_fiscais` no mesmo CFOP: escolhe pela modalidade (a_fixar/barter →
   fixação/a termo; fixo → a outra) e só grava quando resta exatamente uma.
+
+### Categoria das Regras de Classificação (11/12/2026)
+
+- Regra só com categoria não escolhe insumo. Usos: `tipoDaNotaPelaCategoria` (todos os itens combustível — também pelo
+  NCM — ou todos peças; só compra comum pelo CFOP) e ordenação da busca do insumo (`insumoDaCategoria`,
+  `CATEGORIAS_INSUMO_DA_REGRA` → `insumos.categoria`). Nunca sobrescreve tipo já gravado nem a apropriação direta.
+- `SelectBusca` com `group`: se alguma opção tem grupo, as sem grupo não aparecem — dar grupo a todas.

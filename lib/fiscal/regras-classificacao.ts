@@ -139,3 +139,56 @@ export function mesmaChave(r: RegraNf, cnpj: string, descricao: string, ncm?: st
     && normTexto(r.descricao_contem) === normTexto(descricao)
     && digitos(r.ncm) === digitos(ncm);
 }
+
+// ── Categoria da regra (Padrões Arato e regras só com categoria) ─────────────────────────────────────────────
+// A categoria não escolhe o insumo (cada cliente tem o seu catálogo), mas faz duas coisas (decisão do dono, 11/12/2026):
+//  1. define o tipo da nota quando TODOS os itens são combustível ou peças/manutenção;
+//  2. põe no topo da busca do item os insumos do catálogo daquela categoria.
+
+/** Categoria da regra → categorias de insumo do catálogo (insumos.categoria). */
+export const CATEGORIAS_INSUMO_DA_REGRA: Record<string, string[]> = {
+  defensivos: ["defensivo", "herbicida", "fungicida", "inseticida", "adjuvante", "inoculante"],
+  fertilizantes: ["fertilizante", "nutrição foliar", "nutricao foliar", "foliar", "inoculante"],
+  sementes: ["semente", "inoculante"],
+  correcao_solo: ["corretivo"],
+  combustivel: ["combustivel"],
+  pecas_manutencao: ["peca", "material", "lubrificante"],
+};
+
+export const ROTULO_CATEGORIA_REGRA: Record<string, string> = {
+  defensivos: "Defensivos", fertilizantes: "Fertilizantes", sementes: "Sementes", correcao_solo: "Correção de solo",
+  combustivel: "Combustível", pecas_manutencao: "Peças e manutenção", outros: "Outros",
+};
+
+const normCat = (s?: string | null) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/** O insumo do catálogo é da categoria que a regra aponta? */
+export function insumoDaCategoria(categoriaRegra: string | null | undefined, categoriaInsumo: string | null | undefined): boolean {
+  const lista = CATEGORIAS_INSUMO_DA_REGRA[categoriaRegra ?? ""];
+  if (!lista?.length) return false;
+  const c = normCat(categoriaInsumo);
+  return !!c && lista.some(x => normCat(x) === c);
+}
+
+// Combustível de verdade pelo NCM: diesel (2710.19.2x), gasolina (2710.12), etanol (2207.10/2207.20), biodiesel (3826).
+// O padrão "2710.19" pega também óleo lubrificante (2710.19.3x) — esse não marca a nota como combustível.
+const NCM_COMBUSTIVEL = ["2710192", "271012", "220710", "220720", "3826"];
+export const ncmDeCombustivel = (ncm?: string | null) => NCM_COMBUSTIVEL.some(p => digitos(ncm).startsWith(p));
+
+// Só compra comum: simples faturamento, entrega futura, bem do ativo e remessas têm o tipo decidido pelo CFOP.
+const CFOP_COMPRA_COMUM = /^[1256]10[12]$|^[1256]40[2345]$|^[1256]65[2356]$|^[56]667$/;
+
+/**
+ * Tipo da nota pela categoria das regras dos itens: "combustivel" quando todos os itens são combustível (pela regra e
+ * pelo NCM); "pecas" quando todos são peças/manutenção. Qualquer item sem regra, de outra categoria ou CFOP que não seja
+ * compra comum → null (fica como está).
+ */
+export function tipoDaNotaPelaCategoria(itens: ItemParaRegra[], regrasDosItens: (RegraNf | null)[], cfop?: string | null): "combustivel" | "pecas" | null {
+  if (!itens.length || itens.length !== regrasDosItens.length) return null;
+  const c = digitos(cfop);
+  if (c && !CFOP_COMPRA_COMUM.test(c)) return null;
+  const cats = regrasDosItens.map(r => r?.categoria ?? "");
+  if (cats.every(x => x === "combustivel") && itens.every(it => ncmDeCombustivel(it.ncm))) return "combustivel";
+  if (cats.every(x => x === "pecas_manutencao")) return "pecas";
+  return null;
+}
