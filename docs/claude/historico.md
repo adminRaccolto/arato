@@ -969,3 +969,16 @@ Aprovado: Expedição como tela única, em cima do romaneio de saída.
   Expedição. Faturamento: `?remessa_romaneio=` e "+ Nova venda (na Expedição)" no modo contrato.
 - Pendente com o dono: rodar Seção 485. Decidido 12/12: as 3 cargas antigas de `cargas_expedicao` ficam só como consulta (não migrar).
 
+### Sessão de 12 de dezembro de 2026 — Cadastros sumido em 10 clientes
+Relato: no José Pirani (e outros) o menu Cadastros só mostrava Fazendas e Talhões e Máquinas e Veículos.
+Causa: em 11/12 às 16h22 (MT) a composição dos pacotes (`gestao_editar_composicao_planos`, chamada pelo sistema de
+gestão via `/api/gestao/v1/catalogo`) gravou `cadastros=false` e `empresas=false` nos três pacotes (e `automacoes=false`
+em Essencial e Gestão) e espalhou em `conta_modulos` com motivo "Composição do pacote". Itens com `moduleId: "cadastros"`
+sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari escapou por ter chave manual `true`.
+- `lib/modulos.ts`: Cadastros `contratavel: false` + `ehModuloBase()`; `AuthProvider.podeAcessarPlano` libera módulo base
+  antes de ler `conta_modulos`. A composição não aceita mais `cadastros` (fora de `RECURSOS_EDITAVEIS`).
+- Seção 486: backup + apaga as 18 chaves "Composição do pacote" de cadastros/empresas e tira as duas da composição.
+- Teste novo em `lib/modulos.test.ts`.
+- Pendente com o dono: rodar Seção 486 (Empresas só volta com ela; Cadastros volta com o deploy ou com ela);
+  confirmar se Automações fora de Essencial/Gestão foi intencional (hoje só afeta a conta "teste").
+

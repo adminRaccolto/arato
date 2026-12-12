@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODULOS, MODULOS_PERMISSAO, ehAddon, ehExclusivoRaccolto, gruposContrataveis, modulosDoPlano } from "./modulos";
+import { MODULOS, MODULOS_PERMISSAO, ehAddon, ehExclusivoRaccolto, ehModuloBase, gruposContrataveis, modulosDoPlano } from "./modulos";
+import { RECURSOS_EDITAVEIS, montarCatalogo } from "./gestao/api-gestao";
 import { PLANOS_DEFAULT } from "./planos";
 
 test("planos incluem a operação completa e o Performance inclui o agente do WhatsApp", () => {
@@ -38,4 +39,15 @@ test("Módulos do Sistema mostra os módulos de plano e os add-ons, nunca config
   for (const id of ["automacoes", "whatsapp_agente", "apoio_financeiro", "ia_apolice", "fiscal_nfe"]) assert.ok(ids.includes(id), id);
   for (const id of ["bi", "conf_fiscal", "conf_raccotlo", "configuracoes", "folha"]) assert.ok(!ids.includes(id), id);
   assert.equal(gruposContrataveis().at(-1)?.label, "Sistema");
+});
+
+test("Cadastros é base: fora de Módulos do Sistema e da composição dos pacotes, e chave antiga não o desliga (12/12/2026)", () => {
+  assert.ok(ehModuloBase("cadastros"));
+  assert.ok(ehModuloBase("folha"));
+  for (const id of ["empresas", "automacoes", "algodao", "bi"]) assert.ok(!ehModuloBase(id), id);
+  assert.ok(!gruposContrataveis().some(g => g.modulos.some(x => x.id === "cadastros")));
+  assert.ok(!RECURSOS_EDITAVEIS.some(x => x.id === "cadastros"));
+  // A regra gravada em 11/12 (cadastros: false nos três pacotes) não tira mais Cadastros do catálogo
+  const cat = montarCatalogo({ essencial: { cadastros: false }, gestao: { cadastros: false }, performance: { cadastros: false } });
+  for (const p of cat.pacotes) assert.ok(p.modulos.some(x => x.id === "cadastros"), p.id);
 });

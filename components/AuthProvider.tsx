@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import { instalarFetchComToken } from "../lib/fetch-com-token";
 import { calcularStepsCompletos } from "../lib/onboarding";
 import { planoInclui } from "../lib/planos";
-import { ehAddon, ehExclusivoRaccolto } from "../lib/modulos";
+import { ehAddon, ehExclusivoRaccolto, ehModuloBase } from "../lib/modulos";
 import { grupoPermite } from "../lib/permissoes-grupo";
 import { definirPermissoesEscrita } from "../lib/permissao-escrita";
 import { ehConfiguracaoPorGrupo } from "../lib/permissoes-configuracao";
@@ -639,6 +639,8 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     if (ehExclusivoRaccolto(modulo)) return false;
     // Configuração não depende de plano: quem decide é o grupo de usuários (podeAcessar)
     if (ehConfiguracaoPorGrupo(modulo)) return true;
+    // Módulo base (Cadastros, Folha, Auditoria…): sempre no plano; chave antiga em conta_modulos não o desliga
+    if (ehModuloBase(modulo)) return true;
     // Override explícito false bloqueia o cliente (mas não raccotlo, já tratado acima)
     if (contaModulosOverrides[modulo] === false) return false;
     // Override explícito true (add-on habilitado para a conta)

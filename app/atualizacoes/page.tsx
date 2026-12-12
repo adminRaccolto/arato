@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-cadastros",
+    data: "12/12/2026",
+    titulo: "Cadastros volta para todos os clientes e não pode mais ser desligado",
+    modulos: ["Cadastros", "Gestão Arato"],
+    itens: [
+      { tipo: "correcao", texto: "Em alguns clientes o menu Cadastros mostrava só Fazendas e Talhões e Máquinas e Veículos: a composição dos pacotes tinha desligado o módulo Cadastros. Pessoas e Entidades, Produtores, Funcionários, Empresas, Imóveis Urbanos, Insumos, Contas Bancárias e os demais itens voltam a aparecer." },
+      { tipo: "melhoria", texto: "Cadastros passa a ser módulo base: vem em todos os planos e não aparece mais para ligar e desligar em Módulos do Sistema nem na composição dos pacotes." },
+    ],
+    onde: "Menu Cadastros",
+  },
+  {
     versao: "2026.12.12-gestao",
     data: "12/12/2026",
     titulo: "Desvinculação da Gestão Arato do MentoraSys",

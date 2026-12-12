@@ -24896,3 +24896,39 @@ SELECT column_name FROM information_schema.columns
  WHERE table_name = 'romaneios' AND column_name IN ('is_peso_estimado', 'nfe_serie', 'rota');
 
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+-- Seção 486 — Religa Cadastros e Empresas desligados pela composição dos pacotes (12/12/2026)
+-- Em 11/12 às 16h22 (MT) a composição dos pacotes (Gestão → /api/gestao/v1/catalogo) gravou cadastros=false e
+-- empresas=false nos três pacotes e espalhou a chave para as contas: o menu Cadastros de 10 clientes ficou só com
+-- Fazendas e Talhões e Máquinas e Veículos. Cadastros virou módulo base no código (não liga/desliga mais).
+-- Só apaga chaves com motivo 'Composição do pacote' — ajuste manual de conta (ex.: Empresas do Habio, 25/08) fica.
+-- Backup nas tabelas backup_conta_modulos_20261212 e backup_composicao_planos_20261212.
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS backup_conta_modulos_20261212 AS
+  SELECT * FROM conta_modulos
+   WHERE motivo = 'Composição do pacote' AND modulo IN ('cadastros', 'empresas') AND habilitado = false;
+CREATE TABLE IF NOT EXISTS backup_composicao_planos_20261212 AS
+  SELECT * FROM gestao_composicao_planos;
+
+-- Prévia: as contas que voltam a ver Cadastros/Empresas (18 linhas esperadas em 12/12)
+SELECT c.nome, m.modulo FROM backup_conta_modulos_20261212 m JOIN contas c ON c.id = m.conta_id ORDER BY c.nome, m.modulo;
+
+DELETE FROM conta_modulos
+ WHERE motivo = 'Composição do pacote' AND modulo IN ('cadastros', 'empresas') AND habilitado = false;
+
+-- Tira cadastros e empresas da composição (os pacotes voltam ao padrão do código: os dois incluídos)
+UPDATE gestao_composicao_planos
+   SET regras = (SELECT COALESCE(jsonb_object_agg(p.key, p.value - 'cadastros' - 'empresas'), '{}'::jsonb)
+                   FROM jsonb_each(regras) AS p),
+       versao = gen_random_uuid(), atualizado_em = now()
+ WHERE id;
+
+COMMIT;
+
+-- Conferência: deve voltar 0
+SELECT count(*) FROM conta_modulos WHERE motivo = 'Composição do pacote' AND modulo IN ('cadastros', 'empresas') AND habilitado = false;
+-- Conferência: a composição sem cadastros nem empresas
+SELECT regras FROM gestao_composicao_planos;

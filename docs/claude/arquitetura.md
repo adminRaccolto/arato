@@ -147,6 +147,7 @@ _Origem: Sessão julho/2026 — Módulo Algodão (Add-on)_
 
 - `conta_modulos` (tabela existente): `(conta_id, modulo, habilitado)` — override por conta
 - `AuthProvider.podeAcessarPlano(modulo)` agora lê os overrides **primeiro**, antes de verificar o plano
+- **Módulo base** (`ehModuloBase` em `lib/modulos.ts`: em todo plano, `contratavel: false`, não add-on — Cadastros, Folha, Auditoria, Configurações) ignora `conta_modulos`: `podeAcessarPlano` libera antes de ler a chave. Cadastros virou base em 12/12/2026, depois que a composição dos pacotes (Gestão → `/api/gestao/v1/catalogo`) gravou `cadastros=false` nos três pacotes e o menu de 10 clientes ficou só com Fazendas e Máquinas (Seção 486). Módulo que sustenta o resto do sistema nunca pode ser `contratavel`.
 - `/admin/modulos` — grupo "Add-ons Opcionais": algodao, cerealista, sementes, pecuaria
 - TopNav: grupo Algodão condicional via `NAV_MODULE_MAP["algodao"] = ["algodao"]`
 

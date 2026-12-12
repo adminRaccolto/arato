@@ -78,7 +78,10 @@ export const MODULOS: ModuloDef[] = [
   // BI: exclusivo da equipe Raccolto por enquanto (decisão do dono, 16/11/2026).
   m("bi",               "BI — Raccolto Intelligence",   "Análise",    ["visualizar"], [], { exclusivoRaccolto: true, permissao: false, contratavel: false }),
   // ── Cadastros ──
-  m("cadastros",        "Cadastros (tabelas auxiliares)", "Cadastros", CRUD,        TODOS),
+  // Base de todo o sistema (Pessoas, Produtores, Insumos, Contas Bancárias…): não se liga/desliga por cliente nem pela
+  // composição dos pacotes. Achado 12/12/2026: a composição desligou Cadastros nos três pacotes e o menu de 10 clientes
+  // ficou só com Fazendas e Máquinas.
+  m("cadastros",        "Cadastros (tabelas auxiliares)", "Cadastros", CRUD,        TODOS, { contratavel: false }),
   // ── Add-ons e módulos vendidos à parte ──
   m("empresas",         "Módulo Empresas (cadastro, Folha e DRE por empresa)", "Add-ons", CRUD, TODOS, { permissao: false }),
   m("algodao",          "Algodão",                      "Add-ons",    CRUD,         [], { addon: true }),
@@ -129,6 +132,12 @@ export function modulosDoPlano(plano: PlanoId): string[] {
 /** Add-on opt-in: só libera com chave ligada para a conta (conta_modulos). */
 export function ehAddon(id: string): boolean {
   return POR_ID.get(id)?.addon === true;
+}
+
+/** Módulo base: vem em todo plano e não é contratável — nenhuma chave de conta_modulos o desliga. */
+export function ehModuloBase(id: string): boolean {
+  const x = POR_ID.get(id);
+  return !!x && !x.contratavel && !x.addon && !x.exclusivoRaccolto && x.planos.length > 0;
 }
 
 export function ehExclusivoRaccolto(id: string): boolean {
