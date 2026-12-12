@@ -24932,3 +24932,71 @@ COMMIT;
 SELECT count(*) FROM conta_modulos WHERE motivo = 'Composição do pacote' AND modulo IN ('cadastros', 'empresas') AND habilitado = false;
 -- Conferência: a composição sem cadastros nem empresas
 SELECT regras FROM gestao_composicao_planos;
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+-- Seção 487 — Apaga o produtor de teste TESTE da conta Raccolto e tudo o que é dele (12/12/2026, aprovado pelo dono)
+-- A folha de teste (salários com nomes de pessoas reais) aparecia no Contas a Pagar da conta Raccolto usada nas aulas.
+-- Levantamento de 12/12: 14 títulos (12 da folha, 1 adiantamento a fornecedor de R$ 5.000 baixado, 1 CR de captação),
+-- 2 folhas (out/2026 fechada, nov/2026 rascunho) com 10 linhas de funcionário, 5 funcionários, 12 previsões de salário
+-- com 6 consumos, 1 adiantamento a fornecedor, 1 contrato financeiro de teste ("teste", nº 65910321) com 1 parcela de
+-- liberação e 49 de pagamento, e o próprio produtor.
+-- Tudo numa transação: se alguma trava do banco recusar, nada é apagado. Backup em backup_produtor_teste_20261212
+-- (uma linha por registro: tabela + dados em JSON).
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM produtores WHERE id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88'
+                   AND nome = 'TESTE' AND conta_id = '37da4d03-d6f5-4718-bd3a-cb10c0ae980b') THEN
+    RAISE EXCEPTION 'Produtor TESTE da conta Raccolto não encontrado — nada foi apagado.';
+  END IF;
+END $$;
+
+CREATE TEMP TABLE t_lanc  ON COMMIT DROP AS SELECT id FROM lancamentos           WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88';
+CREATE TEMP TABLE t_func  ON COMMIT DROP AS SELECT id FROM funcionarios          WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88';
+CREATE TEMP TABLE t_folha ON COMMIT DROP AS SELECT id FROM folha_pagamento       WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88';
+CREATE TEMP TABLE t_cf    ON COMMIT DROP AS SELECT id FROM contratos_financeiros WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88';
+CREATE TEMP TABLE t_prev  ON COMMIT DROP AS SELECT id FROM previsoes_gasto
+  WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88' OR folha_id IN (SELECT id FROM t_folha);
+CREATE TEMP TABLE t_adf   ON COMMIT DROP AS SELECT id FROM adiantamentos_fornecedor WHERE lancamento_id IN (SELECT id FROM t_lanc);
+
+CREATE TABLE IF NOT EXISTS backup_produtor_teste_20261212 (tabela text NOT NULL, dados jsonb NOT NULL, salvo_em timestamptz DEFAULT now());
+INSERT INTO backup_produtor_teste_20261212 (tabela, dados)
+          SELECT 'produtores', to_jsonb(x) FROM produtores x WHERE id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88'
+UNION ALL SELECT 'lancamentos', to_jsonb(x) FROM lancamentos x WHERE id IN (SELECT id FROM t_lanc)
+UNION ALL SELECT 'funcionarios', to_jsonb(x) FROM funcionarios x WHERE id IN (SELECT id FROM t_func)
+UNION ALL SELECT 'folha_pagamento', to_jsonb(x) FROM folha_pagamento x WHERE id IN (SELECT id FROM t_folha)
+UNION ALL SELECT 'folha_funcionarios', to_jsonb(x) FROM folha_funcionarios x WHERE folha_id IN (SELECT id FROM t_folha) OR funcionario_id IN (SELECT id FROM t_func)
+UNION ALL SELECT 'previsoes_gasto', to_jsonb(x) FROM previsoes_gasto x WHERE id IN (SELECT id FROM t_prev)
+UNION ALL SELECT 'previsoes_gasto_consumos', to_jsonb(x) FROM previsoes_gasto_consumos x WHERE previsao_id IN (SELECT id FROM t_prev) OR lancamento_id IN (SELECT id FROM t_lanc)
+UNION ALL SELECT 'adiantamentos_fornecedor', to_jsonb(x) FROM adiantamentos_fornecedor x WHERE id IN (SELECT id FROM t_adf)
+UNION ALL SELECT 'adiantamentos_aplicacoes', to_jsonb(x) FROM adiantamentos_aplicacoes x WHERE adiantamento_id IN (SELECT id FROM t_adf)
+UNION ALL SELECT 'contratos_financeiros', to_jsonb(x) FROM contratos_financeiros x WHERE id IN (SELECT id FROM t_cf)
+UNION ALL SELECT 'parcelas_liberacao', to_jsonb(x) FROM parcelas_liberacao x WHERE contrato_id IN (SELECT id FROM t_cf)
+UNION ALL SELECT 'parcelas_pagamento', to_jsonb(x) FROM parcelas_pagamento x WHERE contrato_id IN (SELECT id FROM t_cf);
+
+-- Prévia: quantos registros de cada tabela vão sair (12/12: produtores 1, lancamentos 14, funcionarios 5,
+-- folha_pagamento 2, folha_funcionarios 10, previsoes_gasto 12, previsoes_gasto_consumos 6, adiantamentos_fornecedor 1,
+-- contratos_financeiros 1, parcelas_liberacao 1, parcelas_pagamento 49)
+SELECT tabela, count(*) FROM backup_produtor_teste_20261212 GROUP BY tabela ORDER BY tabela;
+
+DELETE FROM previsoes_gasto_consumos WHERE previsao_id IN (SELECT id FROM t_prev) OR lancamento_id IN (SELECT id FROM t_lanc);
+DELETE FROM previsoes_gasto          WHERE id IN (SELECT id FROM t_prev);
+DELETE FROM adiantamentos_aplicacoes WHERE adiantamento_id IN (SELECT id FROM t_adf);
+DELETE FROM adiantamentos_fornecedor WHERE id IN (SELECT id FROM t_adf);
+DELETE FROM folha_funcionarios       WHERE folha_id IN (SELECT id FROM t_folha) OR funcionario_id IN (SELECT id FROM t_func);
+DELETE FROM parcelas_liberacao       WHERE contrato_id IN (SELECT id FROM t_cf);
+DELETE FROM parcelas_pagamento       WHERE contrato_id IN (SELECT id FROM t_cf);
+DELETE FROM folha_pagamento          WHERE id IN (SELECT id FROM t_folha);
+DELETE FROM lancamentos              WHERE id IN (SELECT id FROM t_lanc);
+DELETE FROM funcionarios             WHERE id IN (SELECT id FROM t_func);
+DELETE FROM contratos_financeiros    WHERE id IN (SELECT id FROM t_cf);
+DELETE FROM produtores               WHERE id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88';
+
+COMMIT;
+
+-- Conferência: deve voltar 0 em todas as colunas
+SELECT (SELECT count(*) FROM produtores   WHERE id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS produtor,
+       (SELECT count(*) FROM lancamentos  WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS titulos,
+       (SELECT count(*) FROM funcionarios WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS funcionarios;

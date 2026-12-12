@@ -987,6 +987,7 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
 - 69: o filtro Produtor do CP/CR sumia ao recarregar. Novo `lib/ui/filtro-salvo.ts` (`useFiltroSalvo`): guarda no
   localStorage por tela e por cliente (`arato:filtro:<tela>:<filtro>:<conta>`); produtor salvo que não tem título no
   período continua listado no seletor para não filtrar "às escondidas". Teste `lib/ui/filtro-salvo.test.ts`.
-- Folha de teste do produtor TESTE (conta Raccolto) com nomes de pessoas reais aparece no CP sem filtro: prévia levantada
-  (2 folhas, 5 funcionários, 12 títulos de folha, mais 1 adiantamento baixado e 1 CR de captação); aguarda o dono.
+- Folha de teste do produtor TESTE (conta Raccolto) com nomes de pessoas reais aparecia no CP sem filtro. O dono aprovou
+  apagar tudo do produtor: Seção 487 (backup em `backup_produtor_teste_20261212`, prévia, exclusão numa transação só) —
+  14 títulos, 2 folhas, 5 funcionários, 12 previsões, 1 adiantamento, 1 contrato financeiro de teste e o produtor.
 
