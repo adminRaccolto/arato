@@ -948,4 +948,5 @@ foram alteradas (a trava por NCM cobre). Também corrigidos 2 caminhos da Olívi
 - **61 Origem "manual":** Painel mostrava só `nota.auto`; nota com `dados_nf_json.contrato_id/contrato_numero` agora
   mostra "⟳ contrato CTR-…" (tooltip com romaneio).
 - **62 Ambiente SEFAZ da Raccolto:** `fiscal_global` (fazenda 5cb6e014) está `producao` desde 08/07/2026 e sobrepõe o
-  emitente (homologação). Mudança de dado — aguarda aprovação do dono.
+  emitente (homologação). Aprovado pelo dono e aplicado em 11/12: `config.ambiente = homologacao` (guarda: só se estava
+  `producao`); backup `backup/raccolto_fiscal_global_ambiente_2026-12-11.json`. Conta Raccolto toda em Homologação.
