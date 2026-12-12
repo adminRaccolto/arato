@@ -25000,3 +25000,64 @@ COMMIT;
 SELECT (SELECT count(*) FROM produtores   WHERE id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS produtor,
        (SELECT count(*) FROM lancamentos  WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS titulos,
        (SELECT count(*) FROM funcionarios WHERE produtor_id = 'ea667c33-6a3c-4459-a04e-c53ef7167d88') AS funcionarios;
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+-- Seção 488 — Módulos de cada cliente pelo contrato da Gestão Arato (12/12/2026)
+-- A Gestão Arato passou a guardar, em cada contrato, os módulos que o cliente contratou (e ajustes só dele). Esta
+-- função grava esse mapa na conta com a etiqueta 'Composição do contrato (Gestão Arato)'. A edição dos pacotes-base
+-- (gestao_editar_composicao_planos) e a herança na troca de pacote (gestao_herdar_composicao_planos) só mexem nas
+-- etiquetas delas, então quem já assinou fica com o que contratou. Ajuste individual feito no painel fica como está
+-- e volta em "mantidos". Só cria a função: nenhuma conta muda até a Gestão Arato mandar a composição.
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.gestao_definir_composicao_conta(p_conta uuid, p_modulos jsonb, p_operador text)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = ''
+AS $$
+DECLARE
+    v_motivo constant text := 'Composição do contrato (Gestão Arato)';
+    v_alterados jsonb;
+    v_mantidos text[];
+BEGIN
+    PERFORM pg_advisory_xact_lock(9234152);
+    IF NOT EXISTS (SELECT 1 FROM public.contas WHERE id = p_conta) THEN
+        RETURN jsonb_build_object('estado', 'nao_encontrada');
+    END IF;
+
+    SELECT COALESCE(array_agg(atual.modulo ORDER BY atual.modulo), ARRAY[]::text[]) INTO v_mantidos
+    FROM jsonb_to_recordset(p_modulos) AS m(modulo text, habilitado boolean)
+    JOIN public.conta_modulos atual ON atual.conta_id = p_conta AND atual.modulo = m.modulo
+    WHERE atual.motivo LIKE 'Ajuste individual%' AND atual.habilitado IS DISTINCT FROM m.habilitado;
+
+    WITH antes AS (
+        SELECT modulo, habilitado FROM public.conta_modulos WHERE conta_id = p_conta
+    ), gravados AS (
+        INSERT INTO public.conta_modulos AS atual (conta_id, modulo, habilitado, motivo)
+        SELECT p_conta, m.modulo, m.habilitado, v_motivo
+        FROM jsonb_to_recordset(p_modulos) AS m(modulo text, habilitado boolean)
+        ON CONFLICT (conta_id, modulo) DO UPDATE SET habilitado = EXCLUDED.habilitado, motivo = EXCLUDED.motivo
+        WHERE COALESCE(atual.motivo, '') NOT LIKE 'Ajuste individual%'
+          AND (atual.habilitado, atual.motivo) IS DISTINCT FROM (EXCLUDED.habilitado, EXCLUDED.motivo)
+        RETURNING atual.modulo, atual.habilitado
+    )
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('modulo', g.modulo, 'habilitado', g.habilitado) ORDER BY g.modulo), '[]'::jsonb)
+    INTO v_alterados
+    FROM gravados g LEFT JOIN antes a ON a.modulo = g.modulo
+    WHERE a.habilitado IS DISTINCT FROM g.habilitado;
+
+    IF jsonb_array_length(v_alterados) > 0 THEN
+        INSERT INTO public.gestao_historico_recursos (conta_id, operador, alteracoes)
+        VALUES (p_conta, p_operador, jsonb_build_object('composicao_contrato', v_alterados));
+    END IF;
+    RETURN jsonb_build_object('estado', 'ok', 'alterados', v_alterados, 'mantidos', to_jsonb(v_mantidos));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.gestao_definir_composicao_conta(uuid,jsonb,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gestao_definir_composicao_conta(uuid,jsonb,text) TO service_role;
+
+COMMIT;
+NOTIFY pgrst, 'reload schema';
+
+-- Conferência: deve voltar 1 linha
+SELECT proname FROM pg_proc WHERE proname = 'gestao_definir_composicao_conta';

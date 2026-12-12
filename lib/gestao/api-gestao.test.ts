@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte, validarMudancasCatalogo } from "./api-gestao.ts";
+import { montarCatalogo, validarAtualizacaoConta, validarModulos, validarNovoCliente, chaveConfere, modulosVendaveisAParte, validarMudancasCatalogo, validarComposicaoConta, RECURSOS_EDITAVEIS } from "./api-gestao.ts";
 
 test("catálogo: três pacotes com preço do código, sem módulo exclusivo Raccolto; vagas e Arato Campo por nível", () => {
   const c = montarCatalogo();
@@ -75,4 +75,14 @@ test("chave: exige chave configurada com 32+ caracteres e igual à enviada", () 
   assert.equal(chaveConfere("b".repeat(40), k), false);
   assert.equal(chaveConfere(null, k), false);
   assert.equal(chaveConfere("curta", "curta"), false);
+});
+
+test("composição por contrato: só recursos editáveis, valores true/false, lista ordenada", () => {
+  const ok = validarComposicaoConta({ modulos: { estoque: false, app_campo: true, ia_cedula: true } });
+  assert.deepEqual(ok, { ok: true, modulos: [{ modulo: "app_campo", habilitado: true }, { modulo: "estoque", habilitado: false }, { modulo: "ia_cedula", habilitado: true }] });
+  const todos = validarComposicaoConta({ modulos: Object.fromEntries(RECURSOS_EDITAVEIS.map(r => [r.id, true])) });
+  assert.ok(todos.ok && todos.modulos.length === RECURSOS_EDITAVEIS.length, "mapa completo é aceito");
+  for (const ruim of [null, {}, { modulos: [] }, { modulos: {} }, { modulos: { estoque: "sim" } }]) assert.equal(validarComposicaoConta(ruim).ok, false);
+  const fora = validarComposicaoConta({ modulos: { cadastros: false, bi: true, cerealista: true } });
+  assert.ok(!fora.ok && /cadastros/.test(fora.erro) && /bi/.test(fora.erro) && /cerealista/.test(fora.erro), "módulo base, exclusivo Raccolto e em breve ficam de fora");
 });

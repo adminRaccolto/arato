@@ -38,6 +38,25 @@ export const RECURSOS_EDITAVEIS = [
 ];
 const IDS_EDITAVEIS = new Set(RECURSOS_EDITAVEIS.map(item => item.id));
 
+/** Etiqueta das chaves gravadas pela composição do contrato de cada cliente (Gestão Arato). A edição dos pacotes-base
+ *  e a herança na troca de pacote só mexem nas etiquetas delas, então esta fica como o contrato mandou. */
+export const MOTIVO_COMPOSICAO_CONTRATO = "Composição do contrato (Gestão Arato)";
+
+/**
+ * Módulos de uma conta pelo contrato: { modulos: { [id]: true|false } }, só recursos que podem entrar ou sair dos
+ * pacotes (módulo base, exclusivo Raccolto e em breve ficam de fora). Devolve a lista pronta para gravar.
+ */
+export function validarComposicaoConta(body: unknown): { ok: true; modulos: { modulo: string; habilitado: boolean }[] } | { ok: false; erro: string } {
+  const mapa = (body as { modulos?: unknown } | null)?.modulos;
+  if (!mapa || typeof mapa !== "object" || Array.isArray(mapa)) return { ok: false, erro: "Envie { modulos: { modulo: true|false } }." };
+  const entradas = Object.entries(mapa as Record<string, unknown>);
+  if (!entradas.length || entradas.length > IDS_EDITAVEIS.size) return { ok: false, erro: "Envie pelo menos um módulo, sem repetir." };
+  const ruins = entradas.filter(([id]) => !IDS_EDITAVEIS.has(id)).map(([id]) => id);
+  if (ruins.length) return { ok: false, erro: `Módulo que não pode ser ligado por conta: ${ruins.join(", ")}.` };
+  if (entradas.some(([, v]) => typeof v !== "boolean")) return { ok: false, erro: "Cada módulo precisa de true ou false." };
+  return { ok: true, modulos: entradas.map(([modulo, habilitado]) => ({ modulo, habilitado: habilitado as boolean })).sort((a, b) => a.modulo.localeCompare(b.modulo)) };
+}
+
 export type MudancaCatalogo = { pacote: PlanoId; modulo: string; habilitado: boolean };
 export type ComposicaoPlanos = Partial<Record<PlanoId, Record<string, boolean>>>;
 

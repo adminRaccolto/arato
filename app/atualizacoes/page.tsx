@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-gestao-modulos-cliente",
+    data: "12/12/2026",
+    titulo: "Módulos contratados de cada cliente ficam preservados",
+    modulos: ["Gestão Arato", "Planos"],
+    itens: [
+      { tipo: "melhoria", texto: "Os módulos que cada cliente contratou pela Gestão Arato agora ficam guardados na própria conta. Mudar o que um pacote inclui passa a valer só para os clientes novos: quem já tem contrato continua com os módulos que contratou. Ajustes feitos à mão no painel de administração continuam valendo." },
+    ],
+    onde: "MentoraSys → Gestão Arato → Clientes",
+  },
+  {
     versao: "2026.12.12-cr-baixados",
     data: "12/12/2026",
     titulo: "Título recebido continua visível no Contas a Receber",
