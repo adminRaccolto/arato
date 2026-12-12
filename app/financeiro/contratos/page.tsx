@@ -1919,7 +1919,7 @@ export default function ContratosFinanceiros() {
                     {fC.moeda === "USD" ? (
                       <div>
                         <label data-arato-label="true" style={lbl}>Cotação R$/US$</label>
-                        <InputMonetario style={inp} decimais={4} placeholder="5,8500" value={fC.valor_cotacao} onChange={v => setFC(p => ({ ...p, valor_cotacao: String(v) }))} />
+                        <InputNumerico style={inp} decimais={4} placeholder="5,8500" value={fC.valor_cotacao} onChange={v => setFC(p => ({ ...p, valor_cotacao: v }))} />
                       </div>
                     ) : <div />}
                     <div>

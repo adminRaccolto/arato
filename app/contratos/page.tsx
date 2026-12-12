@@ -1160,9 +1160,22 @@ export default function Contratos() {
     try {
       // produto/quantidade principal = primeiro item
       const primeiroItem = itensCalc[0];
+      // Ciclo em branco (o campo fica em outra aba): se a safra tem um único ciclo da cultura do contrato, usa ele —
+      // senão o contrato ficava "sem ciclo" e fora da posição do ciclo. Mais de um (ex.: milho 1ª e 2ª) continua em branco.
       // Fazenda interna = a do produtor (sem seletor de fazenda). Edição sem troca de produtor mantém a já gravada.
       const mesmoProdutor = !!editContrato && (editContrato.produtor_id ?? "") === (fC.produtor_id ?? "");
       const fidContrato = (mesmoProdutor && fC.fazenda_id) || (await fazendaDoProdutor(fC.produtor_id)) || fC.fazenda_id || fazendaId!;
+      // Ciclo em branco (o campo fica em outra aba): usa o único ciclo da cultura do contrato na safra — havendo um por
+      // fazenda, o da fazenda do contrato. Senão o contrato ficava "sem ciclo" e fora da posição do ciclo.
+      // Mais de um possível (ex.: milho 1ª e 2ª na mesma fazenda) continua em branco.
+      const cicloId = fC.ciclo_id || (() => {
+        if (fC.tipo === "compra" || !fC.ano_safra_id) return "";
+        const base = culturaBase(primeiroItem?.produto ?? fC.produto);
+        const cand = base ? ciclos.filter(ci => ci.ano_safra_id === fC.ano_safra_id && culturaBase(ci.cultura || ci.descricao) === base) : [];
+        if (cand.length === 1) return cand[0].id;
+        const daFazenda = cand.filter(ci => (ci as { fazenda_id?: string }).fazenda_id === fidContrato);
+        return daFazenda.length === 1 ? daFazenda[0].id : "";
+      })();
       const payload: Omit<Contrato,"id"|"created_at"|"entregue_sc"> = {
         fazenda_id: fidContrato,
         numero: editContrato?.numero ?? `CTR-${new Date().getFullYear()}/${String(contratos.length+1).padStart(3,"0")}`,
@@ -1201,7 +1214,7 @@ export default function Contratos() {
         cfop: fC.cfop || undefined,
         propriedade: fC.propriedade || undefined,
         ano_safra_id: fC.ano_safra_id || undefined,
-        ciclo_id: fC.ciclo_id || undefined,
+        ciclo_id: cicloId || undefined,
         seguradora: fC.seguradora || undefined,
         corretora: fC.corretora || undefined,
         cte_numero: fC.cte_numero || undefined,
@@ -1283,7 +1296,7 @@ export default function Contratos() {
             pessoa_id: fC.pessoa_id || undefined,
             comprador: compradorNome,
             numero: salvo.numero,
-            ciclo_id: fC.ciclo_id || undefined,
+            ciclo_id: cicloId || undefined,
             ano_safra_id: fC.ano_safra_id || undefined,
             data_pagamento: fC.data_pagamento || undefined,
             data_entrega: fC.data_entrega || undefined,
@@ -2860,7 +2873,7 @@ export default function Contratos() {
                               <span style={{ fontSize:9, color:"var(--text-3)", display:"block", textAlign:"right", marginTop:1 }}>sc ({classeCommodityDin(it.produto).kg_saca} kg/sc)</span>
                             </td>
                             <td style={{ padding:"6px 8px", width:120 }}>
-                              <InputMonetario style={{ ...inp, textAlign:"right", fontSize:12 }} decimais={4} min="0" value={it.valor_unitario||""} disabled={contratoTravado} onChange={v => atualizarItem(idx,"valor_unitario",v)} placeholder="0,0000" />
+                              <InputNumerico style={{ ...inp, textAlign:"right", fontSize:12 }} decimais={4} min="0" value={it.valor_unitario||""} disabled={contratoTravado} onChange={v => atualizarItem(idx,"valor_unitario",v)} placeholder="0,0000" />
                             </td>
                             <td style={{ padding:"6px 8px", width:130 }}>
                               <input style={{ ...inp, background:"var(--bg-page)", textAlign:"right", fontSize:12, fontWeight:600, color:"#111111" }}

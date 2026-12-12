@@ -2484,9 +2484,30 @@ export default function ModalNf({
   useEffect(() => {
     if (cab.pessoa_id || !cab.emitente_cnpj || pessoas.length === 0) return;
     const id = pessoaPorCnpj(cab.emitente_cnpj);
-    if (id) setCab(p => (p.pessoa_id ? p : { ...p, pessoa_id: id }));
+    if (id) { setCab(p => (p.pessoa_id ? p : { ...p, pessoa_id: id })); return; }
+    // Fornecedor cadastrado à mão SEM CNPJ e com o mesmo nome da NF: liga a ele e completa o CNPJ no cadastro.
+    // Antes o vínculo era só pelo CNPJ e o "Cadastro Fornecedor" criava um segundo fornecedor igual (Aula 24, 11/12/2026).
+    const porNome = pessoaSemDocPorNome(cab.emitente_nome);
+    if (!porNome) return;
+    const doc = cab.emitente_cnpj.replace(/\D/g, "");
+    queueMicrotask(() => {
+      setCab(p => (p.pessoa_id ? p : { ...p, pessoa_id: porNome }));
+      if (doc.length === 11 || doc.length === 14) {
+        setPessoas(prev => prev.map(x => x.id === porNome ? { ...x, cpf_cnpj: doc } : x));
+        void supabase.from("pessoas").update({ cpf_cnpj: doc }).eq("id", porNome).then(() => undefined, () => undefined);
+      }
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pessoas, cab.emitente_cnpj, cab.pessoa_id]);
+
+  /** Único cadastro sem CPF/CNPJ com exatamente o mesmo nome (ignora caixa, acento e pontuação). */
+  function pessoaSemDocPorNome(nome?: string | null): string {
+    const norm = (t?: string | null) => (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    const alvo = norm(nome);
+    if (!alvo) return "";
+    const cand = pessoas.filter(p => !(p.cpf_cnpj ?? "").replace(/\D/g, "") && norm(p.nome) === alvo);
+    return cand.length === 1 ? cand[0].id : "";
+  }
 
   function pessoaPorCnpj(cnpj: string): string {
     if (!cnpj) return "";

@@ -141,7 +141,23 @@ type FormParc = {
   data_primeira_parcela: string; data_contrato: string;
 };
 
-function gerarPreviewParcelas(form: FormParc, moedaPadrao: MoedaParcela, scRef: string, anoSafraId: string, cicloId: string): ParcelaRow[] {
+type SafraPeriodo = { id: string; data_inicio?: string | null; data_fim?: string | null };
+type CicloRef = { id: string; cultura?: string; descricao?: string; ano_safra_id?: string };
+const culturaBaseCt = (n?: string | null) => String(n ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/\(.*?\)/g, " ").replace(/\b\d+\s*[ªaº]?\b/g, " ").trim().split(/\s+/)[0] ?? "";
+
+/** Safra da parcela = a que contém a data de vencimento (antes todas iam para a safra padrão do contrato).
+ *  Ciclo = o da safra padrão quando cai nela; nas outras, o único ciclo da mesma cultura naquela safra (senão em branco). */
+function safraCicloDaParcela(data: string, anoSafraId: string, cicloId: string, safras: SafraPeriodo[], ciclos: CicloRef[]): { ano_safra_id: string; ciclo_id: string } {
+  const s = safras.find(a => a.data_inicio && a.data_fim && a.data_inicio <= data && data <= a.data_fim);
+  if (!s || s.id === anoSafraId) return { ano_safra_id: anoSafraId, ciclo_id: cicloId };
+  const cicloPadrao = ciclos.find(c => c.id === cicloId);
+  const base = culturaBaseCt(cicloPadrao?.cultura || cicloPadrao?.descricao);
+  const cand = base ? ciclos.filter(c => c.ano_safra_id === s.id && culturaBaseCt(c.cultura || c.descricao) === base) : [];
+  return { ano_safra_id: s.id, ciclo_id: cand.length === 1 ? cand[0].id : "" };
+}
+
+function gerarPreviewParcelas(form: FormParc, moedaPadrao: MoedaParcela, scRef: string, anoSafraId: string, cicloId: string, safras: SafraPeriodo[] = [], ciclosRef: CicloRef[] = []): ParcelaRow[] {
   const n = +form.num_parcelas_vendedor;
   if (!n || n < 1 || !form.valor_total) return [];
 
@@ -168,16 +184,18 @@ function gerarPreviewParcelas(form: FormParc, moedaPadrao: MoedaParcela, scRef: 
     d.setMonth(d.getMonth() + i * mesesEntre);
     const valorBRL = i === n - 1 ? resto : valorBase;
     const qtdSacas = moedaPadrao !== "BRL" && scRefNum > 0 ? (valorBRL / scRefNum) : 0;
+    const dataIso = d.toISOString().split("T")[0];
+    const sc = safraCicloDaParcela(dataIso, anoSafraId, cicloId, safras, ciclosRef);
     return {
       n: i + 1,
-      data: d.toISOString().split("T")[0],
+      data: dataIso,
       valor: valorBRL.toFixed(2),
       moeda_parcela: moedaPadrao,
       quantidade_sacas: qtdSacas > 0 ? qtdSacas.toFixed(4) : "",
       produto,
       preco_sc_ref: scRef,
-      ano_safra_id: anoSafraId,
-      ciclo_id: cicloId,
+      ano_safra_id: sc.ano_safra_id,
+      ciclo_id: sc.ciclo_id,
     };
   });
 }
@@ -226,7 +244,7 @@ export default function CompraTerrPage() {
   const [pessoas, setPessoas]             = useState<{ id: string; nome: string }[]>([]);
   const [produtores, setProdutores]       = useState<{ id: string; nome: string }[]>([]);
   const [contrFinanc, setContrFinanc]     = useState<{ id: string; descricao: string; credor: string }[]>([]);
-  const [anosSafra, setAnosSafra]         = useState<{ id: string; descricao: string }[]>([]);
+  const [anosSafra, setAnosSafra]         = useState<{ id: string; descricao: string; data_inicio?: string | null; data_fim?: string | null }[]>([]);
   const [ciclos, setCiclos]               = useState<{ id: string; descricao?: string; cultura?: string; ano_safra_id?: string; preco_esperado_sc?: number | null }[]>([]);
   const [loading, setLoading]             = useState(true);
   const [showModal, setShowModal]         = useState(false);
@@ -262,7 +280,7 @@ export default function CompraTerrPage() {
         supabase.from("pessoas").select("id, nome").in("fazenda_id", fazIds).order("nome"),
         supabase.from("produtores").select("id, nome").eq("conta_id", contaId ?? "").order("nome"),
         supabase.from("contratos_financeiros").select("id, descricao, credor").in("fazenda_id", fazIds).eq("status", "ativo").order("descricao"),
-        supabase.from("anos_safra").select("id, descricao").in("fazenda_id", fazIds).order("descricao", { ascending: false }),
+        supabase.from("anos_safra").select("id, descricao, data_inicio, data_fim").in("fazenda_id", fazIds).order("descricao", { ascending: false }),
         supabase.from("ciclos").select("id, descricao, cultura, ano_safra_id, preco_esperado_sc").in("fazenda_id", fazIds).order("descricao"),
       ]);
 
@@ -271,7 +289,7 @@ export default function CompraTerrPage() {
       setPessoas((pesRes.data ?? []) as { id: string; nome: string }[]);
       setProdutores((prodRes.data ?? []) as { id: string; nome: string }[]);
       setContrFinanc((cfRes.data ?? []) as { id: string; descricao: string; credor: string }[]);
-      setAnosSafra((asRes.data ?? []) as { id: string; descricao: string }[]);
+      setAnosSafra((asRes.data ?? []) as { id: string; descricao: string; data_inicio?: string | null; data_fim?: string | null }[]);
       setCiclos((cicRes.data ?? []) as { id: string; descricao?: string; cultura?: string; ano_safra_id?: string; preco_esperado_sc?: number | null }[]);
     } finally {
       setLoading(false);
@@ -413,7 +431,7 @@ export default function CompraTerrPage() {
         // Constrói array de parcelas final
         const autoParc = gerarPreviewParcelas(
           form, form.moeda_parcela_padrao, form.preco_sc_ref_padrao,
-          form.ano_safra_id_padrao, form.ciclo_id_padrao,
+          form.ano_safra_id_padrao, form.ciclo_id_padrao, anosSafra, ciclos,
         );
         const fonte: ParcelaRow[] = parcelasCustom ?? autoParc;
         const total = fonte.length;
@@ -1078,7 +1096,7 @@ export default function CompraTerrPage() {
 
                         {/* Grade de parcelas */}
                         {(() => {
-                          const autoParc = gerarPreviewParcelas(form, form.moeda_parcela_padrao, form.preco_sc_ref_padrao, form.ano_safra_id_padrao, form.ciclo_id_padrao);
+                          const autoParc = gerarPreviewParcelas(form, form.moeda_parcela_padrao, form.preco_sc_ref_padrao, form.ano_safra_id_padrao, form.ciclo_id_padrao, anosSafra, ciclos);
                           if (!autoParc.length) return (
                             <div style={{ padding: "12px 0", fontSize: 12, color: "#aaa", textAlign: "center" }}>
                               Preencha o valor total, entrada e número de parcelas para ver o cronograma.

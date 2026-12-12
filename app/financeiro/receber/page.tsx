@@ -2839,7 +2839,7 @@ export default function ContasAReceberPage() {
                           </div>
                           <div>
                             <label data-arato-label="true" style={lbl}>Cotação R$/US$</label>
-                            <InputMonetario decimais={4} style={{ ...inp, width: "100%", boxSizing: "border-box" }} value={novoForm.cotacao_usd} onChange={v => setNovoForm(p => ({ ...p, cotacao_usd: v }))} placeholder="5,12" />
+                            <InputNumerico decimais={4} style={{ ...inp, width: "100%", boxSizing: "border-box" }} value={novoForm.cotacao_usd} onChange={v => setNovoForm(p => ({ ...p, cotacao_usd: parseFloat(v) || 0 }))} placeholder="5,12" />
                           </div>
                           {novoForm.valor > 0 && novoForm.cotacao_usd > 0 && (
                             <div style={{ background: "#FEF3E2", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "#7A4300" }}>

@@ -231,7 +231,9 @@ function FaturamentoInner() {
   const [produtores,   setProdutores]   = useState<Produtor[]>([]);
   const [pessoas,      setPessoas]      = useState<Pessoa[]>([]);
   const [prodAgricolas,setProdAgricolas]= useState<Insumo[]>([]);
-  const [avisoProdutoNf, setAvisoProdutoNf] = useState("");   // item da NF sem produto/NCM no cadastro
+  const [avisoProdutoNf, setAvisoProdutoNf] = useState("");
+  // Comprador do contrato com cadastro incompleto (sem CNPJ, IE, endereço…): a NF sai com o destinatário em branco nesses campos
+  const [avisoDestinatario, setAvisoDestinatario] = useState("");   // item da NF sem produto/NCM no cadastro
   const [loading,   setLoading]   = useState(true);
   const [filtroAba, setFiltroAba] = useState<"todas"|"processando"|"autorizadas"|"rejeitadas"|"canceladas">("todas");
   const [buscaNota, setBuscaNota] = useState("");
@@ -397,7 +399,7 @@ function FaturamentoInner() {
         const hoje  = hojeLocal();
         const agora = new Date().toTimeString().slice(0, 8);
         setFVenda({ ...FVENDA_INICIAL, data_emissao: hoje, data_saida: hoje, hora_saida: agora });
-        setNfeItens([]); setAvisoProdutoNf("");
+        setNfeItens([]); setAvisoProdutoNf(""); setAvisoDestinatario("");
         setTabNFe("emitente");
         setModalAberto(true);
         // O contrato vai como argumento: o estado recém-definido ainda não está disponível aqui
@@ -447,7 +449,7 @@ function FaturamentoInner() {
     const hoje  = hojeLocal();
     const agora = new Date().toTimeString().slice(0, 8);
     setFVenda({ ...FVENDA_INICIAL, data_emissao: hoje, data_saida: hoje, hora_saida: agora });
-    setNfeItens([]); setAvisoProdutoNf("");
+    setNfeItens([]); setAvisoProdutoNf(""); setAvisoDestinatario("");
     setTabNFe("emitente");
     setPasso("origem");
     setTipoAvulsa("");
@@ -529,7 +531,21 @@ function FaturamentoInner() {
 
   async function preencherDoContrato(contrato: Contrato, origem: { romaneio?: Romaneio; kg: number; direto?: boolean; aproximado?: boolean }) {
     const romaneio = origem.romaneio;
-    const comprador = pessoas.find(p => p.id === contrato.pessoa_id);
+    // Comprador cadastrado depois que a tela abriu não está na lista: busca direto no cadastro (senão o destinatário vinha vazio)
+    let comprador = pessoas.find(p => p.id === contrato.pessoa_id);
+    if (!comprador && contrato.pessoa_id) {
+      const { data: pDb } = await supabase.from("pessoas").select("*").eq("id", contrato.pessoa_id).maybeSingle();
+      if (pDb) { comprador = pDb as Pessoa; setPessoas(prev => prev.some(x => x.id === pDb.id) ? prev : [...prev, pDb as Pessoa]); }
+    }
+    const faltando = !comprador ? ["cadastro do comprador (o contrato não está ligado a uma pessoa)"] : [
+      !(comprador.cpf_cnpj ?? "").replace(/\D/g, "") && (comprador.tipo === "pf" ? "CPF" : "CNPJ"),
+      !(comprador.inscricao_est ?? "").trim() && "Inscrição Estadual (ou ISENTO)",
+      !(comprador.logradouro ?? "").trim() && "endereço",
+      !(comprador.municipio_ibge ?? "").trim() && "município (código IBGE)",
+    ].filter(Boolean) as string[];
+    setAvisoDestinatario(faltando.length
+      ? `${comprador?.nome ?? contrato.comprador ?? "Comprador"}: falta no cadastro ${faltando.join(", ")}. Complete em Cadastros → Pessoas (ou preencha aqui na aba Destinatário) antes de emitir.`
+      : "");
     const cfopRaw  = contrato.cfop ?? "6.501";
     const cfopNorm = cfopRaw.includes(".") ? cfopRaw : cfopRaw.replace(/^(\d)(\d{3})$/, "$1.$2");
     const nat = NATUREZAS_VENDA.find(n => n.codigo.replace(/\./g,"").slice(0,4) === cfopNorm.replace(/\./g,"").slice(0,4));
@@ -580,6 +596,30 @@ function FaturamentoInner() {
     });
     ieAlvo.current = contrato.ie_id ?? null;
 
+    // Operação fiscal: os padrões trazem duas para o mesmo CFOP (ex.: 5101 "Venda para Industrialização" e "Venda com
+    // Fixação — Mercado a Termo", mesma CST, texto diferente) e o automático recusava a emissão. Pelo contrato dá para
+    // escolher: preço a fixar / barter → a de fixação; preço fixo → a outra. Só escolhe quando sobra exatamente uma.
+    try {
+      const cfopDig = cfopNorm.replace(/\D/g, "");
+      const interno = ["1", "5"].includes(cfopDig[0]);
+      const ids = fazendaIds.length ? fazendaIds : fazendaId ? [fazendaId] : [];
+      const { data: opsRows } = await supabase.from("operacoes_fiscais").select("id, nome, fazenda_id, cfop_interno, cfop_externo, vigencia_inicio, vigencia_fim")
+        .in("fazenda_id", ids).eq("ativa", true);
+      const hojeOp = hojeLocal();
+      const aplica = (o: { cfop_interno?: string | null; cfop_externo?: string | null; vigencia_inicio?: string | null; vigencia_fim?: string | null }) =>
+        ((interno ? o.cfop_interno : o.cfop_externo) ?? "").replace(/\D/g, "") === cfopDig
+        && (!o.vigencia_inicio || o.vigencia_inicio <= hojeOp) && (!o.vigencia_fim || o.vigencia_fim >= hojeOp);
+      const todas = (opsRows ?? []).filter(aplica);
+      const daFaz = todas.filter(o => o.fazenda_id === (fazendaId ?? contrato.fazenda_id));
+      const cand = daFaz.length ? daFaz : todas;
+      if (cand.length > 1) {
+        const ehFixacao = (n: string) => /fixa[cç][aã]o|a fixar|a termo/i.test(n);
+        const aFixar = contrato.modalidade === "a_fixar" || contrato.modalidade === "barter" || contrato.a_fixar === true;
+        const escolhidas = cand.filter(o => aFixar ? ehFixacao(o.nome) : !ehFixacao(o.nome));
+        if (escolhidas.length === 1) setOperacaoFiscalId(escolhidas[0].id);
+      }
+    } catch { /* sem operação escolhida: o usuário escolhe na aba Itens e tributos */ }
+
     // Item único em kg — peso classificado após descontos
     // precoKg pode ter 3-4 casas decimais (ex: R$0,013/kg para milho R$0,78/sc÷60kg)
     // não usar aplicarMascara (trunca para 2 casas) — formatar diretamente com 4 casas
@@ -627,7 +667,7 @@ function FaturamentoInner() {
       data_saida:     hoje,
       hora_saida:     agora,
     }));
-    setNfeItens([]); setAvisoProdutoNf("");
+    setNfeItens([]); setAvisoProdutoNf(""); setAvisoDestinatario("");
     setPasso("form");
   }
 
@@ -694,7 +734,7 @@ function FaturamentoInner() {
       valor_unitario: i.valor_unitario.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 10 }),
       valor_total: i.valor_total, valor_financeiro: i.valor_total, cclass_trib: "",
     })));
-    setAvisoProdutoNf("");
+    setAvisoProdutoNf(""); setAvisoDestinatario("");
     setTabNFe("emitente");
     setErroForm(null);
     setPasso("form");
@@ -1336,6 +1376,11 @@ function FaturamentoInner() {
               <div style={{ background:"#EBF4FB", border:"0.5px solid #93C5E8", borderRadius:8, padding:"8px 14px", fontSize:11, color:"#0D0D0D" }}>
                 <strong>Referência:</strong> Contrato {fVenda.contrato_numero} — dados pré-preenchidos automaticamente
               </div>
+              {avisoDestinatario && (
+                <div role="alert" style={{ marginTop:6, background:"#FBF3E0", border:"0.5px solid #C9921B", borderRadius:8, padding:"8px 14px", fontSize:11, color:"#7A4300" }}>
+                  <strong>Destinatário incompleto:</strong> {avisoDestinatario}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1346,10 +1391,18 @@ function FaturamentoInner() {
           {/* Select de clientes do cadastro */}
           <div style={{ gridColumn:"1/-1" }}>
             <label data-arato-label="true" style={lbl}>Selecionar do Cadastro de Clientes</label>
-            <SelectField style={inp} value=""
+            {avisoDestinatario && (
+              <div role="alert" style={{ marginBottom:6, background:"#FBF3E0", border:"0.5px solid #C9921B", borderRadius:8, padding:"6px 12px", fontSize:11, color:"#7A4300" }}>{avisoDestinatario}</div>
+            )}
+            <SelectField style={inp} value={(() => {
+              // Mostra quem está no destinatário (antes ficava sempre em "— selecione —" e parecia vazio)
+              const doc = fVenda.cnpj.replace(/\D/g, "");
+              return pessoas.find(p => doc ? (p.cpf_cnpj ?? "").replace(/\D/g, "") === doc : p.nome === fVenda.destinatario)?.id ?? "";
+            })()}
               onChange={e => {
                 const p = pessoas.find(x => x.id === e.target.value);
                 if (!p) return;
+                setAvisoDestinatario("");
                 fv({
                   destinatario:     p.nome,
                   cnpj:             p.cpf_cnpj ?? "",

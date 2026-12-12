@@ -302,3 +302,12 @@ O Kardex reproduz a Posição: saída maior que o saldo deixa saldo negativo (n�
 - "Guardar como regra" (checkbox no passo 2) cria/atualiza regra fornecedor + descrição exata + NCM.
 - `/api/cron/sieg-sync` e `nf_importadas_sieg` são legado desligado — não religar. Pausa do SIEG automático =
   `configuracoes_modulo(sieg).config.pausado = true` (sieg-auto pula; sincronização manual segue).
+
+### Ano-safra/ciclo automáticos em contratos (11/12/2026)
+
+- Contrato de grãos (não compra) salvo sem ciclo: `ciclo_id` = único ciclo da mesma `culturaBase` no ano-safra; se houver
+  um por fazenda, o da fazenda do contrato; senão fica nulo (não chutar).
+- Parcelas de compra de terra: ano-safra pela data de vencimento dentro de `anos_safra.data_inicio`–`data_fim`; ciclo só
+  se único da mesma cultura nesse ano-safra; fallback = ano-safra do contrato.
+- Faturamento por contrato com várias `operacoes_fiscais` no mesmo CFOP: escolhe pela modalidade (a_fixar/barter →
+  fixação/a termo; fixo → a outra) e só grava quando resta exatamente uma.

@@ -898,3 +898,25 @@ insumo ou direto+CC). Tela de regras: insumo/CC em NF Produto, textos. Automaç�
 Simulação (só leitura, 300 NFs pendentes do SIEG, 902 itens): 71 batem por NCM, 0 preenchidos — as regras atuais
 só têm categoria; o ganho vem das regras com insumo (Guardar como regra). Tela antiga /compras/nf não mexida. NFS-e
 não recebe regras (fica para depois). Não testado em navegador.
+
+### Sessão de 11 de dezembro de 2026 — Relatório da aula: CFOP 5.101, destinatário, preço 4 casas, ciclo, fornecedor, compra de terra
+
+- **5.101 com duas operações:** 8 de 9 fazendas têm os dois presets (Venda para Industrialização e Venda com Fixação —
+  Mercado a Termo, mesma CST 051, textos diferentes) — cadastro correto. No faturamento por contrato
+  (`preencherDoContrato`), depois do `ieAlvo`, carrega as operações ativas do CFOP (vigência, preferindo a fazenda
+  ativa) e, se houver mais de uma, escolhe pela modalidade: a_fixar/barter → nome com fixação/a fixar/a termo; fixo → a
+  outra. Só grava `operacaoFiscalId` quando sobra exatamente uma. Venda avulsa continua exigindo a escolha.
+- **Destinatário em branco:** o comprador do CTR-2026/006 (Trading Exemplo S.A.) não tem CNPJ, IE nem endereço no
+  cadastro. Agora o comprador é buscado no banco quando não está na lista, e o aviso `avisoDestinatario` diz o que falta
+  (abaixo da referência do contrato e na aba Destinatário). O seletor de cliente mostra a pessoa atual.
+- **Preço com 4 casas:** `InputMonetario decimais={4}` (máscara de caixa registradora) trocado por `InputNumerico` no
+  item do contrato, no aditivo, na cotação do dólar do CP/CR e no contrato financeiro.
+- **Contrato sem ciclo:** ao salvar contrato que não é de compra, `ciclo_id` = o do formulário, ou o único ciclo da
+  mesma cultura base no ano-safra, ou o único dessa cultura na fazenda do contrato. Vai no payload e no
+  `/api/contratos/confirmar`.
+- **Fornecedor duplicado pelo XML:** o vínculo era só por CNPJ; o cadastro manual sem CNPJ não batia e "Cadastro
+  Fornecedor" criou outro. ModalNf agora liga ao único cadastro sem documento com nome normalizado igual e grava o CNPJ.
+- **Compra de terra:** `safraCicloDaParcela` dá a cada parcela o ano-safra cujo período contém o vencimento (e o ciclo
+  da mesma cultura, se único); fallback = ano-safra do contrato.
+- Dados de teste da Raccolto não corrigidos (aguardam o dono): fornecedores f81ba71c/0a6d4a1a duplicados, cadastro da
+  Trading sem CNPJ/IE/endereço, CTR-2026/006 sem ciclo e compra de terra 3c57465a com parcelas na mesma safra.

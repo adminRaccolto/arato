@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { hojeLocal } from "../../lib/data-local";
 import InputData from "../InputData";
 import InputNumerico from "../InputNumerico";
-import InputMonetario from "../InputMonetario";
 import { confirmarAcao } from "../ConfirmarAcao";
 import { TIPO_ADITIVO_LABEL, pisoQuantidade, valorDoContrato, type TipoAditivo } from "../../lib/contratos/aditivos";
 
@@ -118,7 +117,7 @@ export default function AbaAditivos({ contrato, pessoas, podeLancar, usuarioNome
             {f.tipo === "preco" && (
               <div>
                 <label data-arato-label="true" style={lbl}>Novo preço por saca *</label>
-                <InputMonetario style={inp} decimais={4} min="0" value={f.preco || ""} onChange={v => setF(p => ({ ...p, preco: Number(v) || 0 }))} />
+                <InputNumerico style={inp} decimais={4} min="0" value={f.preco || ""} onChange={v => setF(p => ({ ...p, preco: Number(v) || 0 }))} />
               </div>
             )}
             {(f.tipo === "prazo_entrega" || f.tipo === "pagamento") && (

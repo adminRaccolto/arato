@@ -7,6 +7,21 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-o",
+    data: "11/12/2026",
+    titulo: "Faturamento pelo contrato, ciclo do contrato e parcelas da compra de terra",
+    modulos: ["Documentos Fiscais", "Comercial & Logística", "Financeiro"],
+    itens: [
+      { tipo: "melhoria", texto: "Faturamento pelo contrato: com duas operações fiscais para o mesmo CFOP (ex.: 5.101 Venda para Industrialização e Venda com Fixação — Mercado a Termo), a nota já escolhe pela modalidade do contrato: a fixar ou barter usa a de fixação; preço fixo usa a outra." },
+      { tipo: "correcao", texto: "Faturamento pelo contrato: o destinatário vem do comprador mesmo quando ele não está na lista carregada; se faltar CPF/CNPJ, inscrição estadual, endereço ou código IBGE no cadastro, a tela avisa o que completar." },
+      { tipo: "correcao", texto: "Contratos de grãos: o preço com 4 casas (e o do aditivo) é digitado normalmente com vírgula, sem o efeito de máquina registradora. Cotação do dólar no CP, no CR e no contrato financeiro também." },
+      { tipo: "correcao", texto: "Contrato de venda salvo sem ciclo recebe o ciclo da mesma cultura no ano-safra quando ele é único (ou o da fazenda do contrato)." },
+      { tipo: "correcao", texto: "Nota por XML: fornecedor já cadastrado sem CNPJ e com o mesmo nome é ligado à nota e tem o CNPJ completado, em vez de virar um segundo fornecedor." },
+      { tipo: "correcao", texto: "Compra de terra: cada parcela recebe o ano-safra do seu vencimento (e o ciclo da mesma cultura), em vez de todas irem para o mesmo ano-safra." },
+    ],
+    onde: "Documentos Fiscais → Saídas → Venda por Contrato · Comercial & Logística → Contratos de Grãos · Comercial & Logística → Compra de Terra · Documentos Fiscais → Notas de Fornecedores",
+  },
+  {
     versao: "2026.12.11-n",
     data: "11/12/2026",
     titulo: "Regras de Classificação passam a preencher as notas (pré-lançamento)",
