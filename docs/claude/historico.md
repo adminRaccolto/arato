@@ -990,4 +990,7 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
 - Folha de teste do produtor TESTE (conta Raccolto) com nomes de pessoas reais aparecia no CP sem filtro. O dono aprovou
   apagar tudo do produtor: Seção 487 (backup em `backup_produtor_teste_20261212`, prévia, exclusão numa transação só) —
   14 títulos, 2 folhas, 5 funcionários, 12 previsões, 1 adiantamento, 1 contrato financeiro de teste e o produtor.
+  Executada em 12/12 às 13:39 UTC: backup com 102 linhas (bate com a prévia) e nenhuma delas restou nas tabelas de origem.
+  O erro "relation t_lanc does not exist" que o editor mostrou deve ter vindo de rodar de novo só um trecho, já sem as tabelas
+  temporárias; não afetou nada.
 
