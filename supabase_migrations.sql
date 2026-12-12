@@ -25061,3 +25061,45 @@ NOTIFY pgrst, 'reload schema';
 
 -- Conferência: deve voltar 1 linha
 SELECT proname FROM pg_proc WHERE proname = 'gestao_definir_composicao_conta';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+-- Seção 489 — Apaga 6 títulos a receber que sobraram de cargas e contratos apagados (12/12/2026, aprovado pelo dono)
+-- Grupo Ogliari: 19828, 19852, 19853 (CJ Selecta — 3 cargas ROM-0001 criadas e apagadas em minutos em 03/09 no contrato
+-- BRT-2026-085877, que segue com 0 sc entregue); 1799 (BRF — carga do CTR-2026/131, contrato apagado em 25/09);
+-- 1801 (BRF — "Pedido de Venda" do CTR-2026/132, apagado em 25/09 e refeito como 152/153, que têm títulos próprios;
+-- duplicava R$ 720.000). Anderson Matte: 21761 ("Pedido de Venda" do CTR-2026/068, criado e apagado em 9 min em 11/09).
+-- O 18595 do Flávio fica de fora até a equipe dele confirmar. Nenhum dos 6 tem recebimento, borderô, conciliação nem
+-- registro dependente (levantamento de 12/12). Tudo num bloco só: se qualquer título não estiver como no levantamento,
+-- nada é apagado. Backup em backup_titulos_orfaos_20261212.
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+CREATE TABLE IF NOT EXISTS backup_titulos_orfaos_20261212 (numero int, dados jsonb NOT NULL, salvo_em timestamptz DEFAULT now());
+
+-- Prévia: deve listar os 6 títulos, todos em_aberto, sem valor pago (total R$ 3.195.993,15)
+SELECT numero, descricao, valor, status, valor_pago, lote_id, conciliado
+FROM lancamentos
+WHERE id IN ('a564bdb3-6085-41bd-ad76-12613fc11b82', 'b0ccc24d-bacd-4216-bbaf-2c8f9028b4e9', 'd818d826-fcc2-47d3-bf8f-b9106b29c4cd',
+             'e08c8a5c-3aaa-450b-a61b-1177a9edf865', '8fc1e30e-2708-4746-8d9e-52c6bbae37cb', '33280d84-8534-4e53-9f88-759e012021c9')
+ORDER BY numero;
+
+DO $$
+DECLARE
+  ids uuid[] := ARRAY['a564bdb3-6085-41bd-ad76-12613fc11b82', 'b0ccc24d-bacd-4216-bbaf-2c8f9028b4e9', 'd818d826-fcc2-47d3-bf8f-b9106b29c4cd',
+                      'e08c8a5c-3aaa-450b-a61b-1177a9edf865', '8fc1e30e-2708-4746-8d9e-52c6bbae37cb', '33280d84-8534-4e53-9f88-759e012021c9']::uuid[];
+  n int;
+BEGIN
+  SELECT count(*) INTO n FROM lancamentos
+   WHERE id = ANY(ids) AND tipo = 'receber' AND status = 'em_aberto' AND coalesce(valor_pago, 0) = 0
+     AND lote_id IS NULL AND coalesce(conciliado, false) = false AND romaneio_id IS NULL
+     AND numero IN (19828, 19852, 19853, 1799, 1801, 21761);
+  IF n <> 6 THEN
+    RAISE EXCEPTION 'Esperava 6 títulos em aberto e intocados, achei % — nada foi apagado.', n;
+  END IF;
+  INSERT INTO backup_titulos_orfaos_20261212 (numero, dados) SELECT numero, to_jsonb(l) FROM lancamentos l WHERE id = ANY(ids);
+  DELETE FROM lancamentos WHERE id = ANY(ids);
+  RAISE NOTICE 'Seção 489: 6 títulos apagados, backup em backup_titulos_orfaos_20261212.';
+END $$;
+
+-- Conferência: deve voltar 0 em "restam" e 6 em "no_backup"
+SELECT (SELECT count(*) FROM lancamentos WHERE numero IN (19828, 19852, 19853, 1799, 1801, 21761)
+          AND fazenda_id IN ('b6c4fbb9-9e06-46b1-98ec-ca21d8245f6f', '7c4badf8-06e5-4641-a097-63b3ed287f6e')) AS restam,
+       (SELECT count(*) FROM backup_titulos_orfaos_20261212) AS no_backup;

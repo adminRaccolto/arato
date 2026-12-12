@@ -1010,6 +1010,10 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
   - Varredura no sistema todo achou mais 2 Pedidos de Venda de contrato apagado: Flávio 18595 (R$ 1.357.104, BRT-2026-FF1D34
     apagado 12/11; o contrato atual de mesmo número não tem título) e Anderson Matte 21761 (R$ 2.411.308,34, CTR-2026/068 criado e
     apagado em 9 min em 11/09, sem comprador).
-  - Mesma causa em contratos: `excluirContrato` (lib/db.ts) apaga itens e contrato e deixa o CR "Pedido de Venda" órfão. Proposto ao
-    dono aplicar a regra da carga; aguardando.
+  - Mesma causa em contratos: `excluirContrato` (lib/db.ts) apagava itens e contrato e deixava o CR "Pedido de Venda" órfão.
+    Dono aprovou: nova rota `DELETE /api/contratos` com `planoExclusaoContrato` (mesma regra da carga; recusa com carga,
+    adiantamento do cliente ou faturamento por carga). Simulada em contratos reais sem gravar.
+  - Seção 489 (488 já era da Gestão, sessão paralela): apaga 19828, 19852, 19853, 1799, 1801 (Ogliari) e 21761 (Anderson),
+    R$ 3.195.993,15, num bloco DO só (sem tabela temporária) com guarda "6 títulos em aberto e intocados" e backup em
+    `backup_titulos_orfaos_20261212`. 18595 do Flávio fora até a equipe dele confirmar.
 

@@ -1663,7 +1663,7 @@ export default function Contratos() {
                                       </OperationalButton>
                                     )}
                                     <OperationalButton data-arato-button="danger" style={{ padding:"3px 9px", border:"0.5px solid #E24B4A50", borderRadius:5, background:"#FCEBEB", cursor:"pointer", fontSize:11, color:"#791F1F" }}
-                                      onClick={async () => { if (confirm(`Excluir contrato ${c.numero} permanentemente? Esta ação não pode ser desfeita.`)) { await excluirContrato(c.id); await carregarTudo(); } }}>
+                                      onClick={async () => { if (confirm(`Excluir contrato ${c.numero} permanentemente? O título a receber criado por ele (Pedido de Venda) é excluído junto. Esta ação não pode ser desfeita.`)) { try { await excluirContrato(c.id); } catch (e) { alert("Não foi possível excluir: " + (e instanceof Error ? e.message : String(e))); } await carregarTudo(); } }}>
                                       Excluir
                                     </OperationalButton>
                                     <span style={{ color:"#444", fontSize:10, display:"inline-block", transform: exp?"rotate(90deg)":"rotate(0deg)", transition:"transform 0.15s", cursor:"pointer", padding:"4px" }} onClick={() => toggleExpand(c.id)}>▶</span>

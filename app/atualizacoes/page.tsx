@@ -7,6 +7,16 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-contratos-exclusao",
+    data: "12/12/2026",
+    titulo: "Excluir contrato de grãos leva junto o título a receber dele",
+    modulos: ["Comercial & Logística", "Financeiro"],
+    itens: [
+      { tipo: "correcao", texto: "Ao excluir um contrato de grãos, o título a receber criado por ele (Pedido de Venda) agora é excluído junto. Antes ele ficava no Contas a Receber sem contrato, contando uma venda que não existia mais. A exclusão é recusada, com a explicação, se o contrato tiver carga, adiantamento do cliente, faturamento por carga, ou título já recebido, em borderô ou conciliado." },
+    ],
+    onde: "Comercial & Logística → Contratos de Grãos",
+  },
+  {
     versao: "2026.12.12-gestao-modulos-cliente",
     data: "12/12/2026",
     titulo: "Módulos contratados de cada cliente ficam preservados",

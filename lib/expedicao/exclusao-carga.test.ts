@@ -18,3 +18,13 @@ test("recebimento, borderô, conciliação ou adiantamento abatido travam a excl
   }
   assert.equal(planoExclusaoCarga([t({})], 1).ok, false);
 });
+
+test("contrato: títulos intocados saem junto; carga, adiantamento ou faturamento travam", async () => {
+  const { planoExclusaoContrato } = await import("./exclusao-carga");
+  const sem = { cargas: 0, adiantamentos: 0, faturamentos: 0 };
+  assert.deepEqual(planoExclusaoContrato([t({ id: "p", numero: 1801, valor: 720000 })], sem), { ok: true, apagar: ["p"], valorApagado: 720000 });
+  for (const d of [{ cargas: 1 }, { adiantamentos: 1 }, { faturamentos: 2 }]) assert.equal(planoExclusaoContrato([], { ...sem, ...d }).ok, false);
+  const r = planoExclusaoContrato([t({ numero: 23928, status: "baixado", valor_pago: 10 })], sem);
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.match(r.motivo, /23928.*deste contrato.*excluir o contrato/);
+});

@@ -1433,10 +1433,14 @@ export async function atualizarContrato(id: string, c: Partial<Contrato>): Promi
   if (error) throw error;
 }
 
+// Pela rota do servidor: confere cargas/adiantamentos/faturamentos e exclui junto os títulos intocados do contrato
+// (antes o "Pedido de Venda" ficava órfão no Contas a Receber — 12/12/2026)
 export async function excluirContrato(id: string): Promise<void> {
-  await falharSeErro(supabase.from("contrato_itens").delete().eq("contrato_id", id), "excluir contrato_itens");
-  const { error } = await supabase.from("contratos").delete().eq("id", id);
-  if (error) throw error;
+  const res = await fetch(`/api/contratos?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Erro ao excluir contrato (${res.status})`);
+  }
 }
 
 export async function encerrarContratosPorSafras(

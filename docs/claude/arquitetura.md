@@ -108,6 +108,9 @@ _Origem: Sessão 17 — 18 de abril de 2026 · refeita em 11 de dezembro de 2026
 - Excluir carga (`DELETE /api/romaneios`) apaga junto o CR com `romaneio_id` dela e devolve o valor ao CR previsto do contrato.
   Regra em `lib/expedicao/exclusao-carga.ts` (`planoExclusaoCarga`): título com recebimento, borderô ou conciliado, ou carga com
   `aplicacoes_adiantamento`, recusa a exclusão (409). A FK `lancamentos.romaneio_id` é ON DELETE SET NULL: sem isso o título ficava órfão.
+- Excluir contrato de grãos = `DELETE /api/contratos` (`excluirContrato` em lib/db.ts chama a rota): recusa com carga (`romaneios` ou
+  `cargas_expedicao`), `adiantamentos_cliente` ou `contrato_faturamentos` (apagar o contrato os levaria por cascata); senão apaga
+  itens, contrato e depois os títulos intocados com `contrato_id` (`planoExclusaoContrato`). `lancamentos.contrato_id` também é SET NULL.
 - MDF-e real só em Transporte (`/transporte/mdfe?from_carga=1` + `sessionStorage mdfe_prefill_nfe_chave`).
 
 ## Arquitetura — LCDPR + SPED ECD
