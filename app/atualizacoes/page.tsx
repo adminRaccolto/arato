@@ -7,6 +7,17 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.12-financeiro-filtro",
+    data: "12/12/2026",
+    titulo: "Filtro de produtor fica salvo no Contas a Pagar e a Receber",
+    modulos: ["Financeiro"],
+    itens: [
+      { tipo: "melhoria", texto: "O filtro Produtor do Contas a Pagar e do Contas a Receber fica salvo: ao sair e voltar para a tela, ou recarregar a página, os produtores marcados continuam marcados. Limpar filtros apaga o que estava salvo." },
+      { tipo: "correcao", texto: "A janela de baixa não mostra mais o texto técnico \"Rota: /api/financeiro/baixar (mesma da tela real)\"." },
+    ],
+    onde: "Financeiro → Contas a Pagar e Contas a Receber",
+  },
+  {
     versao: "2026.12.12-cadastros",
     data: "12/12/2026",
     titulo: "Cadastros volta para todos os clientes e não pode mais ser desligado",

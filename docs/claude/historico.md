@@ -982,3 +982,11 @@ sumiram; Fazendas (`propriedades`) e Máquinas (`maquinas`) ficaram. Ogliari esc
 - Pendente com o dono: rodar Seção 486 (Empresas só volta com ela; Cadastros volta com o deploy ou com ela);
   Automações fora de Essencial/Gestão: o dono decidiu deixar desligado (12/12), não religar.
 
+### Sessão de 12 de dezembro de 2026 — Banco de Dúvidas 68–69 (aula de Contas a Pagar)
+- 68: a janela de baixa do CP e do CR mostrava "Rota: /api/... (mesma da tela real)" — removido.
+- 69: o filtro Produtor do CP/CR sumia ao recarregar. Novo `lib/ui/filtro-salvo.ts` (`useFiltroSalvo`): guarda no
+  localStorage por tela e por cliente (`arato:filtro:<tela>:<filtro>:<conta>`); produtor salvo que não tem título no
+  período continua listado no seletor para não filtrar "às escondidas". Teste `lib/ui/filtro-salvo.test.ts`.
+- Folha de teste do produtor TESTE (conta Raccolto) com nomes de pessoas reais aparece no CP sem filtro: prévia levantada
+  (2 folhas, 5 funcionários, 12 títulos de folha, mais 1 adiantamento baixado e 1 CR de captação); aguarda o dono.
+

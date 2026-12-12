@@ -80,6 +80,7 @@ import SelectBusca from "../../../components/SelectBusca";
 import MultiSelectDropdown from "../../../components/MultiSelectDropdown";
 import InputMonetario from "../../../components/InputMonetario";
 import InputNumerico from "../../../components/InputNumerico";
+import { useFiltroSalvo } from "../../../lib/ui/filtro-salvo";
 
 type RelLancamento = {
   usuario_origem?: string | null;
@@ -245,7 +246,8 @@ export default function ContasAReceberPage() {
   const [fStatus,  setFStatus]  = useState<Set<string>>(() => new Set(["em_aberto"]));
   const [fAtalho, setFAtalho] = useState("");
   const [fMoeda, setFMoeda] = useState<Set<string>>(new Set());
-  const [fProdutor, setFProdutor] = useState<Set<string>>(new Set());
+  // Fica salvo ao sair e voltar para a tela (por cliente) — pedido do dono 12/12/2026
+  const [fProdutor, setFProdutor] = useFiltroSalvo("cr", "produtor", contaId ?? fazendaId);
   // Padrão: vencimentos de hoje até hoje + 60 dias (pedido do dono 25/10/2026). Vencidos ficam na aba Vencidos.
   const [fDataDe,  setFDataDe]  = useState("");
   const [fDataAte, setFDataAte] = useState(() => maisDiasLocal(60));
@@ -1490,7 +1492,7 @@ export default function ContasAReceberPage() {
           </div>
           <div>
             <label data-arato-label="true" style={lblMini}>Produtor</label>
-            <MultiSelectDropdown opcoes={[...new Set((resultado ?? []).map(l => l.produtor_nome ?? l.empresa_nome ?? "").filter(Boolean))].sort().map(n => ({ v: n, label: n }))} selecionados={fProdutor} onChange={setFProdutor} textoTodos="Todos" largura={190} />
+            <MultiSelectDropdown opcoes={[...new Set([...(resultado ?? []).map(l => l.produtor_nome ?? l.empresa_nome ?? ""), ...fProdutor].filter(Boolean))].sort().map(n => ({ v: n, label: n }))} selecionados={fProdutor} onChange={setFProdutor} textoTodos="Todos" largura={190} />
           </div>
           <div style={{ width: 200, flex: "0 0 200px" }}>
             <label data-arato-label="true" style={lblMini}>Vencimento de</label>
@@ -2425,9 +2427,6 @@ export default function ContasAReceberPage() {
             </div>
             <div data-arato-dialog-body="true" style={{ fontSize: 12, color: "#555", marginBottom: 14 }}>
               {modalBaixa.descricao} · Saldo: <span style={{ fontWeight: 700 }}>{fmtBRL(saldoBase(modalBaixa))}</span>
-              <div data-arato-dialog-body="true" style={{ fontSize: 10, color: "#888", marginTop: 2 }}>
-                Rota: {modalBaixa.origem_tabela === "lancamentos" ? "/api/financeiro/baixar" : "/api/empresa-lancamentos/baixar"} (mesma da tela real)
-              </div>
             </div>
             <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 12 }}>
               <div data-arato-dialog-body="true">
