@@ -6,11 +6,11 @@ import SelectField from "../../components/SelectField";
 import InputData from "../../components/InputData";
 import { confirmarAcao } from "../../components/ConfirmarAcao";
 import React, { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import TopNav from "../../components/TopNav";
-import BalancaSerial from "../../components/BalancaSerial";
 import {
   listarContratos, listarContratosDaConta, criarContrato, atualizarContrato, excluirContrato, encerrarContratosPorSafras,
-  listarRomaneios, criarRomaneio, atualizarRomaneio, excluirRomaneio,
+  listarRomaneios, excluirRomaneio,
   listarItensContrato, salvarItensContrato,
   listarCessaoDebitos, salvarCessaoDebitos,
   listarPessoasDaConta, listarProdutoresDaConta, listarAnosSafra, listarCiclosDoCliente, listarDepositos, listarFazendas,
@@ -29,9 +29,8 @@ import PlanoGate from "../../components/PlanoGate";
 import AnexoDocumentos from "../../components/AnexoDocumentos";
 import { produtoDoContrato } from "../../lib/fiscal/ncm-produtos";
 import FaturamentosCarga from "../../components/contratos/FaturamentosCarga";
-import { notaAguardaRomaneio, pesoDaNota } from "../../lib/contratos/romaneio-nf";
-import type { NotaFiscal } from "../../lib/supabase";
 import AbaAditivos from "../../components/contratos/AbaAditivos";
+import { classeDoProduto } from "../../lib/contratos/classificacao-graos";
 
 const sbErr = (e: unknown) => {
   if (e instanceof Error) return e.message;
@@ -197,27 +196,6 @@ function tipoProdutorDeCpfCnpj(cpfCnpj?: string | null): "pf" | "pj" {
   return (cpfCnpj ?? "").replace(/\D/g, "").length <= 11 ? "pf" : "pj";
 }
 
-// ── Tabelas de classificação por commodity ────────────────────────────────────
-// Padrões ABIOVE/ANEC/MAPA para descontos no romaneio de expedição.
-// Fórmula umidade: PL × (U − Upad) / (100 − Upad)   [ABIOVE — correta para soja e milho]
-// Fórmula impureza: PL × (I − Ipad) / 100
-// Fórmula avariados: PL × (A − Apad) / 100
-type CommodityClass = { umidade_padrao: number; impureza_padrao: number; avariados_padrao: number; kg_saca: number };
-const CLASSE_COMMODITY: Record<string, CommodityClass> = {
-  "Soja":                 { umidade_padrao: 14.0, impureza_padrao: 1.0, avariados_padrao: 8.0, kg_saca: 60 },
-  "Milho 1ª":             { umidade_padrao: 14.5, impureza_padrao: 1.0, avariados_padrao: 6.0, kg_saca: 60 },
-  "Milho 2ª (Safrinha)":  { umidade_padrao: 14.5, impureza_padrao: 1.0, avariados_padrao: 6.0, kg_saca: 60 },
-  "Algodão":              { umidade_padrao: 12.0, impureza_padrao: 1.5, avariados_padrao: 0.0, kg_saca: 15 },
-  "Sorgo":                { umidade_padrao: 13.0, impureza_padrao: 1.0, avariados_padrao: 6.0, kg_saca: 60 },
-  "Trigo":                { umidade_padrao: 13.0, impureza_padrao: 1.0, avariados_padrao: 2.0, kg_saca: 60 },
-  "Feijão":               { umidade_padrao: 14.0, impureza_padrao: 1.0, avariados_padrao: 0.5, kg_saca: 60 },
-};
-const classeCommodity = (produto: string): CommodityClass =>
-  CLASSE_COMMODITY[produto] ?? { umidade_padrao: 14, impureza_padrao: 1, avariados_padrao: 8, kg_saca: 60 };
-const calcDescUmidade = (pl: number, u: number, uPad: number) => u > uPad ? +(pl * (u - uPad) / (100 - uPad)).toFixed(2) : 0;
-const calcDescImpureza = (pl: number, i: number, iPad: number) => i > iPad ? +(pl * (i - iPad) / 100).toFixed(2) : 0;
-const calcDescAvariados = (pl: number, a: number, aPad: number) => a > aPad ? +(pl * (a - aPad) / 100).toFixed(2) : 0;
-
 // ── VMs ──────────────────────────────────────────────────────────
 interface ContratoVM extends Contrato { romaneios: Romaneio[]; itens: ContratoItem[] }
 
@@ -226,18 +204,6 @@ const fmtData  = (iso?: string | null) => { if (!iso) return "—"; const [y,m,d
 const fmtR$    = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtPeso  = (kg: number) => `${kg.toLocaleString("pt-BR")} kg`;
 const TODAY    = hojeLocal();
-
-// Classificação gerencial de venda por commodity — usada para vincular o CR de "Receita Grãos" à Operação Gerencial correta.
-const CLASSIFICACAO_VENDA_POR_PRODUTO: Record<string, string> = {
-  soja: "1.01.01.01.001", milho: "1.01.01.01.002", algodao: "1.01.01.01.003",
-  sorgo: "1.01.01.01.004", trigo: "1.01.01.01.005",
-};
-function classificacaoVendaPorProduto(produto: string | undefined | null): string | undefined {
-  if (!produto) return undefined;
-  const norm = produto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  const chave = Object.keys(CLASSIFICACAO_VENDA_POR_PRODUTO).find(k => norm.includes(k));
-  return chave ? CLASSIFICACAO_VENDA_POR_PRODUTO[chave] : undefined;
-}
 
 const PRODUTOS  = ["Soja", "Milho 1ª", "Milho 2ª (Safrinha)", "Algodão", "Sorgo", "Trigo", "Feijão"];
 const UNIDADES  = ["sc", "kg", "ton", "@"] as const;
@@ -375,6 +341,7 @@ function normalizarFreteIA(frete?: string): string {
 
 export default function Contratos() {
   const { fazendaId, fazendaIds, contaId, podeAcessarPlano, contaModulosOverrides, podeEscrever, nomeUsuario, anoSafraVigenteId } = useAuth();
+  const router = useRouter();
 
   // ── dados ────────────────────────────────────────────────────
   const [contratos, setContratos]     = useState<ContratoVM[]>([]);
@@ -767,23 +734,6 @@ export default function Contratos() {
     }
   }
 
-  // ── modal romaneio ───────────────────────────────────────────
-  const [modalRomaneio, setModalRomaneio] = useState(false);
-  const [editRomaneio, setEditRomaneio] = useState<Romaneio | null>(null);
-  const ROM_VAZIO = () => ({
-    contratoId:"", placa:"", pesoBruto:"", tara:"",
-    // Peso estimado — CIF: caminhão do comprador pesa no destino
-    pesoEstimado: false, pesoEstimadoKg: "",
-    umidade:"", impureza:"", ph:"",
-    ardidos:"", mofados:"", fermentados:"", germinados:"",
-    esverdeados:"", quebrados:"", carunchados:"", outros_avariados:"",
-    peso_destino:"", sacas_faturadas:"", obs_divergencia:"",
-    // adiantamento
-    aplicarAdiant: false,
-    adiantValor: "",
-  });
-  const [fRom, setFRom] = useState(ROM_VAZIO());
-
   // ── adiantamentos de cliente ─────────────────────────────────
   const [adiantamentos, setAdiantamentos] = useState<Record<string, AdiantamentoCliente[]>>({});
   const [modalAdiant, setModalAdiant]     = useState(false);
@@ -871,12 +821,6 @@ export default function Contratos() {
     } catch(e: unknown) { setErro((e as {message?:string})?.message || JSON.stringify(e)); }
     finally { setLoading(false); }
   }
-
-  // ── helper: saldo de adiantamento disponível de um contrato ──
-  const adiantSaldo = (contratoId: string) => {
-    const adts = adiantamentos[contratoId] ?? [];
-    return adts.reduce((s, a) => s + a.valor - a.valor_aplicado, 0);
-  };
 
   const toggleExpand = (id: string) =>
     setExpandido(prev => { const n = new Set(prev); n.has(id)?n.delete(id):n.add(id); return n; });
@@ -1028,13 +972,6 @@ export default function Contratos() {
     return { url: supabase.storage.from("arquivos").getPublicUrl(rj.path).data.publicUrl, nome: arquivo.name };
   };
 
-  // Mapeamento subgrupo do produto agrícola → chave em CLASSE_COMMODITY
-  const SUBGRUPO_CLASSE: Record<string, string> = {
-    soja: "Soja", milho: "Milho 1ª", milho_pipoca: "Milho 1ª",
-    algodao: "Algodão", algodão: "Algodão",
-    sorgo: "Sorgo", trigo: "Trigo", feijao: "Feijão", feijão: "Feijão",
-  };
-
   // ── listas dinâmicas — prioridade: produtos agrícolas > culturas > hardcoded ──
   // Um nome por produto: o mesmo produto pode existir em mais de uma fazenda do cliente
   const PRODUTOS_DIN: string[] = [...new Set(
@@ -1085,24 +1022,8 @@ export default function Contratos() {
   const COMMODITIES_VFE_DIN: string[] = culturasCont.length > 0
     ? culturasCont.filter(c => c.categoria === "graos").map(c => c.nome)
     : COMMODITIES_VFE;
-  const classeCommodityDin = (produto: string): CommodityClass => {
-    // Tenta match direto no CLASSE_COMMODITY
-    if (CLASSE_COMMODITY[produto]) {
-      const cult = culturasCont.find(c => c.nome === produto);
-      return { ...CLASSE_COMMODITY[produto], kg_saca: cult?.fator_conversao_kg ?? CLASSE_COMMODITY[produto].kg_saca };
-    }
-    // Tenta via produto agrícola → subgrupo → CLASSE_COMMODITY
-    const prodAgr = prodAgricolas.find(p => p.nome === produto);
-    if (prodAgr?.subgrupo) {
-      const classeKey = SUBGRUPO_CLASSE[prodAgr.subgrupo] ?? null;
-      const base = classeKey ? CLASSE_COMMODITY[classeKey] : null;
-      if (base) return { ...base, kg_saca: prodAgr.unidade === "sc" ? 60 : base.kg_saca };
-    }
-    // Tenta via culturasCont
-    const cult = culturasCont.find(c => c.nome === produto);
-    const base: CommodityClass = CLASSE_COMMODITY[produto] ?? { umidade_padrao: 14, impureza_padrao: 1, avariados_padrao: 8, kg_saca: 60 };
-    return { ...base, kg_saca: cult?.fator_conversao_kg ?? base.kg_saca };
-  };
+  // Padrão de classificação e kg/saca do produto (mesma regra do romaneio na Expedição)
+  const classeCommodityDin = (produto: string) => classeDoProduto(produto, culturasCont, prodAgricolas);
 
   // ── calcular totais dos itens ─────────────────────────────────
   // _qKg = kg, _qSc = sc — ambos derivados conforme unidade do item
@@ -1363,351 +1284,6 @@ export default function Contratos() {
     setModalCessao(true);
   };
 
-  // ── romaneio — cálculos em tempo real ─────────────────────────
-  const contratoSel   = contratos.find(c => c.id === fRom.contratoId);
-  // NF aproximada à espera do romaneio do recebedor, deste contrato
-  const [nfsDiretas, setNfsDiretas] = useState<NotaFiscal[]>([]);
-  const [notaDiretaId, setNotaDiretaId] = useState("");
-  useEffect(() => {
-    if (!modalRomaneio || !fRom.contratoId) { setNfsDiretas([]); setNotaDiretaId(""); return; }
-    let vivo = true;
-    supabase.from("notas_fiscais").select("*").eq("dados_nf_json->>contrato_id", fRom.contratoId).eq("status", "autorizada").then(({ data }) => {
-      if (!vivo) return;
-      const abertas = ((data ?? []) as NotaFiscal[]).filter(notaAguardaRomaneio);
-      setNfsDiretas(abertas);
-      setNotaDiretaId(!editRomaneio?.nfe_numero && abertas.length === 1 ? abertas[0].id : "");
-    });
-    return () => { vivo = false; };
-  }, [modalRomaneio, fRom.contratoId, editRomaneio?.nfe_numero]);
-  const notaDireta = nfsDiretas.find(n => n.id === notaDiretaId);
-  const produto_rom   = contratoSel?.produto ?? "Soja";
-  const clsComm       = classeCommodityDin(produto_rom);
-  const isSoja        = produto_rom.toLowerCase().startsWith("soja");
-  const isMilho       = produto_rom.toLowerCase().startsWith("milho");
-
-  const plCalc        = fRom.pesoEstimado
-    ? (Number(fRom.pesoEstimadoKg) || 0)
-    : (fRom.pesoBruto && fRom.tara ? Number(fRom.pesoBruto) - Number(fRom.tara) : 0);
-  const romUmidade    = parseFloat(fRom.umidade)   || 0;
-  const romImpureza   = parseFloat(fRom.impureza)  || 0;
-
-  // Avariados totais = soma dos sub-parâmetros (se algum preenchido); senão campo livre
-  const pArd  = parseFloat(fRom.ardidos)          || 0;
-  const pMof  = parseFloat(fRom.mofados)          || 0;
-  const pFer  = parseFloat(fRom.fermentados)      || 0;
-  const pGer  = parseFloat(fRom.germinados)       || 0;
-  const pEsv  = parseFloat(fRom.esverdeados)      || 0;
-  const pQue  = parseFloat(fRom.quebrados)        || 0;
-  const pCar  = parseFloat(fRom.carunchados)      || 0;
-  const pOut  = parseFloat(fRom.outros_avariados) || 0;
-  const romAvariados  = +(pArd + pMof + pFer + pGer + pEsv + pQue + pCar + pOut).toFixed(2);
-
-  const descUmid  = plCalc > 0 ? calcDescUmidade (plCalc, romUmidade,  clsComm.umidade_padrao)  : 0;
-  const descImpur = plCalc > 0 ? calcDescImpureza(plCalc, romImpureza, clsComm.impureza_padrao) : 0;
-  const descAvar  = plCalc > 0 ? calcDescAvariados(plCalc, romAvariados, clsComm.avariados_padrao) : 0;
-  const pesoClass = plCalc > 0 ? Math.max(0, +(plCalc - descUmid - descImpur - descAvar).toFixed(2)) : 0;
-  const sacasCalc = pesoClass > 0 ? +(pesoClass / clsComm.kg_saca).toFixed(3) : 0;
-  const temClassif = romUmidade > 0 || romImpureza > 0 || romAvariados > 0;
-
-  // Peso recebido pelo comprador
-  const pesoDest   = parseFloat(fRom.peso_destino)    || 0;
-  const sacasFat   = parseFloat(fRom.sacas_faturadas) || 0;
-  const difKg      = pesoDest > 0 && pesoClass > 0 ? +(pesoClass - pesoDest).toFixed(2) : 0;
-  const difPct     = pesoClass > 0 && difKg !== 0 ? +(difKg / pesoClass * 100).toFixed(3) : 0;
-
-  // O romaneio do recebedor passa a valer como peso real: liga à NF aproximada e oferece a complementar quando veio mais peso
-  const vincularRomaneioNf = async (romaneioId: string) => {
-    if (!notaDiretaId) return;
-    const r = await fetch("/api/contratos/vincular-romaneio-nf", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ romaneio_id: romaneioId, nota_id: notaDiretaId }) });
-    const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; aviso?: string; nota_numero?: string; conferencia?: { situacao: string; diferenca_kg: number; valor_diferenca: number } };
-    if (!j.ok || !j.conferencia) { alert(`O romaneio foi salvo, mas não foi ligado à NF: ${j.error ?? `HTTP ${r.status}`}`); return; }
-    const { data: rom } = await supabase.from("romaneios").select("*").eq("id", romaneioId).maybeSingle();
-    if (rom) setContratos(prev => prev.map(c => ({ ...c, romaneios: c.romaneios.map(x => x.id === romaneioId ? rom as Romaneio : x) })));
-    if (j.aviso) alert(j.aviso);
-    if (j.conferencia.situacao === "complemento") {
-      const ok = await confirmarAcao({ titulo: "Emitir NF complementar", perigo: false, textoConfirmar: "Abrir complementar",
-        mensagem: `O romaneio veio com ${j.conferencia.diferenca_kg.toLocaleString("pt-BR")} kg a mais que a NF ${j.nota_numero} (${fmtR$(j.conferencia.valor_diferenca)}). Abrir a NF complementar agora? Você também pode emitir depois, pelo botão Complemento em Notas de Venda.` });
-      if (ok) window.location.href = `/comercial/faturamento?complementar=${notaDiretaId}`;
-    } else if (j.conferencia.situacao === "a_menor") {
-      alert(`O romaneio veio com ${Math.abs(j.conferencia.diferenca_kg).toLocaleString("pt-BR")} kg a menos que a NF ${j.nota_numero}. O título e o contrato seguem o peso real. Não há documento fiscal definido para esse caso: confira com o contador.`);
-    }
-  };
-
-  const gerarRomaneio = async () => {
-    if (!(await confirmarAcao({ titulo: "Confirmar ação", mensagem: "Confira os dados antes de confirmar. Os registros serão gravados ao confirmar. (Gerar romaneio)", perigo: false }))) return;
-    if (!contratoSel || !fRom.placa || plCalc <= 0) return;
-    if (!fRom.pesoEstimado && (!fRom.pesoBruto || !fRom.tara)) { alert("Informe Peso Bruto e Tara."); return; }
-    setSalvando(true);
-    try {
-      // ── EDIÇÃO de romaneio existente ──────────────────────────
-      if (editRomaneio) {
-        await atualizarRomaneio(editRomaneio.id, {
-          placa:                 fRom.placa.toUpperCase(),
-          peso_bruto_kg:         fRom.pesoEstimado ? plCalc : Number(fRom.pesoBruto),
-          tara_kg:               fRom.pesoEstimado ? 0 : Number(fRom.tara),
-          is_peso_estimado:      fRom.pesoEstimado || undefined,
-          umidade_pct:           romUmidade   || undefined,
-          umidade_padrao_pct:    temClassif ? clsComm.umidade_padrao  : undefined,
-          desconto_umidade_kg:   descUmid     || undefined,
-          impureza_pct:          romImpureza  || undefined,
-          impureza_padrao_pct:   temClassif ? clsComm.impureza_padrao : undefined,
-          desconto_impureza_kg:  descImpur    || undefined,
-          avariados_pct:         romAvariados || undefined,
-          avariados_padrao_pct:  temClassif ? clsComm.avariados_padrao : undefined,
-          desconto_avariados_kg: descAvar     || undefined,
-          peso_classificado_kg:  notaDiretaId && pesoDest > 0 ? pesoDest : temClassif ? pesoClass : plCalc,
-          data:                  editRomaneio.data,
-          ph_hl:               parseFloat(fRom.ph)               || undefined,
-          ardidos_pct:         pArd  || undefined,
-          mofados_pct:         pMof  || undefined,
-          fermentados_pct:     pFer  || undefined,
-          germinados_pct:      pGer  || undefined,
-          esverdeados_pct:     pEsv  || undefined,
-          quebrados_pct:       pQue  || undefined,
-          carunchados_pct:     pCar  || undefined,
-          outros_avariados_pct: pOut || undefined,
-          peso_liquido_destino: pesoDest  || undefined,
-          sacas_faturadas:      parseFloat(fRom.sacas_faturadas) || undefined,
-          diferenca_kg:         pesoDest > 0 && pesoClass > 0 ? difKg : undefined,
-          obs_divergencia:      fRom.obs_divergencia || undefined,
-        });
-        const [{ data: cAtual }, { data: romAtual }] = await Promise.all([
-          supabase.from("contratos").select("entregue_sc, status").eq("id", contratoSel.id).single(),
-          supabase.from("romaneios").select("*").eq("id", editRomaneio.id).single(),
-        ]);
-        setContratos(prev => prev.map(c => {
-          if (c.id !== contratoSel.id) return c;
-          return {
-            ...c,
-            entregue_sc: cAtual?.entregue_sc ?? c.entregue_sc,
-            status: cAtual?.status ?? c.status,
-            romaneios: c.romaneios.map(r => r.id === editRomaneio.id ? (romAtual ?? r) : r),
-          };
-        }));
-        await vincularRomaneioNf(editRomaneio.id);
-        setEditRomaneio(null);
-        setFRom(ROM_VAZIO());
-        setModalRomaneio(false);
-        return;
-      }
-      // ── CRIAÇÃO de romaneio novo ───────────────────────────────
-      const todosRomaneios = contratos.flatMap(c => c.romaneios);
-      const criado = await criarRomaneio({
-        contrato_id:           contratoSel.id,
-        fazenda_id:            contratoSel.fazenda_id ?? fazendaId!,
-        produtor_id:           contratoSel.produtor_id ?? undefined,
-        numero:                `ROM-${String(todosRomaneios.length+1).padStart(4,"0")}`,
-        placa:                 fRom.placa.toUpperCase(),
-        peso_bruto_kg:         fRom.pesoEstimado ? plCalc : Number(fRom.pesoBruto),
-        tara_kg:               fRom.pesoEstimado ? 0 : Number(fRom.tara),
-        is_peso_estimado:      fRom.pesoEstimado || undefined,
-        // peso_liquido_kg é GENERATED ALWAYS no banco (peso_bruto - tara)
-        // classificação — comuns
-        umidade_pct:           romUmidade   || undefined,
-        umidade_padrao_pct:    temClassif ? clsComm.umidade_padrao  : undefined,
-        desconto_umidade_kg:   descUmid     || undefined,
-        impureza_pct:          romImpureza  || undefined,
-        impureza_padrao_pct:   temClassif ? clsComm.impureza_padrao : undefined,
-        desconto_impureza_kg:  descImpur    || undefined,
-        avariados_pct:         romAvariados || undefined,
-        avariados_padrao_pct:  temClassif ? clsComm.avariados_padrao : undefined,
-        desconto_avariados_kg: descAvar     || undefined,
-        // Ligado à NF aproximada, o peso do destino é o real e é ele que consome o contrato
-        peso_classificado_kg:  notaDiretaId && pesoDest > 0 ? pesoDest : temClassif ? pesoClass : plCalc,
-        // sacas é GENERATED ALWAYS no banco (peso_classificado_kg / kg_saca)
-        data:                  TODAY,
-        // classificação — detalhada
-        ph_hl:               parseFloat(fRom.ph)               || undefined,
-        ardidos_pct:         pArd  || undefined,
-        mofados_pct:         pMof  || undefined,
-        fermentados_pct:     pFer  || undefined,
-        germinados_pct:      pGer  || undefined,
-        esverdeados_pct:     pEsv  || undefined,
-        quebrados_pct:       pQue  || undefined,
-        carunchados_pct:     pCar  || undefined,
-        outros_avariados_pct: pOut || undefined,
-        // peso recebido
-        peso_liquido_destino: pesoDest  || undefined,
-        sacas_faturadas:      parseFloat(fRom.sacas_faturadas) || undefined,
-        diferenca_kg:         pesoDest > 0 && pesoClass > 0 ? difKg : undefined,
-        obs_divergencia:      fRom.obs_divergencia || undefined,
-      });
-      // Busca saldo real do banco após o trigger atualizar entregue_sc e status
-      const { data: cAtual } = await supabase
-        .from("contratos")
-        .select("entregue_sc, status, lancamento_cr_id, quantidade_sc, preco, moeda, pessoa_id, numero, ciclo_id, ano_safra_id")
-        .eq("id", contratoSel.id)
-        .single();
-      setContratos(prev => prev.map(c => {
-        if (c.id !== contratoSel.id) return c;
-        const novoEnt = cAtual?.entregue_sc ?? ((c.entregue_sc ?? 0) + sacasCalc);
-        const novoSt  = cAtual?.status ?? (novoEnt >= (c.quantidade_sc ?? 0) ? "encerrado" : "parcial");
-        return { ...c, entregue_sc: novoEnt, status: novoSt, romaneios: [...c.romaneios, criado] };
-      }));
-      // ── CR de entrega (romaneio faturado) ────────────────────
-      // Cria CR "em_aberto" pelo valor desta entrega e reduz o CR "previsto" do contrato
-      // Contrato com recebimento por carga: o CR da carga nasce da NF-e de venda (Faturamento / Faturamentos por carga), não do romaneio
-      if (!fRom.aplicarAdiant && !contratoSel.recebimento_por_carga) {
-        const precoSel  = contratoSel.preco ?? cAtual?.preco ?? 0;
-        const moedaSel  = contratoSel.moeda ?? cAtual?.moeda ?? "BRL";
-        const scsFat    = sacasFat > 0 ? sacasFat : notaDiretaId && pesoDest > 0 ? +(pesoDest / clsComm.kg_saca).toFixed(3) : sacasCalc;
-        const valorEnt  = +(scsFat * precoSel).toFixed(2);
-        if (valorEnt > 0 && fazendaId) {
-          const compradorNome = pessoas.find(p=>p.id===(contratoSel.pessoa_id ?? cAtual?.pessoa_id))?.nome
-            ?? contratoSel.comprador.split(" ").slice(0,3).join(" ");
-          // 1. CR real para esta entrega
-          const ogVendaEntrega = await resolverOperacaoGerencialPorClassificacao(
-            contratoSel.fazenda_id ?? fazendaId!,
-            classificacaoVendaPorProduto(contratoSel.produto) ?? "",
-          );
-          await supabase.from("lancamentos").insert({
-            fazenda_id: contratoSel.fazenda_id ?? fazendaId,
-            tipo: "receber",
-            descricao: `Receita Grãos — ${compradorNome} (${criado.numero})`,
-            categoria: "Receita Grãos",
-            operacao_gerencial_id: ogVendaEntrega ?? null,
-            data_lancamento: TODAY,
-            data_vencimento: contratoSel.data_pagamento ?? TODAY,
-            valor: valorEnt,
-            moeda: moedaSel,
-            status: "em_aberto",
-            ciclo_id: cAtual?.ciclo_id ?? contratoSel.ciclo_id ?? null,
-            ano_safra_id: cAtual?.ano_safra_id ?? contratoSel.ano_safra_id ?? null,
-            contrato_id: contratoSel.id,
-            romaneio_id: criado.id,
-            pessoa_id: contratoSel.pessoa_id ?? null,
-            observacao: `Faturamento de romaneio ${criado.numero} · ${scsFat.toFixed(3)} sc`,
-            auto: true,
-          });
-          // 2. Reduz o CR "previsto" do contrato pelo mesmo valor
-          const crPrevId = contratoSel.lancamento_cr_id ?? cAtual?.lancamento_cr_id;
-          if (crPrevId) {
-            const { data: crPrev } = await supabase
-              .from("lancamentos")
-              .select("valor, status")
-              .eq("id", crPrevId)
-              .maybeSingle();
-            if (crPrev && crPrev.status === "previsto") {
-              const novoValor = Math.max(0, +(crPrev.valor - valorEnt).toFixed(2));
-              await supabase.from("lancamentos")
-                .update({ valor: novoValor, status: novoValor <= 0 ? "cancelado" : "previsto" })
-                .eq("id", crPrevId);
-            }
-          }
-        }
-      }
-      // ── aplicar adiantamento se selecionado ──────────────────
-      if (fRom.aplicarAdiant && fRom.adiantValor) {
-        const valorEntrega  = sacasCalc * (contratoSel.preco ?? 0);
-        const saldoDisp     = adiantSaldo(contratoSel.id);
-        const valorAplicar  = Math.min(
-          Math.max(0, parseFloat(fRom.adiantValor.replace(",", "."))),
-          valorEntrega,
-          saldoDisp,
-        );
-        if (valorAplicar > 0) {
-          const valorCR = Math.max(0, valorEntrega - valorAplicar);
-          // CR líquido para esta entrega
-          let crId: string | null = null;
-          if (valorCR > 0) {
-            const ogVendaAdiant = await resolverOperacaoGerencialPorClassificacao(
-              contratoSel.fazenda_id ?? fazendaId!,
-              classificacaoVendaPorProduto(contratoSel.produto) ?? "",
-            );
-            const { data: crRow } = await supabase.from("lancamentos").insert({
-              fazenda_id: contratoSel.fazenda_id ?? fazendaId,
-              tipo: "receber",
-              descricao: `Venda — ${contratoSel.comprador.split(" ").slice(0,3).join(" ")} (${criado.numero})`,
-              categoria: "Receita Grãos",
-              operacao_gerencial_id: ogVendaAdiant ?? null,
-              data_lancamento: TODAY, data_vencimento: TODAY,
-              valor: Math.round(valorCR * 100) / 100,
-              moeda: contratoSel.moeda,
-              status: "em_aberto",
-              auto: true,
-              observacao: `Adiantamento abatido: ${fmtR$(valorAplicar)} · Valor bruto: ${fmtR$(valorEntrega)}`,
-            }).select("id").maybeSingle();
-            crId = crRow?.id ?? null;
-          }
-          // FIFO: aplica o abatimento nos adiantamentos mais antigos primeiro
-          let restante = valorAplicar;
-          const adiantsPendentes = (adiantamentos[contratoSel.id] ?? [])
-            .filter(a => a.status !== "quitado")
-            .sort((a, b) => a.data.localeCompare(b.data));
-          const adiantUpdates: Record<string, AdiantamentoCliente> = {};
-          for (const adiant of adiantsPendentes) {
-            if (restante <= 0) break;
-            const saldoA  = adiant.valor - adiant.valor_aplicado;
-            const aplicar = Math.min(restante, saldoA);
-            const novoApl = adiant.valor_aplicado + aplicar;
-            const novoSt: AdiantamentoCliente["status"] = novoApl >= adiant.valor ? "quitado" : "parcial";
-            await supabase.from("adiantamentos_cliente")
-              .update({ valor_aplicado: Math.round(novoApl * 100) / 100, status: novoSt })
-              .eq("id", adiant.id);
-            await supabase.from("aplicacoes_adiantamento").insert({
-              fazenda_id: contratoSel.fazenda_id ?? fazendaId, adiantamento_id: adiant.id,
-              lancamento_id: crId, romaneio_id: criado.id,
-              data_aplicacao: TODAY, valor_aplicado: Math.round(aplicar * 100) / 100,
-              observacao: `Romaneio ${criado.numero}`,
-            });
-            adiantUpdates[adiant.id] = { ...adiant, valor_aplicado: novoApl, status: novoSt };
-            restante -= aplicar;
-          }
-          // Atualiza contrato
-          const novoContrApl = (contratoSel.adiantamento_aplicado ?? 0) + valorAplicar;
-          await supabase.from("contratos")
-            .update({ adiantamento_aplicado: Math.round(novoContrApl * 100) / 100 })
-            .eq("id", contratoSel.id);
-          // Atualiza estado local
-          setAdiantamentos(prev => ({
-            ...prev,
-            [contratoSel.id]: (prev[contratoSel.id] ?? []).map(a => adiantUpdates[a.id] ?? a),
-          }));
-          setContratos(prev => prev.map(c =>
-            c.id === contratoSel.id ? { ...c, adiantamento_aplicado: novoContrApl } : c,
-          ));
-        }
-      }
-      await vincularRomaneioNf(criado.id);
-      setEditRomaneio(null);
-      setFRom(ROM_VAZIO());
-      setModalRomaneio(false);
-      setAbaLista("expedicao");
-    } catch(e: unknown) { alert("Erro ao salvar romaneio: " + sbErr(e)); }
-    finally { setSalvando(false); }
-  };
-
-  // ── abrir edição de romaneio ──────────────────────────────────
-  const abrirEditarRomaneio = (r: Romaneio) => {
-    setEditRomaneio(r);
-    setFRom({
-      contratoId:       r.contrato_id,
-      placa:            r.placa,
-      pesoBruto:        String(r.peso_bruto_kg ?? ""),
-      tara:             String(r.tara_kg ?? ""),
-      pesoEstimado:     r.is_peso_estimado ?? false,
-      pesoEstimadoKg:   r.is_peso_estimado ? String(r.peso_bruto_kg ?? "") : "",
-      umidade:          String(r.umidade_pct ?? ""),
-      impureza:         String(r.impureza_pct ?? ""),
-      ph:               String(r.ph_hl ?? ""),
-      ardidos:          String(r.ardidos_pct ?? ""),
-      mofados:          String(r.mofados_pct ?? ""),
-      fermentados:      String(r.fermentados_pct ?? ""),
-      germinados:       String(r.germinados_pct ?? ""),
-      esverdeados:      String(r.esverdeados_pct ?? ""),
-      quebrados:        String(r.quebrados_pct ?? ""),
-      carunchados:      String(r.carunchados_pct ?? ""),
-      outros_avariados: String(r.outros_avariados_pct ?? ""),
-      peso_destino:     String(r.peso_liquido_destino ?? ""),
-      sacas_faturadas:  String(r.sacas_faturadas ?? ""),
-      obs_divergencia:  r.obs_divergencia ?? "",
-      aplicarAdiant:    false,
-      adiantValor:      "",
-    });
-    setModalRomaneio(true);
-  };
-
   // ── excluir romaneio ──────────────────────────────────────────
   const deletarRomaneio = async (r: Romaneio & { contratoNumero?: string }) => {
     if (!confirm(`Excluir romaneio ${r.numero}? As sacas serão estornadas do contrato.`)) return;
@@ -1858,9 +1434,10 @@ export default function Contratos() {
               style={{ background:"var(--bg-card)", color:"var(--text-2)", border:"0.5px solid #CCC", borderRadius:8, padding:"8px 12px", fontSize:12, cursor:"pointer" }}>
               ⊘ Encerramento em Lote
             </OperationalButton>
-            <OperationalButton data-arato-button="primary" onClick={() => { setFRom(ROM_VAZIO()); setModalRomaneio(true); }}
+            <OperationalButton data-arato-button="primary" onClick={() => router.push("/expedicao?aba=contratos")}
+              title="O romaneio (a carga do caminhão) é lançado na Expedição de Grãos"
               style={{ background:"#2A2A2A", color:"#fff", border:"none", borderRadius:8, padding:"8px 14px", fontSize:13, fontWeight:600, cursor:"pointer" }}>
-              + Romaneio
+              + Carga (Expedição)
             </OperationalButton>
             <OperationalButton data-arato-button="primary" onClick={abrirNovo}
               style={{ background:"#C9921B", color:"#fff", border:"none", borderRadius:8, padding:"8px 14px", fontSize:13, fontWeight:600, cursor:"pointer" }}>
@@ -2152,7 +1729,7 @@ export default function Contratos() {
                                                   {r.nfe_numero ? badge(`✓ ${r.nfe_numero}`) : <span style={{ fontSize:10, background:"#FAEEDA", color:"#633806", padding:"2px 6px", borderRadius:6 }}>⟳ Gerando…</span>}
                                                 </td>
                                                 <td style={{ padding:"6px 10px", whiteSpace:"nowrap" }}>
-                                                  <OperationalButton data-arato-button="secondary" onClick={e=>{e.stopPropagation();abrirEditarRomaneio(r);}} style={{ fontSize:10, padding:"2px 7px", border:"0.5px solid #1A4870", borderRadius:5, background:"transparent", color:"#1A4870", cursor:"pointer", marginRight:4 }}>✏ Editar</OperationalButton>
+                                                  <OperationalButton data-arato-button="secondary" onClick={e=>{e.stopPropagation();router.push(`/expedicao?contrato=${r.contrato_id}&editar=${r.id}`);}} style={{ fontSize:10, padding:"2px 7px", border:"0.5px solid #1A4870", borderRadius:5, background:"transparent", color:"#1A4870", cursor:"pointer", marginRight:4 }}>Abrir na Expedição</OperationalButton>
                                                   <OperationalButton data-arato-button="secondary" onClick={e=>{e.stopPropagation();deletarRomaneio(r);}} style={{ fontSize:10, padding:"2px 7px", border:"0.5px solid #E24B4A", borderRadius:5, background:"transparent", color:"#E24B4A", cursor:"pointer" }}>🗑</OperationalButton>
                                                 </td>
                                               </tr>
@@ -2162,9 +1739,9 @@ export default function Contratos() {
                                       )}
                                       <div style={{ marginTop:10, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                                         <span style={{ fontSize:11, color:"var(--text-2)" }}>{c.romaneios.length} romaneio(s) · {(c.entregue_sc??0).toLocaleString("pt-BR")} sc expedidas · saldo {((c.quantidade_sc??0)-(c.entregue_sc??0)).toLocaleString("pt-BR")} sc</span>
-                                        <OperationalButton data-arato-button="secondary" onClick={e => { e.stopPropagation(); setFRom({ ...ROM_VAZIO(), contratoId: c.id }); setModalRomaneio(true); }}
+                                        <OperationalButton data-arato-button="secondary" onClick={e => { e.stopPropagation(); router.push(`/expedicao?contrato=${c.id}&nova=1`); }}
                                           style={{ fontSize:11, padding:"5px 12px", border:"0.5px solid #111111", borderRadius:6, background:"#E8E8E8", color:"#0D0D0D", cursor:"pointer", fontWeight:600 }}>
-                                          + Lançar Romaneio
+                                          + Nova carga (Expedição)
                                         </OperationalButton>
                                       </div>
 
@@ -2249,7 +1826,7 @@ export default function Contratos() {
                 <div style={{ background:"var(--bg-card)", border:"0.5px solid var(--border-table)", borderTop:"none", borderRadius:"0 0 12px 12px", overflow:"hidden" }}>
                   <div style={{ padding:"12px 16px", borderBottom:"0.5px solid var(--border-row)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                     <span style={{ fontSize:12, color:"var(--text-2)" }}>{todosRomaneios.length} romaneios · {todosRomaneios.reduce((a,r)=>a+(r.sacas??0),0).toLocaleString("pt-BR")} sc expedidas</span>
-                    <OperationalButton data-arato-button="secondary" onClick={() => setModalRomaneio(true)} style={{ fontSize:12, padding:"5px 14px", border:"0.5px solid #111111", borderRadius:6, background:"#E8E8E8", color:"#0D0D0D", cursor:"pointer", fontWeight:600 }}>+ Novo Romaneio</OperationalButton>
+                    <OperationalButton data-arato-button="secondary" onClick={() => router.push("/expedicao")} style={{ fontSize:12, padding:"5px 14px", border:"0.5px solid #111111", borderRadius:6, background:"#E8E8E8", color:"#0D0D0D", cursor:"pointer", fontWeight:600 }}>Abrir Expedição de Grãos</OperationalButton>
                   </div>
                   {todosRomaneios.length === 0 ? (
                     <div style={{ padding:24, textAlign:"center", color:"#444", fontSize:12 }}>Nenhum romaneio registrado.</div>
@@ -2286,16 +1863,16 @@ export default function Contratos() {
                                   ? badge(`✓ ${r.nfe_numero}`)
                                   : (
                                     <a
-                                      href={`/comercial/faturamento?romaneio_id=${r.id}&contrato_id=${r.contrato_id}`}
+                                      href={`/expedicao?contrato=${r.contrato_id}`}
                                       style={{ fontSize:11, padding:"3px 10px", borderRadius:6, background:"#C9921B", color:"#fff", fontWeight:600, textDecoration:"none", whiteSpace:"nowrap", display:"inline-block" }}
                                     >
-                                      Faturar →
+                                      Expedição →
                                     </a>
                                   )
                                 }
                               </td>
                               <td style={{ padding:"9px 12px", whiteSpace:"nowrap" }}>
-                                <OperationalButton data-arato-button="secondary" onClick={()=>abrirEditarRomaneio(r)} style={{ fontSize:10, padding:"3px 8px", border:"0.5px solid #1A4870", borderRadius:5, background:"transparent", color:"#1A4870", cursor:"pointer", marginRight:4 }}>✏ Editar</OperationalButton>
+                                <OperationalButton data-arato-button="secondary" onClick={()=>router.push(`/expedicao?contrato=${r.contrato_id}&editar=${r.id}`)} style={{ fontSize:10, padding:"3px 8px", border:"0.5px solid #1A4870", borderRadius:5, background:"transparent", color:"#1A4870", cursor:"pointer", marginRight:4 }}>Abrir na Expedição</OperationalButton>
                                 <OperationalButton data-arato-button="secondary" onClick={()=>deletarRomaneio(r)} style={{ fontSize:10, padding:"3px 8px", border:"0.5px solid #E24B4A", borderRadius:5, background:"transparent", color:"#E24B4A", cursor:"pointer" }}>🗑</OperationalButton>
                               </td>
                             </tr>
@@ -3205,343 +2782,6 @@ export default function Contratos() {
         </div>
       )}
 
-      {/* ══ MODAL ROMANEIO ══════════════════════════════════════ */}
-      {modalRomaneio && (
-        <div data-arato-overlay="true" style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.50)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:2000 }}
-          onClick={e => { if (e.target===e.currentTarget) { setModalRomaneio(false); setEditRomaneio(null); setFRom(ROM_VAZIO()); } }}>
-          <div data-arato-dialog="page" style={{ background:"var(--bg-card)", borderRadius:14, padding:26, width:780, maxWidth:"97vw", maxHeight:"95vh", overflowY:"auto" }}>
-            <div data-arato-dialog-body="true" style={{ fontWeight:600, fontSize:15, color:"var(--text-1)", marginBottom:2 }}>{editRomaneio ? `Editar Romaneio ${editRomaneio.numero}` : "Novo Romaneio de Expedição"}</div>
-            <div data-arato-dialog-body="true" style={{ fontSize:12, color:"var(--text-2)", marginBottom:16 }}>{editRomaneio ? "Corrija os dados e salve. Lançamentos financeiros existentes não são alterados." : "Pesagem + Classificação do grão. NF-e gerada automaticamente."}</div>
-
-            {/* Contrato */}
-            <div data-arato-dialog-body="true" style={{ marginBottom:12 }}>
-              <label data-arato-label="true" style={lbl}>Contrato *</label>
-              <SelectField style={{ ...inp, fontSize:13, opacity: editRomaneio ? 0.7 : 1 }} value={fRom.contratoId} onChange={e => setFRom(p=>({...p,contratoId:e.target.value}))} disabled={!!editRomaneio}>
-                <option value="">— selecione —</option>
-                {contratos.filter(c=>c.status!=="encerrado"&&c.status!=="cancelado").map(c => (
-                  <option key={c.id} value={c.id}>{c.numero} · {(c.comprador||"").split(" ")[0]} · {c.produto} · saldo {((c.quantidade_sc??0)-(c.entregue_sc??0)).toLocaleString("pt-BR")} sc</option>
-                ))}
-              </SelectField>
-            </div>
-            {contratoSel && (
-              <div style={{ background:"#E8E8E8", borderRadius:8, padding:"8px 14px", fontSize:11, display:"flex", gap:20, flexWrap:"wrap", marginBottom:14 }}>
-                <span>Comprador: <strong>{contratoSel.comprador.split(" ").slice(0,2).join(" ")}</strong></span>
-                <span>Produto: <strong>{produto_rom}</strong></span>
-                {contratoSel.modalidade==="fixo" && <span>Preço: <strong>{fmtR$(contratoSel.preco??0)}/sc</strong></span>}
-                <span>Saldo: <strong>{((contratoSel.quantidade_sc??0)-(contratoSel.entregue_sc??0)).toLocaleString("pt-BR")} sc</strong></span>
-              </div>
-            )}
-
-            {/* Pesagem */}
-            {/* Toggle: Balança própria vs CIF peso estimado */}
-            <div data-arato-dialog-body="true" data-arato-panel="true" style={{ display:"flex", gap:8, marginBottom:10, background:"#F4F6FA", borderRadius:8, padding:"6px 10px", border:"0.5px solid var(--border-table)", alignItems:"center" }}>
-              <label data-arato-label="true" style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", fontSize:12 }}>
-                <input type="checkbox" checked={fRom.pesoEstimado}
-                  onChange={e => setFRom(p => ({ ...p, pesoEstimado: e.target.checked, pesoBruto:"", tara:"", pesoEstimadoKg:"" }))} />
-                <strong>Peso Estimado (CIF)</strong>
-              </label>
-              <span style={{ fontSize:11, color:"var(--text-3)" }}>
-                {fRom.pesoEstimado
-                  ? "Caminhão do comprador — produtor declara o peso estimado; NF emitida com reserva de ajuste"
-                  : "Balança própria: informe Peso Bruto e Tara para calcular o Peso Líquido"}
-              </span>
-            </div>
-            {!fRom.pesoEstimado && (
-              <BalancaSerial
-                onCapturarBruto={kg => setFRom(p => ({ ...p, pesoBruto: String(Math.round(kg)) }))}
-                onCapturarTara={kg  => setFRom(p => ({ ...p, tara:      String(Math.round(kg)) }))}
-              />
-            )}
-            <div data-arato-dialog-body="true" data-arato-fields="true" style={{ display:"grid", gridTemplateColumns: fRom.pesoEstimado ? "1fr 1fr" : "1fr 1fr 1fr", gap:12, marginBottom:14 }}>
-              <div data-arato-dialog-body="true">
-                <label data-arato-label="true" style={lbl}>Placa do caminhão *</label>
-                <input style={{ ...inp, textTransform:"uppercase" }} placeholder="ABC-1D23" value={fRom.placa} onChange={e => setFRom(p=>({...p,placa:e.target.value}))} />
-              </div>
-              {fRom.pesoEstimado ? (
-                <div>
-                  <label data-arato-label="true" style={lbl}>Peso Estimado (kg) *</label>
-                  <InputNumerico style={{ ...inp, borderColor:"#C9921B" }} decimais={0} placeholder="26500" value={fRom.pesoEstimadoKg} onChange={v => setFRom(p=>({...p,pesoEstimadoKg:v}))} />
-                  <div style={{ fontSize:10, marginTop:2, color:"#C9921B" }}>≈ {plCalc > 0 ? (plCalc/60).toFixed(0) : "—"} sc estimadas</div>
-                </div>
-              ) : (
-                <>
-                  <div>
-                    <label data-arato-label="true" style={lbl}>Peso bruto (kg) *</label>
-                    <InputNumerico style={inp} decimais={0} placeholder="43800" value={fRom.pesoBruto} onChange={v => setFRom(p=>({...p,pesoBruto:v}))} />
-                  </div>
-                  <div>
-                    <label data-arato-label="true" style={lbl}>Tara — caminhão vazio (kg) *</label>
-                    <InputNumerico style={inp} decimais={0} placeholder="17200" value={fRom.tara} onChange={v => setFRom(p=>({...p,tara:v}))} />
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Classificação */}
-            {plCalc > 0 && (
-              <>
-                {/* ── Cabeçalho da seção de classificação ── */}
-                <div data-arato-dialog-heading="true" style={{ display:"flex", alignItems:"center", justifyContent:"space-between", borderBottom:"0.5px solid var(--border-table)", paddingBottom:6, marginBottom:12 }}>
-                  <div data-arato-dialog-body="true">
-                    <span style={{ fontSize:12, fontWeight:600, color:"var(--text-2)" }}>Classificação do Grão</span>
-                    <span style={{ marginLeft:10, fontSize:10, fontWeight:400, color:"var(--text-3)" }}>
-                      Padrão {produto_rom}: Umidade {clsComm.umidade_padrao}% · Impureza {clsComm.impureza_padrao}% · Avariados {clsComm.avariados_padrao}%
-                    </span>
-                  </div>
-                  <OperationalButton data-arato-button="secondary"
-                    type="button"
-                    onClick={() => setFRom(p => ({
-                      ...p,
-                      umidade:          String(clsComm.umidade_padrao),
-                      impureza:         String(clsComm.impureza_padrao),
-                      ardidos:          "0",
-                      mofados:          "0",
-                      fermentados:      "0",
-                      germinados:       "0",
-                      esverdeados:      "0",
-                      quebrados:        "0",
-                      carunchados:      "0",
-                      outros_avariados: "0",
-                    }))}
-                    style={{ fontSize:11, fontWeight:600, color:"#111111", background:"#E8E8E8", border:"0.5px solid #A8C8E8", borderRadius:6, padding:"4px 10px", cursor:"pointer", whiteSpace:"nowrap" }}
-                  >
-                    ✦ Class. Padrão
-                  </OperationalButton>
-                </div>
-
-                {/* ── Umidade + Impureza + PH ── */}
-                <div data-arato-fields="true" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:12, marginBottom:12 }}>
-                  <div>
-                    <label data-arato-label="true" style={lbl}>Umidade (%)</label>
-                    <InputNumerico style={inp} min="0" max="40" placeholder={String(clsComm.umidade_padrao)}
-                      value={fRom.umidade} onChange={v => setFRom(p=>({...p,umidade:v}))} />
-                    {descUmid > 0 && <div style={{ fontSize:10, color:"#E24B4A", marginTop:2 }}>Desconto: {fmtPeso(descUmid)}</div>}
-                    {romUmidade > 0 && romUmidade <= clsComm.umidade_padrao && <div style={{ fontSize:10, color:"#16A34A", marginTop:2 }}>Dentro do padrão ✓</div>}
-                  </div>
-                  <div>
-                    <label data-arato-label="true" style={lbl}>Impureza / Matérias Estranhas (%)</label>
-                    <InputNumerico style={inp} min="0" max="20" placeholder={String(clsComm.impureza_padrao)}
-                      value={fRom.impureza} onChange={v => setFRom(p=>({...p,impureza:v}))} />
-                    {descImpur > 0 && <div style={{ fontSize:10, color:"#E24B4A", marginTop:2 }}>Desconto: {fmtPeso(descImpur)}</div>}
-                    {romImpureza > 0 && romImpureza <= clsComm.impureza_padrao && <div style={{ fontSize:10, color:"#16A34A", marginTop:2 }}>Dentro do padrão ✓</div>}
-                  </div>
-                  <div>
-                    <label data-arato-label="true" style={lbl}>PH — Peso Hectolítrico (kg/hl)</label>
-                    <InputNumerico style={inp} min="50" max="100" placeholder={isSoja ? "78" : isMilho ? "74" : "—"}
-                      value={fRom.ph} onChange={v => setFRom(p=>({...p,ph:v}))} />
-                    {fRom.ph && <div style={{ fontSize:10, color: parseFloat(fRom.ph) >= (isSoja?78:74) ? "#16A34A" : "#E24B4A", marginTop:2 }}>
-                      {parseFloat(fRom.ph) >= (isSoja?78:74) ? "Dentro do padrão ✓" : "Abaixo do mínimo ↓"}
-                    </div>}
-                  </div>
-                </div>
-
-                {/* ── Avariados — detalhamento por commodity ── */}
-                <div data-arato-panel="true" style={{ background:"#F8F9FC", border:"0.5px solid var(--border)", borderRadius:10, padding:"12px 14px", marginBottom:12 }}>
-                  <div style={{ fontSize:11, fontWeight:600, color:"var(--text-2)", marginBottom:10, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-                    <span>Avariados — detalhamento{isSoja ? " (ABIOVE / IN MAPA 11/2007)" : isMilho ? " (IN MAPA 60/2011)" : ""}</span>
-                    {romAvariados > 0 && (
-                      <span style={{ fontSize:11, fontWeight:700, color: romAvariados > clsComm.avariados_padrao ? "#E24B4A" : "#16A34A" }}>
-                        Total: {romAvariados.toFixed(2)}%
-                        {romAvariados > clsComm.avariados_padrao ? ` (desc: ${fmtPeso(descAvar)})` : " ✓"}
-                      </span>
-                    )}
-                  </div>
-                  {(isSoja || !isMilho) ? (
-                    /* Soja — 7 sub-parâmetros */
-                    <div data-arato-fields="true" style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:10 }}>
-                      {([
-                        { key:"ardidos",         label:"Ardidos / Queimados (%)" },
-                        { key:"mofados",         label:"Mofados (%)" },
-                        { key:"fermentados",     label:"Fermentados (%)" },
-                        { key:"germinados",      label:"Germinados (%)" },
-                        { key:"esverdeados",     label:"Esverdeados / Imaturos (%)" },
-                        { key:"quebrados",       label:"Quebrados / Amassados (%)" },
-                        { key:"outros_avariados",label:"Outros Avariados (%)" },
-                      ] as {key: keyof typeof fRom; label: string}[]).map(({ key, label }) => (
-                        <div key={key}>
-                          <label data-arato-label="true" style={{ fontSize:10, color:"var(--text-2)", marginBottom:3, display:"block" }}>{label}</label>
-                          <InputNumerico style={{ ...inp, fontSize:12, padding:"5px 8px" }} min="0" max="100"
-                            value={fRom[key] as string} onChange={v => setFRom(p=>({...p,[key]:v}))} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    /* Milho — 6 sub-parâmetros */
-                    <div data-arato-fields="true" style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:10 }}>
-                      {([
-                        { key:"ardidos",          label:"Ardidos e Brotados (%)" },
-                        { key:"mofados",          label:"Mofados (%)" },
-                        { key:"fermentados",      label:"Fermentados (%)" },
-                        { key:"carunchados",      label:"Carunchados / Atacados por Insetos (%)" },
-                        { key:"quebrados",        label:"Quebrados e Abaulados (%)" },
-                        { key:"outros_avariados", label:"Outros Avariados (%)" },
-                      ] as {key: keyof typeof fRom; label: string}[]).map(({ key, label }) => (
-                        <div key={key}>
-                          <label data-arato-label="true" style={{ fontSize:10, color:"var(--text-2)", marginBottom:3, display:"block" }}>{label}</label>
-                          <InputNumerico style={{ ...inp, fontSize:12, padding:"5px 8px" }} min="0" max="100"
-                            value={fRom[key] as string} onChange={v => setFRom(p=>({...p,[key]:v}))} />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* ── Apuração ── */}
-                <div style={{ background: temClassif&&(descUmid+descImpur+descAvar)>0 ? "#FFF3E0" : "#E8E8E8", borderRadius:8, padding:"12px 14px", marginBottom:12 }}>
-                  <div style={{ fontSize:11, fontWeight:600, color:"#0D0D0D", marginBottom:8 }}>Apuração — Balança de Saída (Fazenda)</div>
-                  <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:8 }}>
-                    <div style={{ textAlign:"center" }}>
-                      <div style={{ fontSize:10, color:"var(--text-2)" }}>Peso Líquido</div>
-                      <div style={{ fontSize:13, fontWeight:600, color:"var(--text-1)" }}>{fmtPeso(plCalc)}</div>
-                    </div>
-                    {temClassif && (
-                      <div style={{ textAlign:"center" }}>
-                        <div style={{ fontSize:10, color:"var(--text-2)" }}>Descontos (U+I+A)</div>
-                        <div style={{ fontSize:13, fontWeight:600, color:"#E24B4A" }}>−{fmtPeso(descUmid+descImpur+descAvar)}</div>
-                      </div>
-                    )}
-                    <div style={{ textAlign:"center" }}>
-                      <div style={{ fontSize:10, color:"var(--text-2)" }}>Peso Classificado</div>
-                      <div style={{ fontSize:13, fontWeight:600, color:"#0D0D0D" }}>{fmtPeso(temClassif?pesoClass:plCalc)}</div>
-                    </div>
-                    <div style={{ textAlign:"center" }}>
-                      <div style={{ fontSize:10, color:"var(--text-2)" }}>Sacas ({clsComm.kg_saca} kg)</div>
-                      <div style={{ fontSize:15, fontWeight:600, color:"#111111" }}>{sacasCalc.toLocaleString("pt-BR")} sc</div>
-                      {contratoSel?.modalidade==="fixo" && (
-                        <div style={{ fontSize:10, color:"var(--text-2)" }}>{fmtR$(sacasCalc*(contratoSel.preco??0))}</div>
-                      )}
-                    </div>
-                  </div>
-                  {!temClassif && <div style={{ fontSize:10, color:"var(--text-3)", marginTop:6 }}>Preencha a classificação para calcular descontos e peso líquido faturável.</div>}
-                  {/* AUTO-NF desativado — faturamento manual via botão "Faturar" na aba Expedição */}
-                </div>
-
-                {/* ── Peso Recebido / Faturado pelo Comprador ── */}
-                <div data-arato-panel="true" style={{ background: fRom.pesoEstimado ? "#FFF7ED" : "#FBF3E0", border:`0.5px solid ${fRom.pesoEstimado ? "#F97316" : "#F6C87A"}`, borderRadius:10, padding:"12px 14px", marginBottom:12 }}>
-                  <div style={{ fontSize:11, fontWeight:600, color:"#7A5A12", marginBottom:8, display:"flex", alignItems:"center", gap:8 }}>
-                    {fRom.pesoEstimado
-                      ? <span style={{ background:"#F97316", color:"#fff", padding:"1px 7px", borderRadius:5, fontSize:10 }}>PESO ESTIMADO</span>
-                      : null}
-                    Peso Recebido pelo Comprador
-                    <span style={{ fontSize:10, fontWeight:400, color:"var(--text-3)" }}>
-                      {fRom.pesoEstimado
-                        ? "— NF será emitida com peso estimado. Preencha o peso real do comprador para verificar se é necessária NF Complementar."
-                        : "Preencher após receber o ticket de pesagem do destino"}
-                    </span>
-                  </div>
-                  {nfsDiretas.length > 0 && (
-                    <div style={{ marginBottom:10, background:"#FBF3E0", borderRadius:7, padding:"8px 12px" }}>
-                      <label data-arato-label="true" style={{ fontSize:11, fontWeight:600, color:"#7A5200", marginBottom:4, display:"block" }}>Romaneio do recebedor: NF aproximada desta carga</label>
-                      <select style={{ ...inp, fontSize:12 }} value={notaDiretaId} onChange={e => setNotaDiretaId(e.target.value)}>
-                        <option value="">Não ligar a nenhuma NF</option>
-                        {nfsDiretas.map(n => <option key={n.id} value={n.id}>NF {n.numero} · {fmtData(n.data_emissao)} · {pesoDaNota(n.itens_json).toLocaleString("pt-BR")} kg · {fmtR$(n.valor_total)}</option>)}
-                      </select>
-                      {notaDireta && (() => {
-                        const real = pesoDest > 0 ? pesoDest : temClassif ? pesoClass : plCalc;
-                        const dif = +(real - pesoDaNota(notaDireta.itens_json)).toFixed(2);
-                        return real > 0 ? (
-                          <div style={{ fontSize:11, marginTop:5, color: dif < 0 ? "#B91C1C" : "#7A5200" }}>
-                            Peso real {real.toLocaleString("pt-BR")} kg: {dif > 0 ? `${dif.toLocaleString("pt-BR")} kg a mais, gera NF complementar` : dif < 0 ? `${Math.abs(dif).toLocaleString("pt-BR")} kg a menos que a NF` : "igual à NF"}.
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
-                  )}
-                  <div data-arato-fields="true" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:12 }}>
-                    <div>
-                      <label data-arato-label="true" style={{ fontSize:10, color:"var(--text-2)", marginBottom:3, display:"block" }}>Peso Classificado Destino (kg)</label>
-                      <InputNumerico style={{ ...inp, fontSize:12 }} decimais={0} placeholder="Ex: 26480"
-                        value={fRom.peso_destino} onChange={v => setFRom(p=>({...p,peso_destino:v}))} />
-                      {pesoDest > 0 && pesoClass > 0 && (
-                        <div style={{ fontSize:10, marginTop:2, color: Math.abs(difKg)/pesoClass > 0.005 ? "#E24B4A" : "#16A34A" }}>
-                          {difKg > 0 ? `Diferença: −${fmtPeso(difKg)} (${Math.abs(difKg/pesoClass*100).toFixed(2)}%)` :
-                           difKg < 0 ? `Acréscimo: +${fmtPeso(-difKg)} (${Math.abs(difKg/pesoClass*100).toFixed(2)}%)` : "Sem divergência ✓"}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <label data-arato-label="true" style={{ fontSize:10, color:"var(--text-2)", marginBottom:3, display:"block" }}>Sacas Faturadas na NF Comprador</label>
-                      <InputNumerico style={{ ...inp, fontSize:12 }} decimais={3} placeholder={String(sacasCalc)}
-                        value={fRom.sacas_faturadas} onChange={v => setFRom(p=>({...p,sacas_faturadas:v}))} />
-                    </div>
-                    <div>
-                      <label data-arato-label="true" style={{ fontSize:10, color:"var(--text-2)", marginBottom:3, display:"block" }}>Obs. Divergência</label>
-                      <input style={{ ...inp, fontSize:12 }} placeholder="Ex: rejeição por ardidos"
-                        value={fRom.obs_divergencia} onChange={e => setFRom(p=>({...p,obs_divergencia:e.target.value}))} />
-                    </div>
-                  </div>
-                  {/* Alerta NF Complementar para peso estimado com diferença > 0.5% */}
-                  {fRom.pesoEstimado && pesoDest > 0 && Math.abs(difKg) / plCalc > 0.005 && (
-                    <div style={{ marginTop:10, background:"#FEF2F2", border:"0.5px solid #FCA5A5", borderRadius:7, padding:"8px 12px", fontSize:11, color:"#991B1B", display:"flex", alignItems:"center", gap:8 }}>
-                      <span>⚠️</span>
-                      <div>
-                        <strong>NF Complementar necessária</strong> — diferença de {fmtPeso(Math.abs(difKg))} ({(Math.abs(difKg)/plCalc*100).toFixed(2)}%) entre o peso estimado e o peso real do comprador.
-                        Ligue este romaneio à NF aproximada, acima, para o sistema abrir a NF complementar.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* ── Adiantamento disponível ── */}
-            {contratoSel && sacasCalc > 0 && adiantSaldo(contratoSel.id) > 0 && (
-              <div data-arato-panel="true" style={{ background:"#E8E8E8", border:"0.5px solid #111111", borderRadius:10, padding:"12px 14px", marginBottom:12 }}>
-                <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom: fRom.aplicarAdiant ? 10 : 0 }}>
-                  <div style={{ fontSize:11, fontWeight:600, color:"#0D0D0D" }}>
-                    💰 Adiantamento disponível: <strong>{fmtR$(adiantSaldo(contratoSel.id))}</strong>
-                  </div>
-                  <label data-arato-label="true" style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer" }}>
-                    <input type="checkbox" checked={fRom.aplicarAdiant}
-                      onChange={e => {
-                        const on = e.target.checked;
-                        const sugestao = on ? String(Math.min(adiantSaldo(contratoSel.id), sacasCalc*(contratoSel.preco??0)).toFixed(2)) : "";
-                        setFRom(p => ({ ...p, aplicarAdiant: on, adiantValor: sugestao }));
-                      }} />
-                    <span style={{ fontSize:12, color:"#0D0D0D", fontWeight:600 }}>Aplicar nesta entrega</span>
-                  </label>
-                </div>
-                {fRom.aplicarAdiant && (
-                  <div>
-                    <label data-arato-label="true" style={{ ...lbl, color:"#0D0D0D" }}>Valor a abater (R$) — máx. {fmtR$(Math.min(adiantSaldo(contratoSel.id), sacasCalc*(contratoSel.preco??0)))}</label>
-                    <InputNumerico style={{ ...inp, borderColor:"#111111" }} min="0"
-                      max={Math.min(adiantSaldo(contratoSel.id), sacasCalc*(contratoSel.preco??0))}
-                      value={fRom.adiantValor}
-                      onChange={v => setFRom(p => ({ ...p, adiantValor: v }))} />
-                    {fRom.adiantValor && (() => {
-                      const vBruto = sacasCalc * (contratoSel.preco ?? 0);
-                      const vAbate = Math.min(parseFloat(fRom.adiantValor||"0"), vBruto, adiantSaldo(contratoSel.id));
-                      const vCR    = Math.max(0, vBruto - vAbate);
-                      return (
-                        <div style={{ marginTop:6, fontSize:11, color:"#0D0D0D", display:"flex", gap:16, flexWrap:"wrap" }}>
-                          <span>Valor bruto: <strong>{fmtR$(vBruto)}</strong></span>
-                          <span>Abate: <strong style={{ color:"#E24B4A" }}>−{fmtR$(vAbate)}</strong></span>
-                          <span>CR a lançar: <strong style={{ color:"#16A34A" }}>{fmtR$(vCR)}</strong></span>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div data-arato-dialog-body="true" data-arato-dialog-actions="true" style={{ display:"flex", gap:8, justifyContent:"flex-end", marginTop:8 }}>
-              <OperationalButton data-arato-button="secondary" style={btnR} onClick={() => { setModalRomaneio(false); setEditRomaneio(null); setFRom(ROM_VAZIO()); }}>Cancelar</OperationalButton>
-              <OperationalButton data-arato-button="toggle" onClick={gerarRomaneio}
-                disabled={salvando||!contratoSel||!fRom.placa||plCalc<=0}
-                title={
-                  !contratoSel ? "Selecione o contrato" :
-                  !fRom.placa  ? "Informe a placa do caminhão" :
-                  plCalc<=0    ? (fRom.pesoEstimado ? "Informe o peso estimado (kg)" : "Informe o Peso Bruto e a Tara — o Peso Líquido deve ser maior que zero") :
-                  undefined
-                }
-                style={{ ...btnV, opacity: salvando||!contratoSel||!fRom.placa||plCalc<=0?0.5:1, background: fRom.pesoEstimado ? "#C9921B" : "#1A5CB8" }}>
-                {salvando ? "Salvando…" : editRomaneio ? "Salvar Alterações" : "Confirmar Pesagem"}
-              </OperationalButton>
-            </div>
-          </div>
-        </div>
-      )}
       {/* ── Modal Cessão: Vincular Débitos CP / Pedido de Compra ── */}
       {modalCessao && (() => {
         const fornNome = fC.cessao_beneficiarios.find(b => b.fornecedor_id === cessaoBenefAtivo)?.fornecedor_nome ?? cessaoBenefAtivo;

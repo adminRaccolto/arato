@@ -88,13 +88,24 @@ _Origem: Sessão 17 — 18 de abril de 2026_
 - Transportadoras/Veículos/Motoristas cadastrados aqui são selecionáveis na Expedição
 
 ## Arquitetura — Expedição de Grãos
-_Origem: Sessão 17 — 18 de abril de 2026_
+_Origem: Sessão 17 — 18 de abril de 2026 · refeita em 11 de dezembro de 2026 (tela única)_
 
-- Três rotas são mutuamente exclusivas por carga: `transbordo_sem_nf` (sem doc fiscal), `transbordo_com_remessa` (CFOP 5905, NF Remessa), `direto_comprador` (CFOP 6101, NF Venda)
-- Peso aproximado: campo `peso_aproximado_kg` preenchido → carga sinalizada → obrigatório informar peso destino antes de encerrar
-- Divergência > 1%: observação marcada `[NF COMPLEMENTAR NECESSÁRIA]` para providenciar ajuste fiscal
-- MDF-e simula autorização por ora — integração real com SEFAZ via biblioteca ACBr/Node é próximo passo
-- Pipeline de status avança com botão "Avançar →" na tabela ou no modal detalhe
+- **Romaneio de saída (`romaneios`) = registro único do caminhão.** Nasce só na Expedição (`components/expedicao/ModalRomaneioSaida.tsx`);
+  Contratos de Grãos e Venda por Contrato só têm atalhos (`/expedicao?contrato=<id>&nova=1` / `&editar=<rid>`, `?aba=contratos`).
+  `cargas_expedicao` é legado (3 linhas): só leitura na Expedição; não criar mais.
+- Rotas por carga (`romaneios.rota`, Seção 485): `direto_comprador` (NF de venda), `transbordo_com_remessa` (NF de remessa —
+  `/comercial/faturamento?remessa_romaneio=<id>` abre a remessa com `romaneio_id`), `transbordo_sem_nf` (sem documento, sem MDF-e).
+- Etapa e próximo passo calculados, nunca gravados: `lib/expedicao/etapas.ts` (`etapaDaCarga`). NF = `nfe_status autorizada` ou chave
+  de 44 dígitos; MDF-e = chave da NF em `mdfes.documentos` (status autorizado/encerrado); peso no destino = `peso_liquido_destino`;
+  complementar pendente = nota aproximada ligada ao romaneio com `diferenca_kg > 0` e sem `complemento_numero`.
+- Saldo do contrato = `quantidade_sc − entregue_sc` (`saldoDoContrato`). O gatilho já soma os romaneios em `entregue_sc`: nunca somar de novo.
+- Toda gravação de NF no romaneio passa por `gravarNotaNoRomaneio` (`lib/contratos/romaneio-nota.ts`): chave, número, série e status;
+  tenta de novo sem `nfe_serie` se a coluna faltar.
+- Classificação (padrões ABIOVE/MAPA, kg/saca, Operação Gerencial da receita) em `lib/contratos/classificacao-graos.ts`, usada pela
+  Expedição e pelo Contratos.
+- Regras financeiras do romaneio (iguais às de antes, só mudaram de tela): CR "Receita Grãos" na criação, salvo `recebimento_por_carga`
+  (CR nasce da NF) ou adiantamento abatido (FIFO em `adiantamentos_cliente` + `aplicacoes_adiantamento`); reduz o CR previsto do contrato.
+- MDF-e real só em Transporte (`/transporte/mdfe?from_carga=1` + `sessionStorage mdfe_prefill_nfe_chave`).
 
 ## Arquitetura — LCDPR + SPED ECD
 _Origem: Sessão 18 — 22 de abril de 2026_

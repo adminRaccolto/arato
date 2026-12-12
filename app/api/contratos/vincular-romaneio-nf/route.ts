@@ -4,6 +4,7 @@ import { exigirAcessoRegistro } from "../../../../lib/api-auth";
 import { faturarCarga } from "../../../../lib/contratos/recebimento-carga-server";
 import { kgSacaDoProduto } from "../../../../lib/contratos/recebimento-carga";
 import { conferirNfComRomaneio, pesoDaNota, pesoRealDoRomaneio } from "../../../../lib/contratos/romaneio-nf";
+import { gravarNotaNoRomaneio } from "../../../../lib/contratos/romaneio-nota";
 
 const admin = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -44,8 +45,8 @@ export async function POST(req: NextRequest) {
       peso_real_kg: conf.peso_real_kg, diferenca_kg: conf.diferenca_kg, valor_diferenca: conf.valor_diferenca,
     } }).eq("id", n.id);
     if (eNota) return NextResponse.json({ ok: false, error: eNota.message }, { status: 500 });
-    const { error: eRom } = await sb.from("romaneios").update({ nfe_chave: n.chave_acesso, nfe_numero: n.numero, nfe_serie: n.serie, nfe_status: "autorizada" }).eq("id", r.id);
-    if (eRom) return NextResponse.json({ ok: false, error: eRom.message }, { status: 500 });
+    const eRom = await gravarNotaNoRomaneio(sb, r.id, { chave: n.chave_acesso, numero: n.numero, serie: n.serie });
+    if (eRom) return NextResponse.json({ ok: false, error: eRom }, { status: 500 });
     return NextResponse.json({ ok: true, conferencia: conf, nota_numero: n.numero, aviso });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

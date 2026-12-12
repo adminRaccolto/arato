@@ -7,6 +7,20 @@ import TopNav from "../../components/TopNav";
 // Adicione novos releases no INÍCIO da lista (mais recente primeiro)
 const RELEASES = [
   {
+    versao: "2026.12.11-r",
+    data: "11/12/2026",
+    titulo: "Expedição de Grãos vira a tela única da saída de grãos",
+    modulos: ["Comercial & Logística", "Documentos Fiscais"],
+    itens: [
+      { tipo: "melhoria", texto: "A carga do caminhão (romaneio de saída) passa a ser lançada só na Expedição de Grãos, com rota, transportadora, veículo, motorista, pesagem com balança ou peso estimado, classificação e peso no destino. Cada carga mostra a etapa (Carregada, NF emitida, Em trânsito, Falta complementar, Encerrada) e o botão do próximo passo: Emitir NF-e, Emitir NF de remessa, Emitir MDF-e, Informar peso no destino ou Emitir complementar." },
+      { tipo: "melhoria", texto: "A NF com peso aproximado que espera o romaneio do destino aparece no topo da Expedição, com o botão \"Registrar romaneio do destino\", que já liga a carga à nota e traz o peso dela." },
+      { tipo: "melhoria", texto: "Contratos de Grãos e Documentos Fiscais → Saídas → Venda por Contrato deixam de ter formulário próprio de romaneio: os botões levam para a Expedição, já no contrato." },
+      { tipo: "correcao", texto: "O saldo do contrato na Expedição contava as cargas duas vezes; agora é contratado menos entregue." },
+      { tipo: "correcao", texto: "A NF-e autorizada não voltava gravada na carga (faltava uma coluna no banco), e a carga com \"Peso Estimado\" não salvava. Corrigido com a Seção 485 do banco." },
+    ],
+    onde: "Comercial & Logística → Expedição de Grãos · Comercial & Logística → Contratos de Grãos · Documentos Fiscais → Saídas → Venda por Contrato",
+  },
+  {
     versao: "2026.12.11-q",
     data: "11/12/2026",
     titulo: "Mensagens da NF-e com o caminho do cadastro; Preencher do Cadastro; origem no Painel",

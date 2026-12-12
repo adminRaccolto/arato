@@ -33,6 +33,7 @@ import { precoKgDoContrato } from "../../../lib/contratos/preco-nf";
 import { comJanelaEspelho, mostrarEspelhoNfe, type JanelaEspelho } from "../../../lib/fiscal/espelho-cliente";
 import { camposDoRascunho, corpoDaVendaPendente, excluirRascunhoVenda, salvarRascunhoVenda, vendaPendenteDe, vendaPendenteEditavel } from "../../../lib/fiscal/venda-pendente";
 import { notaAguardaRomaneio, pesoDaNota } from "../../../lib/contratos/romaneio-nf";
+import { gravarNotaNoRomaneio } from "../../../lib/contratos/romaneio-nota";
 
 // ── Naturezas de Operação ──────────────────────────────────────────────────────
 // cfop_tipo liga cada natureza à tabela textos_legais_uf no banco.
@@ -425,6 +426,22 @@ function FaturamentoInner() {
       } else if (data && idCorrigir && (data as NotaFiscal).status === "rejeitada") abrirRascunho(data as NotaFiscal);
       else if (data && idComplemento && (data as NotaFiscal).status === "autorizada") abrirComplemento(data as NotaFiscal);
       else if (data && !idComplemento && !idCorrigir && podeDuplicarNota(data as NotaFiscal)) void duplicarNota(data as NotaFiscal);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, searchParams]);
+
+  // Expedição → NF de remessa da carga (transbordo/armazém): abre a remessa já ligada ao romaneio, que recebe a NF ao autorizar
+  const remessaFeita = useRef(false);
+  useEffect(() => {
+    const romId = searchParams.get("remessa_romaneio");
+    if (!romId || loading || remessaFeita.current) return;
+    remessaFeita.current = true;
+    window.history.replaceState(null, "", "/comercial/faturamento");
+    queueMicrotask(() => {
+      abrirModal();
+      setTipoAvulsa("remessa");
+      preencherAvulsa("remessa", "6.905");
+      fv({ romaneio_id: romId });
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, searchParams]);
@@ -1215,12 +1232,8 @@ function FaturamentoInner() {
               if(!vinculo.ok)erroSefaz="NF autorizada; conclua o vínculo em Emissões em conferência.";
               // Grava chave de volta no romaneio para que Expedição reconheça como faturado
               if (fVenda.romaneio_id) {
-                await supabase.from("romaneios").update({
-                  nfe_chave: res.chave,
-                  nfe_numero: novoNumero,
-                  nfe_serie: res.serie ?? nova.serie,
-                  nfe_status: "autorizada",
-                }).eq("id", fVenda.romaneio_id);
+                const eRom = await gravarNotaNoRomaneio(supabase, fVenda.romaneio_id, { chave: res.chave, numero: novoNumero, serie: res.serie ?? nova.serie });
+                if (eRom) erroSefaz = `NF autorizada, mas não foi ligada ao romaneio: ${eRom}`;
               }
               nova.status = "autorizada";
               nova.chave_acesso = res.chave;
@@ -1791,7 +1804,7 @@ function FaturamentoInner() {
           <EmissoesConferencia />
             {modo && <div style={{ fontSize:12, color:"var(--text-2)", marginTop:2 }}>{MODOS_FATURAMENTO[modo].subtitulo}</div>}
           </div>
-          <OperationalButton data-arato-button="primary" style={btnV} onClick={abrirNova}>{modo ? MODOS_FATURAMENTO[modo].botao : "+ Nova NF-e"}</OperationalButton>
+          <OperationalButton data-arato-button="primary" style={btnV} onClick={modo === "contrato" ? () => router.push("/expedicao?aba=contratos") : abrirNova}>{modo ? MODOS_FATURAMENTO[modo].botao : "+ Nova NF-e"}</OperationalButton>
         </OperationalHeading>
 
         {/* Filtros */}

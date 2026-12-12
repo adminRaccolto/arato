@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { NotaFiscal } from "../supabase";
 import { remessaTemTransmissaoAtiva } from "./remessa-pendente";
+import { gravarNotaNoRomaneio } from "../contratos/romaneio-nota";
 
 type Registro = Record<string, unknown>;
 export type VendaPendente = { corpo: Registro; formulario: Registro; itens: Registro[] };
@@ -71,8 +72,8 @@ export async function transmitirVendaPendente(db: SupabaseClient, n: NotaFiscal)
   if (dados.contrato_id && dados.recebimento_por_carga && !dados.peso_aproximado)
     await post("/api/contratos/faturar-carga", { acao: "vincular", contrato_id: dados.contrato_id, nota_fiscal_id: n.id }, "Vínculo da carga/CR");
   if (dados.romaneio_id) {
-    const { error: e } = await db.from("romaneios").update({ nfe_chave: r.chave, nfe_numero: numero, nfe_serie: r.serie ?? n.serie, nfe_status: "autorizada" }).eq("id", String(dados.romaneio_id));
-    if (e) avisos.push(`Romaneio: ${e.message}`);
+    const e = await gravarNotaNoRomaneio(db, String(dados.romaneio_id), { chave: String(r.chave ?? "") || null, numero, serie: r.serie != null ? String(r.serie) : n.serie });
+    if (e) avisos.push(`Romaneio: ${e}`);
   }
   // Complemento e retorno preservam o vínculo da nota original, como na emissão imediata.
   for (const [campo, patch] of [

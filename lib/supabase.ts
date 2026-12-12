@@ -651,6 +651,13 @@ export type Romaneio = {
   nfe_numero?: string;
   nfe_status?: "gerando" | "autorizada" | "cancelada" | "rejeitada";
   nfe_chave?: string;
+  nfe_serie?: string | null;      // Seção 485
+  // Transporte e rota da carga (Expedição de Grãos — o romaneio é o registro único do caminhão)
+  rota?: "direto_comprador" | "transbordo_com_remessa" | "transbordo_sem_nf" | null;   // Seção 485
+  transportadora_id?: string | null;
+  veiculo_id?: string | null;
+  motorista_id?: string | null;
+  motorista_nome?: string | null;
   // Classificação detalhada — sub-parâmetros de avariados
   ph_hl?: number;                 // Peso Hectolítrico (kg/hl)
   ardidos_pct?: number;           // ardidos / queimados (soja) ou ardidos+brotados (milho)

@@ -24873,3 +24873,26 @@ END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 SELECT tgname FROM pg_trigger WHERE tgname = 'trg_mov_estoque_deposito_do_item';
 
 NOTIFY pgrst, 'reload schema';
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+-- Seção 485 — Expedição de Grãos sobre o romaneio de saída (11/12/2026)
+-- O romaneio de saída passa a ser o registro único do caminhão (a Expedição deixa de ter "carga" própria).
+--  • is_peso_estimado: a Seção 123 nunca rodou — salvar romaneio com "Peso Estimado (CIF)" dava erro.
+--  • nfe_serie: Faturamento, emissão pendente e "romaneio × NF aproximada" gravavam a série aqui; sem a coluna o
+--    update inteiro falhava e o romaneio nunca recebia a nota (o código agora grava sem a série até esta seção rodar).
+--  • rota: venda direta ao comprador, transbordo com NF de remessa ou transbordo sem NF (antes só na carga da Expedição).
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════
+ALTER TABLE romaneios ADD COLUMN IF NOT EXISTS is_peso_estimado boolean DEFAULT false;
+ALTER TABLE romaneios ADD COLUMN IF NOT EXISTS nfe_serie text;
+ALTER TABLE romaneios ADD COLUMN IF NOT EXISTS rota text;
+ALTER TABLE romaneios DROP CONSTRAINT IF EXISTS romaneios_rota_chk;
+ALTER TABLE romaneios ADD CONSTRAINT romaneios_rota_chk
+  CHECK (rota IS NULL OR rota IN ('direto_comprador', 'transbordo_com_remessa', 'transbordo_sem_nf'));
+COMMENT ON COLUMN romaneios.is_peso_estimado IS 'true = carga com peso estimado (sem balança na fazenda); o peso real vem do destino';
+COMMENT ON COLUMN romaneios.rota IS 'direto_comprador (NF de venda) | transbordo_com_remessa (NF de remessa) | transbordo_sem_nf';
+
+-- Conferência: deve voltar 3 linhas
+SELECT column_name FROM information_schema.columns
+ WHERE table_name = 'romaneios' AND column_name IN ('is_peso_estimado', 'nfe_serie', 'rota');
+
+NOTIFY pgrst, 'reload schema';

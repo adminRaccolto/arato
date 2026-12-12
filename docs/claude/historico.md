@@ -950,3 +950,22 @@ foram alteradas (a trava por NCM cobre). Também corrigidos 2 caminhos da Olívi
 - **62 Ambiente SEFAZ da Raccolto:** `fiscal_global` (fazenda 5cb6e014) está `producao` desde 08/07/2026 e sobrepõe o
   emitente (homologação). Aprovado pelo dono e aplicado em 11/12: `config.ambiente = homologacao` (guarda: só se estava
   `producao`); backup `backup/raccolto_fiscal_global_ambiente_2026-12-11.json`. Conta Raccolto toda em Homologação.
+
+### Sessão de 11 de dezembro de 2026 — Expedição de Grãos como tela única
+
+Dono: Venda por Contrato "ridiculamente incompleto", três caminhos para a mesma carga (Contratos → romaneio → faturar;
+Expedição; Documentos Fiscais) "absurdamente confuso". Diagnóstico: duas fichas do caminhão (`cargas_expedicao` × `romaneios`),
+NF não voltava à carga, saldo contava romaneios duas vezes, transbordo ia para a venda, correção de peso só marcava texto.
+Aprovado: Expedição como tela única, em cima do romaneio de saída.
+- Achados no banco: `romaneios.is_peso_estimado` e `nfe_serie` não existem (Seção 123 nunca rodou) → romaneio com "Peso
+  Estimado" não salvava e as três gravações NF→romaneio falhavam. Seção 485: `is_peso_estimado`, `nfe_serie`, `rota` (CHECK).
+  O modal grava sem essas colunas enquanto a seção não roda (aviso).
+- Novos: `lib/contratos/romaneio-nota.ts`, `lib/contratos/classificacao-graos.ts`, `lib/expedicao/etapas.ts` (+5 testes),
+  `components/expedicao/ModalRomaneioSaida.tsx` (portado de `app/contratos/page.tsx`: pesagem/balança, peso estimado,
+  classificação, CR, adiantamento FIFO, NF aproximada + complementar; novos rota, transportadora, veículo, motorista, data).
+- `app/expedicao/page.tsx` reescrita: abas Cargas / Contratos a entregar, quadros por etapa, botão do próximo passo,
+  quadro de NF aproximada sem romaneio ("Registrar romaneio do destino"), excluir só sem NF, cargas antigas só consulta.
+- Contratos: modal de romaneio, `gerarRomaneio`, `abrirEditarRomaneio` e cópias da classificação removidos; botões levam à
+  Expedição. Faturamento: `?remessa_romaneio=` e "+ Nova venda (na Expedição)" no modo contrato.
+- Pendente com o dono: rodar Seção 485; decidir as 3 cargas antigas de `cargas_expedicao` (manter como consulta ou migrar).
+

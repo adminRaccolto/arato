@@ -5,7 +5,7 @@
 export type ModoFaturamento = "contrato" | "avulsa" | "remessa" | "devolucao";
 
 export const MODOS_FATURAMENTO: Record<ModoFaturamento, { titulo: string; subtitulo: string; botao: string }> = {
-  contrato: { titulo: "Venda de Produção — Por Contrato", subtitulo: "NF-e de venda de grãos ligada a um contrato de venda", botao: "+ Nova NF-e por Contrato" },
+  contrato: { titulo: "Venda de Produção — Por Contrato", subtitulo: "Notas de venda de grãos ligadas a contrato. A emissão começa na Expedição de Grãos: carga → NF-e → MDF-e → peso no destino.", botao: "+ Nova venda (na Expedição)" },
   avulsa:   { titulo: "Venda de Produção — Avulsa", subtitulo: "NF-e de venda de produção agrícola sem contrato", botao: "+ Nova NF-e Avulsa" },
   remessa:  { titulo: "Remessa de Grãos e Retorno de Armazém", subtitulo: "Depósito em armazém geral, entrega futura, venda à ordem e retorno de armazém geral", botao: "+ Nova Remessa / Retorno" },
   devolucao: { titulo: "Devoluções", subtitulo: "Retorno de bem de terceiro: comodato (5.909/6.909), bem recebido para uso (5.555/6.555), demonstração (5.913) ou conserto (5.916), referenciando a NF de remessa recebida", botao: "+ Nova Devolução" },
